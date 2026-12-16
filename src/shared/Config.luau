@@ -64,12 +64,12 @@ Config.Zones = {
 	{
 		name = "Floresta Verde",
 		price = 0,
-		center = Vector3.new(-50, 0, -85),
+		center = Vector3.new(-52, 0, -106),
 		size = Vector3.new(90, 0, 90),
-		ground = Color3.fromRGB(95, 185, 75),
+		ground = Color3.fromRGB(80, 200, 70),
 		groundMaterial = Enum.Material.Grass,
 		trunk = Color3.fromRGB(120, 80, 45),
-		leaves = { Color3.fromRGB(70, 170, 60), Color3.fromRGB(95, 200, 70), Color3.fromRGB(55, 145, 50) },
+		leaves = { Color3.fromRGB(60, 175, 55), Color3.fromRGB(105, 215, 70), Color3.fromRGB(40, 140, 50) },
 		fruit = "Maçã",
 		fruitColor = Color3.fromRGB(220, 35, 35),
 		fruitNeon = false,
@@ -80,12 +80,12 @@ Config.Zones = {
 	{
 		name = "Bosque Nevado",
 		price = 500,
-		center = Vector3.new(50, 0, -85),
+		center = Vector3.new(52, 0, -106),
 		size = Vector3.new(90, 0, 90),
 		ground = Color3.fromRGB(235, 245, 255),
 		groundMaterial = Enum.Material.Snow,
 		trunk = Color3.fromRGB(95, 70, 50),
-		leaves = { Color3.fromRGB(225, 240, 250), Color3.fromRGB(80, 150, 110), Color3.fromRGB(190, 225, 240) },
+		leaves = { Color3.fromRGB(60, 130, 95), Color3.fromRGB(235, 245, 255), Color3.fromRGB(45, 110, 85) },
 		fruit = "Fruta de Gelo",
 		fruitColor = Color3.fromRGB(120, 205, 255),
 		fruitNeon = false,
@@ -96,9 +96,9 @@ Config.Zones = {
 	{
 		name = "Vulcão",
 		price = 10000,
-		center = Vector3.new(-50, 0, -185),
+		center = Vector3.new(-52, 0, -210),
 		size = Vector3.new(90, 0, 90),
-		ground = Color3.fromRGB(60, 50, 50),
+		ground = Color3.fromRGB(70, 58, 56),
 		groundMaterial = Enum.Material.Basalt,
 		trunk = Color3.fromRGB(40, 30, 30),
 		leaves = { Color3.fromRGB(255, 110, 30), Color3.fromRGB(230, 60, 20), Color3.fromRGB(255, 170, 40) },
@@ -112,9 +112,9 @@ Config.Zones = {
 	{
 		name = "Jardim Cósmico",
 		price = 150000,
-		center = Vector3.new(50, 0, -185),
+		center = Vector3.new(52, 0, -210),
 		size = Vector3.new(90, 0, 90),
-		ground = Color3.fromRGB(70, 45, 120),
+		ground = Color3.fromRGB(85, 55, 140),
 		groundMaterial = Enum.Material.Slate,
 		trunk = Color3.fromRGB(30, 25, 60),
 		leaves = { Color3.fromRGB(80, 240, 255), Color3.fromRGB(190, 90, 255), Color3.fromRGB(255, 120, 230) },
@@ -223,13 +223,16 @@ end
 ----------------------------------------------------------------------
 -- Mapa
 ----------------------------------------------------------------------
+-- Layout compacto: praça no centro (0, 0, 0) com 96x96, zonas 2x2 ao norte
+-- (caminhos de terra entre elas) e os ninhos em duas colunas, uma de cada
+-- lado da praça, com a entrada virada para ela.
 Config.PlotPositions = {
-	Vector3.new(-125, 0, 75),
-	Vector3.new(-75, 0, 75),
-	Vector3.new(-25, 0, 75),
-	Vector3.new(25, 0, 75),
-	Vector3.new(75, 0, 75),
-	Vector3.new(125, 0, 75),
+	Vector3.new(-76, 0, -24),
+	Vector3.new(76, 0, -24),
+	Vector3.new(-76, 0, 24),
+	Vector3.new(76, 0, 24),
+	Vector3.new(-76, 0, 72),
+	Vector3.new(76, 0, 72),
 }
 Config.PlotSize = 40
 

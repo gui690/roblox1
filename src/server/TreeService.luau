@@ -43,36 +43,60 @@ local function buildTree(zoneIndex, position, rng)
 	model:SetAttribute("HP", zone.treeHP)
 	model:SetAttribute("Alive", true)
 
-	local scale = 1 + (zoneIndex - 1) * 0.12
+	local scale = 1 + (zoneIndex - 1) * 0.08
 	local base = CFrame.new(position) * CFrame.Angles(0, math.rad(rng:NextInteger(0, 3) * 90), 0)
-	local trunkH = 9 * scale
-	local trunk = block(model, "Trunk", Vector3.new(3, trunkH, 3) * Vector3.new(scale, 1, scale), base * CFrame.new(0, trunkH / 2, 0), zone.trunk, Enum.Material.Wood)
-	-- raízes
+	local trunkH = 8 * scale
+	local trunkW = 3.4 * scale
+	local trunk = block(model, "Trunk", Vector3.new(trunkW, trunkH, trunkW), base * CFrame.new(0, trunkH / 2, 0), zone.trunk, Enum.Material.Wood)
+	local dark = zone.trunk:Lerp(Color3.new(0, 0, 0), 0.18)
+	-- raízes em cruz
 	for i = 0, 3 do
-		local a = math.rad(i * 90 + 45)
-		block(model, "Root", Vector3.new(1.4, 1, 1.4) * scale, base * CFrame.new(math.cos(a) * 1.9 * scale, 0.5, math.sin(a) * 1.9 * scale), zone.trunk:Lerp(Color3.new(0, 0, 0), 0.15), Enum.Material.Wood)
+		local a = math.rad(i * 90)
+		block(model, "Root", Vector3.new(1.6, 1.4, 1.6) * scale, base * CFrame.new(math.cos(a) * (trunkW / 2 + 0.5 * scale), 0.7 * scale, math.sin(a) * (trunkW / 2 + 0.5 * scale)), dark, Enum.Material.Wood)
 	end
-	-- copa em camadas de blocos (visual voxel)
-	local y = trunkH
-	local layers = { { 11, 3 }, { 9, 3 }, { 6, 2.5 } }
+	-- galhos saindo do tronco
+	for _, side in ipairs({ -1, 1 }) do
+		block(model, "Branch", Vector3.new(4 * scale, 1.2 * scale, 1.2 * scale), base * CFrame.new(side * 2.6 * scale, trunkH - 1.5 * scale, 0) * CFrame.Angles(0, 0, math.rad(side * 30)), zone.trunk, Enum.Material.Wood)
+	end
+
+	-- copa voxel arredondada: cada camada são duas placas cruzadas (cantos
+	-- chanfrados) + blocos soltos em tons diferentes para dar volume
+	local leaves = zone.leaves
+	local mainColor = leaves[1]
+	local lightColor = leaves[2] or mainColor
+	local darkColor = leaves[3] or mainColor
+	local layers = { { 11, 2.5 }, { 16, 3.5 }, { 17, 3.5 }, { 14, 3 }, { 9, 2.5 } }
+	local y = trunkH - 1.5 * scale
 	for li, layer in ipairs(layers) do
 		local w, h = layer[1] * scale, layer[2] * scale
-		local color = zone.leaves[(li - 1) % #zone.leaves + 1]
-		block(model, "Leaves", Vector3.new(w, h, w), base * CFrame.new(0, y + h / 2, 0), color, Enum.Material.Grass)
-		-- blocos soltos para dar textura
-		for _ = 1, 5 do
-			local bx = (rng:NextNumber() - 0.5) * w
-			local bz = (rng:NextNumber() - 0.5) * w
-			local bs = rng:NextNumber(1.2, 2.2) * scale
-			block(model, "Leaves", Vector3.new(bs, bs, bs), base * CFrame.new(bx, y + h / 2 + (rng:NextNumber() - 0.3) * h, bz), zone.leaves[rng:NextInteger(1, #zone.leaves)], Enum.Material.Grass)
-		end
+		local color = (li <= 2) and darkColor or ((li == #layers) and lightColor or mainColor)
+		local cf = base * CFrame.new(0, y + h / 2, 0)
+		local cut = math.min(4 * scale, w * 0.3)
+		block(model, "Leaves", Vector3.new(w, h, w - cut), cf, color, Enum.Material.Plastic)
+		block(model, "Leaves", Vector3.new(w - cut, h, w), cf, color, Enum.Material.Plastic)
 		y += h
 	end
+	local canopyTop = y
+	-- blocos de folhas nas laterais e no topo (tons variados)
+	for k = 1, 10 do
+		local a = math.rad(k * 36 + rng:NextNumber(-12, 12))
+		local r = rng:NextNumber(6, 7.5) * scale
+		local by = trunkH + rng:NextNumber(1, 9) * scale
+		local bs = rng:NextNumber(3, 4.6) * scale
+		local tone = (k % 3 == 0) and lightColor or ((k % 3 == 1) and mainColor or darkColor)
+		block(model, "Leaves", Vector3.new(bs, bs, bs), base * CFrame.new(math.cos(a) * r, by, math.sin(a) * r), tone, Enum.Material.Plastic)
+	end
+	for k = 1, 3 do
+		local a = math.rad(k * 120 + rng:NextNumber(0, 40))
+		local bs = rng:NextNumber(3, 4) * scale
+		block(model, "Leaves", Vector3.new(bs, bs * 0.7, bs), base * CFrame.new(math.cos(a) * 2.5 * scale, canopyTop + bs * 0.2, math.sin(a) * 2.5 * scale), lightColor, Enum.Material.Plastic)
+	end
 	-- frutinhas decorativas na copa
-	for _ = 1, 4 do
+	for _ = 1, 6 do
 		local a = rng:NextNumber(0, math.pi * 2)
-		local r = 5.6 * scale
-		local fruit = block(model, "DecoFruit", Vector3.new(1.1, 1.1, 1.1), base * CFrame.new(math.cos(a) * r, trunkH + rng:NextNumber(0.5, 3) * scale, math.sin(a) * r), zone.fruitColor, zone.fruitNeon and Enum.Material.Neon or Enum.Material.SmoothPlastic)
+		local r = 8.6 * scale
+		local fruit = block(model, "DecoFruit", Vector3.new(1.4, 1.4, 1.4) * scale, base * CFrame.new(math.cos(a) * r, trunkH + rng:NextNumber(1.5, 6) * scale, math.sin(a) * r), zone.fruitColor, zone.fruitNeon and Enum.Material.Neon or Enum.Material.SmoothPlastic)
+		fruit.Shape = Enum.PartType.Ball
 		fruit.CanCollide = false
 	end
 
@@ -83,9 +107,9 @@ local function buildTree(zoneIndex, position, rng)
 	-- barra de vida
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "HPGui"
-	gui.Size = UDim2.fromOffset(150, 34)
-	gui.StudsOffsetWorldSpace = Vector3.new(0, trunkH / 2 + 10 * scale, 0)
-	gui.MaxDistance = 70
+	gui.Size = UDim2.fromOffset(120, 28)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, canopyTop - trunkH / 2 + 3 * scale, 0)
+	gui.MaxDistance = 50
 	gui.LightInfluence = 0
 	gui.Parent = trunk
 	local back = Instance.new("Frame")
