@@ -1,0 +1,4039 @@
+<roblox version="4">
+  <Item class="Lighting" referent="0">
+    <Properties>
+      <string name="Name">Lighting</string>
+      <float name="Brightness">2.5</float>
+      <float name="ClockTime">14.5</float>
+      <bool name="GlobalShadows">true</bool>
+      <Color3 name="OutdoorAmbient">
+        <R>0.55</R>
+        <G>0.55</G>
+        <B>0.6</B>
+      </Color3>
+    </Properties>
+  </Item>
+  <Item class="Players" referent="1">
+    <Properties>
+      <string name="Name">Players</string>
+      <bool name="CharacterAutoLoads">true</bool>
+    </Properties>
+  </Item>
+  <Item class="ReplicatedStorage" referent="2">
+    <Properties>
+      <string name="Name">ReplicatedStorage</string>
+    </Properties>
+    <Item class="Folder" referent="3">
+      <Properties>
+        <string name="Name">Shared</string>
+      </Properties>
+      <Item class="ModuleScript" referent="4">
+        <Properties>
+          <string name="Name">Config</string>
+          <string name="Source"><![CDATA[--!nocheck
+-- Configuração central do jogo "Machado & Ovo".
+-- Tudo o que é balanceamento (preços, vida das árvores, pets, ovos) fica aqui.
+
+local Config = {}
+
+Config.GameName = "Machado & Ovo"
+Config.DataStoreName = "MachadoEOvo_v1"
+
+Config.MaxPets = 60
+Config.MaxEquipped = 3
+Config.SellMultiplier = 2 -- vender a fruta rende valor * 2 moedas
+Config.GiftCooldown = 600 -- segundos entre presentes grátis
+Config.AutosaveInterval = 120
+Config.ChopRange = 18
+Config.ChopCooldown = 0.35
+Config.PickupLockSeconds = 6 -- só quem cortou pode pegar a fruta nesse tempo
+Config.FruitDespawn = 90
+Config.RebirthBaseCost = 1000000
+Config.RebirthCostGrowth = 4
+Config.RebirthBonus = 0.5 -- +50% de moedas / dano / crescimento por renascimento
+Config.DeletePetRefund = 30 -- liberar um pet devolve cps * 30 moedas
+
+----------------------------------------------------------------------
+-- Raridades
+----------------------------------------------------------------------
+Config.RarityOrder = { "Comum", "Raro", "Épico", "Lendário", "Mítico" }
+Config.Rarities = {
+	["Comum"] = { color = Color3.fromRGB(205, 210, 215), power = 0.05, rank = 1 },
+	["Raro"] = { color = Color3.fromRGB(70, 150, 255), power = 0.15, rank = 2 },
+	["Épico"] = { color = Color3.fromRGB(175, 80, 255), power = 0.4, rank = 3 },
+	["Lendário"] = { color = Color3.fromRGB(255, 190, 40), power = 1.0, rank = 4 },
+	["Mítico"] = { color = Color3.fromRGB(255, 60, 130), power = 2.5, rank = 5 },
+}
+
+----------------------------------------------------------------------
+-- Tamanhos de fruta (sorteados quando a árvore cai)
+----------------------------------------------------------------------
+Config.FruitSizes = {
+	{ name = "Normal", chance = 70, mult = 1, scale = 1, color = Color3.fromRGB(255, 255, 255) },
+	{ name = "Grande", chance = 20, mult = 3, scale = 1.5, color = Color3.fromRGB(120, 230, 120) },
+	{ name = "Gigante", chance = 8, mult = 10, scale = 2.2, color = Color3.fromRGB(255, 200, 60) },
+	{ name = "MEGA", chance = 2, mult = 50, scale = 3.1, color = Color3.fromRGB(255, 80, 200) },
+}
+
+----------------------------------------------------------------------
+-- Machados (dano por golpe)
+----------------------------------------------------------------------
+Config.Axes = {
+	{ name = "Machado de Madeira", damage = 1, price = 0, color = Color3.fromRGB(150, 105, 60) },
+	{ name = "Machado de Pedra", damage = 3, price = 150, color = Color3.fromRGB(140, 140, 145) },
+	{ name = "Machado de Ferro", damage = 8, price = 1000, color = Color3.fromRGB(200, 205, 215) },
+	{ name = "Machado de Ouro", damage = 22, price = 6000, color = Color3.fromRGB(255, 200, 40) },
+	{ name = "Machado de Diamante", damage = 60, price = 40000, color = Color3.fromRGB(90, 230, 255) },
+	{ name = "Machado de Lava", damage = 160, price = 200000, color = Color3.fromRGB(255, 90, 20), neon = true },
+	{ name = "Machado de Cristal", damage = 450, price = 1200000, color = Color3.fromRGB(200, 120, 255), neon = true },
+	{ name = "Machado Cósmico", damage = 1200, price = 8000000, color = Color3.fromRGB(40, 20, 90), neon = true },
+}
+
+----------------------------------------------------------------------
+-- Zonas de árvores (desbloqueadas com moedas, em ordem)
+----------------------------------------------------------------------
+Config.Zones = {
+	{
+		name = "Floresta Verde",
+		price = 0,
+		center = Vector3.new(-50, 0, -85),
+		size = Vector3.new(90, 0, 90),
+		ground = Color3.fromRGB(95, 185, 75),
+		groundMaterial = Enum.Material.Grass,
+		trunk = Color3.fromRGB(120, 80, 45),
+		leaves = { Color3.fromRGB(70, 170, 60), Color3.fromRGB(95, 200, 70), Color3.fromRGB(55, 145, 50) },
+		fruit = "Maçã",
+		fruitColor = Color3.fromRGB(220, 35, 35),
+		fruitNeon = false,
+		treeHP = 8,
+		fruitValue = 1,
+		respawn = 6,
+	},
+	{
+		name = "Bosque Nevado",
+		price = 500,
+		center = Vector3.new(50, 0, -85),
+		size = Vector3.new(90, 0, 90),
+		ground = Color3.fromRGB(235, 245, 255),
+		groundMaterial = Enum.Material.Snow,
+		trunk = Color3.fromRGB(95, 70, 50),
+		leaves = { Color3.fromRGB(225, 240, 250), Color3.fromRGB(80, 150, 110), Color3.fromRGB(190, 225, 240) },
+		fruit = "Fruta de Gelo",
+		fruitColor = Color3.fromRGB(120, 205, 255),
+		fruitNeon = false,
+		treeHP = 60,
+		fruitValue = 6,
+		respawn = 7,
+	},
+	{
+		name = "Vulcão",
+		price = 10000,
+		center = Vector3.new(-50, 0, -185),
+		size = Vector3.new(90, 0, 90),
+		ground = Color3.fromRGB(60, 50, 50),
+		groundMaterial = Enum.Material.Basalt,
+		trunk = Color3.fromRGB(40, 30, 30),
+		leaves = { Color3.fromRGB(255, 110, 30), Color3.fromRGB(230, 60, 20), Color3.fromRGB(255, 170, 40) },
+		fruit = "Fruta de Magma",
+		fruitColor = Color3.fromRGB(255, 120, 0),
+		fruitNeon = true,
+		treeHP = 450,
+		fruitValue = 40,
+		respawn = 8,
+	},
+	{
+		name = "Jardim Cósmico",
+		price = 150000,
+		center = Vector3.new(50, 0, -185),
+		size = Vector3.new(90, 0, 90),
+		ground = Color3.fromRGB(70, 45, 120),
+		groundMaterial = Enum.Material.Slate,
+		trunk = Color3.fromRGB(30, 25, 60),
+		leaves = { Color3.fromRGB(80, 240, 255), Color3.fromRGB(190, 90, 255), Color3.fromRGB(255, 120, 230) },
+		fruit = "Fruta Estelar",
+		fruitColor = Color3.fromRGB(255, 90, 220),
+		fruitNeon = true,
+		treeHP = 4000,
+		fruitValue = 300,
+		respawn = 9,
+	},
+}
+
+----------------------------------------------------------------------
+-- Pets
+-- shape: "bird" | "quad" | "dragon" | "blob" | "star"
+-- cps = moedas por segundo que o pet gera (todos os pets do inventário geram)
+----------------------------------------------------------------------
+Config.Pets = {
+	-- Ovo Comum
+	pintinho = { name = "Pintinho", rarity = "Comum", cps = 1, shape = "bird", color = Color3.fromRGB(255, 225, 60), accent = Color3.fromRGB(255, 140, 30), size = 0.8 },
+	coelho = { name = "Coelho", rarity = "Comum", cps = 2, shape = "quad", color = Color3.fromRGB(245, 245, 245), accent = Color3.fromRGB(255, 170, 190), size = 0.8, ears = "long" },
+	raposa = { name = "Raposa", rarity = "Raro", cps = 6, shape = "quad", color = Color3.fromRGB(240, 120, 40), accent = Color3.fromRGB(255, 255, 255), size = 0.9 },
+	coruja = { name = "Coruja", rarity = "Épico", cps = 20, shape = "bird", color = Color3.fromRGB(130, 90, 55), accent = Color3.fromRGB(255, 210, 80), size = 1 },
+	cervo_dourado = { name = "Cervo Dourado", rarity = "Lendário", cps = 120, shape = "quad", color = Color3.fromRGB(255, 205, 60), accent = Color3.fromRGB(255, 255, 255), size = 1.1, glow = true, horns = true },
+
+	-- Ovo de Neve
+	pinguim = { name = "Pinguim", rarity = "Comum", cps = 15, shape = "bird", color = Color3.fromRGB(35, 35, 45), accent = Color3.fromRGB(255, 160, 30), size = 0.9 },
+	foca = { name = "Foca", rarity = "Comum", cps = 25, shape = "blob", color = Color3.fromRGB(170, 180, 190), accent = Color3.fromRGB(60, 60, 70), size = 0.9 },
+	raposa_artica = { name = "Raposa Ártica", rarity = "Raro", cps = 70, shape = "quad", color = Color3.fromRGB(240, 248, 255), accent = Color3.fromRGB(140, 200, 255), size = 0.95 },
+	urso_polar = { name = "Urso Polar", rarity = "Épico", cps = 220, shape = "quad", color = Color3.fromRGB(250, 250, 255), accent = Color3.fromRGB(40, 40, 50), size = 1.25 },
+	dragao_gelo = { name = "Dragão de Gelo", rarity = "Lendário", cps = 1500, shape = "dragon", color = Color3.fromRGB(150, 215, 255), accent = Color3.fromRGB(235, 250, 255), size = 1.3, glow = true },
+
+	-- Ovo de Lava
+	salamandra = { name = "Salamandra", rarity = "Comum", cps = 300, shape = "quad", color = Color3.fromRGB(240, 80, 30), accent = Color3.fromRGB(255, 220, 60), size = 0.85 },
+	golem_magma = { name = "Golem de Magma", rarity = "Comum", cps = 520, shape = "blob", color = Color3.fromRGB(70, 55, 55), accent = Color3.fromRGB(255, 120, 20), size = 1.1 },
+	lobo_brasa = { name = "Lobo Brasa", rarity = "Raro", cps = 1400, shape = "quad", color = Color3.fromRGB(50, 40, 40), accent = Color3.fromRGB(255, 90, 20), size = 1.05 },
+	fenix = { name = "Fênix", rarity = "Épico", cps = 4500, shape = "bird", color = Color3.fromRGB(255, 110, 20), accent = Color3.fromRGB(255, 230, 60), size = 1.15, glow = true },
+	dragao_lava = { name = "Dragão de Lava", rarity = "Lendário", cps = 30000, shape = "dragon", color = Color3.fromRGB(200, 40, 20), accent = Color3.fromRGB(255, 170, 30), size = 1.4, glow = true },
+
+	-- Ovo Cósmico
+	alien = { name = "Alienzinho", rarity = "Comum", cps = 6000, shape = "blob", color = Color3.fromRGB(120, 240, 110), accent = Color3.fromRGB(20, 20, 30), size = 0.95 },
+	estrela = { name = "Estrelinha", rarity = "Raro", cps = 11000, shape = "star", color = Color3.fromRGB(255, 230, 80), accent = Color3.fromRGB(255, 255, 255), size = 1, glow = true },
+	polvo_espacial = { name = "Polvo Espacial", rarity = "Épico", cps = 30000, shape = "blob", color = Color3.fromRGB(170, 70, 230), accent = Color3.fromRGB(255, 150, 240), size = 1.15, glow = true },
+	unicornio_galaxia = { name = "Unicórnio Galáctico", rarity = "Lendário", cps = 120000, shape = "quad", color = Color3.fromRGB(120, 70, 220), accent = Color3.fromRGB(120, 255, 255), size = 1.3, glow = true, horn = true },
+	dragao_cosmico = { name = "Dragão Cósmico", rarity = "Mítico", cps = 1000000, shape = "dragon", color = Color3.fromRGB(30, 20, 70), accent = Color3.fromRGB(255, 80, 230), size = 1.6, glow = true },
+}
+
+----------------------------------------------------------------------
+-- Ovos: alimente com frutas até encher (growth) e choque um pet.
+----------------------------------------------------------------------
+Config.Eggs = {
+	{
+		name = "Ovo Comum",
+		price = 0,
+		growth = 12,
+		color = Color3.fromRGB(245, 230, 200),
+		spots = Color3.fromRGB(200, 160, 110),
+		material = Enum.Material.SmoothPlastic,
+		pets = { { "pintinho", 50 }, { "coelho", 30 }, { "raposa", 15 }, { "coruja", 4.5 }, { "cervo_dourado", 0.5 } },
+	},
+	{
+		name = "Ovo de Neve",
+		price = 750,
+		growth = 150,
+		color = Color3.fromRGB(200, 235, 255),
+		spots = Color3.fromRGB(255, 255, 255),
+		material = Enum.Material.Ice,
+		pets = { { "pinguim", 50 }, { "foca", 28 }, { "raposa_artica", 15 }, { "urso_polar", 6 }, { "dragao_gelo", 1 } },
+	},
+	{
+		name = "Ovo de Lava",
+		price = 15000,
+		growth = 1800,
+		color = Color3.fromRGB(60, 35, 30),
+		spots = Color3.fromRGB(255, 110, 20),
+		material = Enum.Material.CrackedLava,
+		pets = { { "salamandra", 50 }, { "golem_magma", 30 }, { "lobo_brasa", 14 }, { "fenix", 5 }, { "dragao_lava", 1 } },
+	},
+	{
+		name = "Ovo Cósmico",
+		price = 300000,
+		growth = 25000,
+		color = Color3.fromRGB(60, 30, 120),
+		spots = Color3.fromRGB(120, 255, 255),
+		material = Enum.Material.Neon,
+		pets = { { "alien", 50 }, { "estrela", 30 }, { "polvo_espacial", 15 }, { "unicornio_galaxia", 4.5 }, { "dragao_cosmico", 0.5 } },
+	},
+}
+
+-- Para cada pet, descobre de qual ovo ele vem e qual a chance (%).
+do
+	for eggIndex, egg in ipairs(Config.Eggs) do
+		local total = 0
+		for _, entry in ipairs(egg.pets) do
+			total += entry[2]
+		end
+		for _, entry in ipairs(egg.pets) do
+			local def = Config.Pets[entry[1]]
+			def.egg = eggIndex
+			def.chance = entry[2] / total * 100
+			def.key = entry[1]
+		end
+	end
+end
+
+----------------------------------------------------------------------
+-- Mapa
+----------------------------------------------------------------------
+Config.PlotPositions = {
+	Vector3.new(-125, 0, 75),
+	Vector3.new(-75, 0, 75),
+	Vector3.new(-25, 0, 75),
+	Vector3.new(25, 0, 75),
+	Vector3.new(75, 0, 75),
+	Vector3.new(125, 0, 75),
+}
+Config.PlotSize = 40
+
+return Config
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="5">
+        <Properties>
+          <string name="Name">Format</string>
+          <string name="Source"><![CDATA[--!nocheck
+-- Formatação de números (1.2K, 3.4M...) e tempo.
+local Format = {}
+
+local SUFFIXES = { "", "K", "M", "B", "T", "Qd", "Qn", "Sx", "Sp", "Oc", "No", "Dc" }
+
+local function trim(s: string): string
+	if string.find(s, "%.") then
+		s = (string.gsub(s, "0+$", ""))
+		s = (string.gsub(s, "%.$", ""))
+	end
+	return s
+end
+
+function Format.Short(n: number): string
+	n = tonumber(n) or 0
+	local negative = n < 0
+	n = math.abs(n)
+	local prefix = negative and "-" or ""
+	if n < 1000 then
+		if n == math.floor(n) then
+			return prefix .. tostring(math.floor(n))
+		end
+		return prefix .. trim(string.format("%.1f", n))
+	end
+	local i = 1
+	while n >= 1000 and i < #SUFFIXES do
+		n /= 1000
+		i += 1
+	end
+	local s
+	if n >= 100 then
+		s = tostring(math.floor(n))
+	elseif n >= 10 then
+		s = trim(string.format("%.1f", math.floor(n * 10) / 10))
+	else
+		s = trim(string.format("%.2f", math.floor(n * 100) / 100))
+	end
+	return prefix .. s .. SUFFIXES[i]
+end
+
+function Format.Time(seconds: number): string
+	seconds = math.max(0, math.floor(seconds))
+	local m = math.floor(seconds / 60)
+	local s = seconds % 60
+	return string.format("%d:%02d", m, s)
+end
+
+function Format.Percent(p: number): string
+	if p >= 10 then
+		return string.format("%d%%", math.floor(p + 0.5))
+	elseif p >= 1 then
+		return trim(string.format("%.1f", p)) .. "%"
+	end
+	return trim(string.format("%.2f", p)) .. "%"
+end
+
+return Format
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="6">
+        <Properties>
+          <string name="Name">PetModels</string>
+          <string name="Source"><![CDATA[--!nocheck
+-- Constrói os pets em blocos (estilo voxel) a partir da definição em Config.Pets.
+-- Todos os modelos olham para -Z (LookVector) e o PrimaryPart é "Root".
+local PetModels = {}
+
+local BLACK = Color3.fromRGB(20, 20, 25)
+local WHITE = Color3.fromRGB(255, 255, 255)
+
+local function part(model, name, size, cf, color, material)
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Size = size
+	p.CFrame = cf
+	p.Color = color
+	p.Material = material or Enum.Material.SmoothPlastic
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	p.Massless = true
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.Parent = model
+	return p
+end
+
+local function eyes(model, headCF, headSize, s)
+	local y = headSize.Y * 0.12
+	local x = headSize.X * 0.24
+	local z = -headSize.Z / 2 - 0.02 * s
+	local es = Vector3.new(0.32, 0.42, 0.1) * s
+	part(model, "EyeL", es, headCF * CFrame.new(-x, y, z), BLACK)
+	part(model, "EyeR", es, headCF * CFrame.new(x, y, z), BLACK)
+	local hs = Vector3.new(0.12, 0.14, 0.06) * s
+	part(model, "ShineL", hs, headCF * CFrame.new(-x + 0.06 * s, y + 0.1 * s, z - 0.05 * s), WHITE)
+	part(model, "ShineR", hs, headCF * CFrame.new(x + 0.06 * s, y + 0.1 * s, z - 0.05 * s), WHITE)
+end
+
+local function wings(model, cf, s, color, span, material)
+	span = span or 1
+	local ws = Vector3.new(1.6 * span, 0.2, 1.1 * span) * s
+	part(model, "WingL", ws, cf * CFrame.new(-(1 + 0.75 * span) * s, 0.3 * s, 0.2 * s) * CFrame.Angles(0, 0, math.rad(18)), color, material)
+	part(model, "WingR", ws, cf * CFrame.new((1 + 0.75 * span) * s, 0.3 * s, 0.2 * s) * CFrame.Angles(0, 0, math.rad(-18)), color, material)
+end
+
+local function legs(model, cf, s, bodySize, color)
+	local lx = bodySize.X / 2 - 0.35 * s
+	local lz = bodySize.Z / 2 - 0.4 * s
+	local ly = -bodySize.Y / 2 - 0.3 * s
+	local ls = Vector3.new(0.5, 0.6, 0.5) * s
+	for _, ox in ipairs({ -lx, lx }) do
+		for _, oz in ipairs({ -lz, lz }) do
+			part(model, "Leg", ls, cf * CFrame.new(ox, ly, oz), color)
+		end
+	end
+end
+
+function PetModels.Build(def)
+	local model = Instance.new("Model")
+	model.Name = def.name or "Pet"
+	local s = def.size or 1
+	local color = def.color or WHITE
+	local accent = def.accent or BLACK
+	local glowMat = def.glow and Enum.Material.Neon or Enum.Material.SmoothPlastic
+	local shape = def.shape or "blob"
+
+	local root
+	if shape == "bird" then
+		local bodySize = Vector3.new(1.8, 1.8, 1.8) * s
+		root = part(model, "Root", bodySize, CFrame.new(), color)
+		eyes(model, CFrame.new(), bodySize, s)
+		part(model, "Beak", Vector3.new(0.5, 0.35, 0.5) * s, CFrame.new(0, -0.15 * s, -bodySize.Z / 2 - 0.22 * s), accent, glowMat)
+		part(model, "Belly", Vector3.new(1.2, 1.0, 0.1) * s, CFrame.new(0, -0.35 * s, -bodySize.Z / 2 - 0.01), color:Lerp(WHITE, 0.45))
+		wings(model, CFrame.new(), s * 0.75, color:Lerp(accent, 0.35), 0.9, glowMat)
+		part(model, "FootL", Vector3.new(0.4, 0.2, 0.5) * s, CFrame.new(-0.45 * s, -bodySize.Y / 2 - 0.1 * s, -0.2 * s), accent)
+		part(model, "FootR", Vector3.new(0.4, 0.2, 0.5) * s, CFrame.new(0.45 * s, -bodySize.Y / 2 - 0.1 * s, -0.2 * s), accent)
+		part(model, "Tuft", Vector3.new(0.3, 0.4, 0.3) * s, CFrame.new(0, bodySize.Y / 2 + 0.2 * s, 0), accent, glowMat)
+	elseif shape == "quad" or shape == "dragon" then
+		local isDragon = shape == "dragon"
+		local bodySize = Vector3.new(1.6, 1.4, 2.2) * s
+		root = part(model, "Root", bodySize, CFrame.new(), color)
+		legs(model, CFrame.new(), s, bodySize, color:Lerp(BLACK, 0.15))
+		local headSize = Vector3.new(1.4, 1.3, 1.3) * s
+		local headCF = CFrame.new(0, 0.75 * s, -bodySize.Z / 2 - 0.35 * s)
+		part(model, "Head", headSize, headCF, color)
+		eyes(model, headCF, headSize, s)
+		part(model, "Snout", Vector3.new(0.7, 0.45, 0.3) * s, headCF * CFrame.new(0, -0.3 * s, -headSize.Z / 2 - 0.12 * s), accent)
+		if def.ears == "long" then
+			part(model, "EarL", Vector3.new(0.3, 1.1, 0.25) * s, headCF * CFrame.new(-0.35 * s, 1.1 * s, 0.1 * s), color)
+			part(model, "EarR", Vector3.new(0.3, 1.1, 0.25) * s, headCF * CFrame.new(0.35 * s, 1.1 * s, 0.1 * s), color)
+			part(model, "EarInL", Vector3.new(0.15, 0.8, 0.05) * s, headCF * CFrame.new(-0.35 * s, 1.1 * s, -0.03 * s), accent)
+			part(model, "EarInR", Vector3.new(0.15, 0.8, 0.05) * s, headCF * CFrame.new(0.35 * s, 1.1 * s, -0.03 * s), accent)
+		elseif not isDragon then
+			part(model, "EarL", Vector3.new(0.4, 0.45, 0.25) * s, headCF * CFrame.new(-0.45 * s, 0.8 * s, 0.15 * s), color:Lerp(accent, 0.3))
+			part(model, "EarR", Vector3.new(0.4, 0.45, 0.25) * s, headCF * CFrame.new(0.45 * s, 0.8 * s, 0.15 * s), color:Lerp(accent, 0.3))
+		end
+		if isDragon or def.horns then
+			part(model, "HornL", Vector3.new(0.22, 0.7, 0.22) * s, headCF * CFrame.new(-0.4 * s, 0.9 * s, 0.25 * s) * CFrame.Angles(math.rad(-20), 0, math.rad(12)), accent, glowMat)
+			part(model, "HornR", Vector3.new(0.22, 0.7, 0.22) * s, headCF * CFrame.new(0.4 * s, 0.9 * s, 0.25 * s) * CFrame.Angles(math.rad(-20), 0, math.rad(-12)), accent, glowMat)
+		end
+		if def.horn then
+			part(model, "Horn", Vector3.new(0.22, 0.9, 0.22) * s, headCF * CFrame.new(0, 1.0 * s, -0.2 * s) * CFrame.Angles(math.rad(-25), 0, 0), accent, Enum.Material.Neon)
+		end
+		local tailLen = isDragon and 1.8 or 0.8
+		part(model, "Tail", Vector3.new(0.35, 0.35, tailLen) * s, CFrame.new(0, 0.2 * s, bodySize.Z / 2 + tailLen / 2 * s) * CFrame.Angles(math.rad(isDragon and 12 or -30), 0, 0), isDragon and color or accent)
+		if isDragon then
+			part(model, "TailTip", Vector3.new(0.6, 0.2, 0.5) * s, CFrame.new(0, 0.0 * s, bodySize.Z / 2 + tailLen * s + 0.1 * s), accent, glowMat)
+			part(model, "Spikes", Vector3.new(0.2, 0.35, 1.6) * s, CFrame.new(0, bodySize.Y / 2 + 0.15 * s, 0), accent, glowMat)
+			wings(model, CFrame.new(0, 0.5 * s, 0.2 * s), s, accent, 1.5, glowMat)
+			part(model, "Belly", Vector3.new(1.1, 0.1, 1.8) * s, CFrame.new(0, -bodySize.Y / 2 - 0.01, 0), accent:Lerp(color, 0.3))
+		end
+	elseif shape == "star" then
+		local bodySize = Vector3.new(1.7, 1.7, 0.8) * s
+		root = part(model, "Root", bodySize, CFrame.new(), color, glowMat)
+		part(model, "Diamond", bodySize, CFrame.Angles(0, 0, math.rad(45)), color, glowMat)
+		for i = 0, 4 do
+			local a = math.rad(i * 72)
+			part(model, "Point", Vector3.new(0.6, 1.0, 0.6) * s, CFrame.Angles(0, 0, a) * CFrame.new(0, 1.2 * s, 0), color:Lerp(WHITE, 0.2), glowMat)
+		end
+		eyes(model, CFrame.new(0, -0.1 * s, 0), bodySize, s)
+	else -- blob
+		local bodySize = Vector3.new(2.0, 1.7, 1.8) * s
+		root = part(model, "Root", bodySize, CFrame.new(), color, def.glow and Enum.Material.Glass or Enum.Material.SmoothPlastic)
+		part(model, "Top", Vector3.new(1.5, 0.5, 1.4) * s, CFrame.new(0, bodySize.Y / 2 + 0.2 * s, 0), color)
+		eyes(model, CFrame.new(0, 0.1 * s, 0), bodySize, s)
+		part(model, "Mouth", Vector3.new(0.6, 0.15, 0.08) * s, CFrame.new(0, -0.35 * s, -bodySize.Z / 2 - 0.03 * s), accent)
+		part(model, "CheekL", Vector3.new(0.3, 0.2, 0.06) * s, CFrame.new(-0.7 * s, -0.2 * s, -bodySize.Z / 2 - 0.02 * s), accent:Lerp(WHITE, 0.3))
+		part(model, "CheekR", Vector3.new(0.3, 0.2, 0.06) * s, CFrame.new(0.7 * s, -0.2 * s, -bodySize.Z / 2 - 0.02 * s), accent:Lerp(WHITE, 0.3))
+		part(model, "Antenna", Vector3.new(0.15, 0.7, 0.15) * s, CFrame.new(0, bodySize.Y / 2 + 0.7 * s, 0), accent)
+		part(model, "AntennaBall", Vector3.new(0.35, 0.35, 0.35) * s, CFrame.new(0, bodySize.Y / 2 + 1.1 * s, 0), accent, Enum.Material.Neon)
+		for i = -1, 1 do
+			part(model, "Foot", Vector3.new(0.45, 0.3, 0.5) * s, CFrame.new(i * 0.65 * s, -bodySize.Y / 2 - 0.1 * s, -0.3 * s), color:Lerp(BLACK, 0.2))
+		end
+	end
+
+	model.PrimaryPart = root
+
+	if def.glow then
+		local light = Instance.new("PointLight")
+		light.Color = def.accent or color
+		light.Range = 10
+		light.Brightness = 1.5
+		light.Parent = root
+		local sparkle = Instance.new("ParticleEmitter")
+		sparkle.Name = "Sparkle"
+		sparkle.Color = ColorSequence.new(def.accent or color)
+		sparkle.LightEmission = 1
+		sparkle.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 0) })
+		sparkle.Lifetime = NumberRange.new(0.6, 1.2)
+		sparkle.Rate = 6
+		sparkle.Speed = NumberRange.new(1, 2)
+		sparkle.SpreadAngle = Vector2.new(180, 180)
+		sparkle.Parent = root
+	end
+
+	return model
+end
+
+-- Altura (em studs) da base do pet até o centro do Root, para apoiá-lo no chão.
+function PetModels.GroundOffset(def)
+	local s = def.size or 1
+	local shape = def.shape or "blob"
+	if shape == "bird" then
+		return 1.1 * s
+	elseif shape == "quad" or shape == "dragon" then
+		return 1.3 * s
+	elseif shape == "star" then
+		return 1.6 * s
+	end
+	return 1.15 * s
+end
+
+return PetModels
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="7">
+        <Properties>
+          <string name="Name">Remotes</string>
+          <string name="Source"><![CDATA[--!nocheck
+-- Cria (no servidor) ou encontra (no cliente) os RemoteEvents/RemoteFunctions.
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local EVENTS = { "Chop", "Data", "Notify", "Hatched", "Effect" }
+local FUNCTIONS = { "Action" }
+
+local Remotes = {}
+
+local folder
+if RunService:IsServer() then
+	folder = ReplicatedStorage:FindFirstChild("Remotes")
+	if not folder then
+		folder = Instance.new("Folder")
+		folder.Name = "Remotes"
+		folder.Parent = ReplicatedStorage
+	end
+	for _, name in ipairs(EVENTS) do
+		if not folder:FindFirstChild(name) then
+			local r = Instance.new("RemoteEvent")
+			r.Name = name
+			r.Parent = folder
+		end
+	end
+	for _, name in ipairs(FUNCTIONS) do
+		if not folder:FindFirstChild(name) then
+			local r = Instance.new("RemoteFunction")
+			r.Name = name
+			r.Parent = folder
+		end
+	end
+else
+	folder = ReplicatedStorage:WaitForChild("Remotes")
+end
+
+for _, name in ipairs(EVENTS) do
+	Remotes[name] = folder:WaitForChild(name)
+end
+for _, name in ipairs(FUNCTIONS) do
+	Remotes[name] = folder:WaitForChild(name)
+end
+
+return Remotes
+]]></string>
+        </Properties>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="ServerScriptService" referent="8">
+    <Properties>
+      <string name="Name">ServerScriptService</string>
+    </Properties>
+    <Item class="Folder" referent="9">
+      <Properties>
+        <string name="Name">Server</string>
+      </Properties>
+      <Item class="ModuleScript" referent="10">
+        <Properties>
+          <string name="Name">DataService</string>
+          <string name="Source"><![CDATA[--!nocheck
+-- Salva e carrega o progresso dos jogadores com DataStoreService.
+-- Se o DataStore não estiver disponível (ex.: Studio sem "Enable Studio Access to API
+-- Services"), o jogador joga com dados novos e nada é salvo, para não apagar nada.
+local DataStoreService = game:GetService("DataStoreService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+
+local DataService = {}
+
+local store
+local storeOk = pcall(function()
+	store = DataStoreService:GetDataStore(Config.DataStoreName)
+end)
+
+local profiles = {} -- [Player] = data
+local canSave = {} -- [Player] = boolean
+
+local function defaultData()
+	return {
+		Version = 1,
+		Coins = 0,
+		Axe = 1,
+		Zones = { ["1"] = true },
+		Eggs = { ["1"] = true },
+		Egg = 1,
+		Growth = {},
+		Pets = {}, -- { { u = uid, k = petKey } }
+		Equipped = {}, -- { uid }
+		Index = {}, -- [petKey] = true
+		Rebirths = 0,
+		LastGift = 0,
+		NextUid = 1,
+		TotalChopped = 0,
+		TotalHatched = 0,
+	}
+end
+
+local function reconcile(data, template)
+	for key, value in pairs(template) do
+		if data[key] == nil then
+			if type(value) == "table" then
+				local copy = {}
+				for k, v in pairs(value) do
+					copy[k] = v
+				end
+				data[key] = copy
+			else
+				data[key] = value
+			end
+		end
+	end
+	-- sanidade
+	if not Config.Axes[data.Axe] then
+		data.Axe = 1
+	end
+	if not Config.Eggs[data.Egg] then
+		data.Egg = 1
+	end
+	local valid = {}
+	for _, pet in ipairs(data.Pets) do
+		if type(pet) == "table" and Config.Pets[pet.k] then
+			table.insert(valid, pet)
+		end
+	end
+	data.Pets = valid
+	return data
+end
+
+local function key(player)
+	return "p_" .. player.UserId
+end
+
+function DataService.Load(player)
+	local data
+	local ok = false
+	if storeOk and store then
+		for attempt = 1, 3 do
+			local success, result = pcall(function()
+				return store:GetAsync(key(player))
+			end)
+			if success then
+				ok = true
+				data = result
+				break
+			end
+			warn(("[Data] Falha ao carregar %s (tentativa %d): %s"):format(player.Name, attempt, tostring(result)))
+			task.wait(1.5 * attempt)
+		end
+	end
+	if type(data) ~= "table" then
+		data = defaultData()
+	end
+	reconcile(data, defaultData())
+	profiles[player] = data
+	canSave[player] = ok
+	return data, ok
+end
+
+function DataService.Get(player)
+	return profiles[player]
+end
+
+function DataService.Save(player)
+	local data = profiles[player]
+	if not data or not canSave[player] or not store then
+		return false
+	end
+	local success, err = pcall(function()
+		store:UpdateAsync(key(player), function()
+			return data
+		end)
+	end)
+	if not success then
+		warn(("[Data] Falha ao salvar %s: %s"):format(player.Name, tostring(err)))
+	end
+	return success
+end
+
+function DataService.Release(player)
+	DataService.Save(player)
+	profiles[player] = nil
+	canSave[player] = nil
+end
+
+function DataService.All()
+	return profiles
+end
+
+return DataService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="11">
+        <Properties>
+          <string name="Name">FruitService</string>
+          <string name="Source"><![CDATA[--!nocheck
+-- Frutas: caem da árvore, o jogador pega e carrega acima da cabeça.
+-- Depois leva até o ninho (alimenta o ovo) ou até a barraca de venda (vira moedas).
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared.Config)
+local Format = require(Shared.Format)
+
+local FruitService = {}
+local S
+
+local fruitsFolder
+local carrying = {} -- [Player] = fruit Part
+
+local function rollSize()
+	local total = 0
+	for _, size in ipairs(Config.FruitSizes) do
+		total += size.chance
+	end
+	local r = math.random() * total
+	for _, size in ipairs(Config.FruitSizes) do
+		r -= size.chance
+		if r <= 0 then
+			return size
+		end
+	end
+	return Config.FruitSizes[1]
+end
+
+local function weldTo(part0, part1)
+	local w = Instance.new("WeldConstraint")
+	w.Part0 = part0
+	w.Part1 = part1
+	w.Parent = part1
+	return w
+end
+
+local function setCarryAttribute(player, fruit)
+	if fruit then
+		player:SetAttribute("Carrying", ("%s %s|%s"):format(fruit:GetAttribute("FruitName"), fruit:GetAttribute("SizeName"), Format.Short(fruit:GetAttribute("Value"))))
+	else
+		player:SetAttribute("Carrying", nil)
+	end
+end
+
+function FruitService.IsCarrying(player)
+	local fruit = carrying[player]
+	return fruit ~= nil and fruit.Parent ~= nil
+end
+
+function FruitService.TryPickup(player, fruit)
+	if not fruit or fruit.Parent ~= fruitsFolder or fruit:GetAttribute("Carried") then
+		return false
+	end
+	if FruitService.IsCarrying(player) then
+		return false
+	end
+	local character = player.Character
+	local head = character and character:FindFirstChild("Head")
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not head or not root or not humanoid or humanoid.Health <= 0 then
+		return false
+	end
+	if (root.Position - fruit.Position).Magnitude > 16 + fruit.Size.X then
+		return false
+	end
+	local owner = fruit:GetAttribute("Owner")
+	if owner ~= player.UserId and os.clock() - fruit:GetAttribute("Spawned") < Config.PickupLockSeconds then
+		return false
+	end
+
+	fruit:SetAttribute("Carried", player.UserId)
+	local prompt = fruit:FindFirstChild("PickupPrompt")
+	if prompt then
+		prompt.Enabled = false
+	end
+	fruit.Anchored = false
+	for _, d in ipairs(fruit:GetDescendants()) do
+		if d:IsA("BasePart") then
+			d.CanCollide = false
+			d.Massless = true
+		end
+	end
+	fruit.CanCollide = false
+	fruit.Massless = true
+	fruit.AssemblyLinearVelocity = Vector3.zero
+	fruit.AssemblyAngularVelocity = Vector3.zero
+	fruit.CFrame = head.CFrame * CFrame.new(0, head.Size.Y / 2 + fruit.Size.Y / 2 + 0.6, 0)
+	weldTo(head, fruit)
+	fruit.Parent = character
+	carrying[player] = fruit
+	setCarryAttribute(player, fruit)
+	return true
+end
+
+function FruitService.Spawn(player, zoneIndex, position)
+	local zone = Config.Zones[zoneIndex]
+	local size = rollSize()
+	local value = zone.fruitValue * size.mult
+	local s = 1.8 * size.scale
+
+	local fruit = Instance.new("Part")
+	fruit.Name = "Fruit"
+	fruit.Size = Vector3.new(s, s, s)
+	fruit.CFrame = CFrame.new(position) * CFrame.Angles(0, math.rad(math.random(0, 360)), 0)
+	fruit.Color = zone.fruitColor
+	fruit.Material = zone.fruitNeon and Enum.Material.Neon or Enum.Material.SmoothPlastic
+	fruit.TopSurface = Enum.SurfaceType.Smooth
+	fruit.BottomSurface = Enum.SurfaceType.Smooth
+	fruit:SetAttribute("Value", value)
+	fruit:SetAttribute("Owner", player.UserId)
+	fruit:SetAttribute("SizeName", size.name)
+	fruit:SetAttribute("FruitName", zone.fruit)
+	fruit:SetAttribute("Zone", zoneIndex)
+	fruit:SetAttribute("Spawned", os.clock())
+
+	-- cabinho e folha
+	local stem = Instance.new("Part")
+	stem.Name = "Stem"
+	stem.Size = Vector3.new(0.25, 0.6, 0.25) * size.scale
+	stem.CFrame = fruit.CFrame * CFrame.new(0, s / 2 + stem.Size.Y / 2, 0)
+	stem.Color = Color3.fromRGB(110, 70, 35)
+	stem.CanCollide = false
+	stem.Massless = true
+	stem.Parent = fruit
+	weldTo(fruit, stem)
+	local leaf = Instance.new("Part")
+	leaf.Name = "Leaf"
+	leaf.Size = Vector3.new(0.7, 0.15, 0.45) * size.scale
+	leaf.CFrame = stem.CFrame * CFrame.new(0.4 * size.scale, 0.1, 0) * CFrame.Angles(0, 0, math.rad(20))
+	leaf.Color = Color3.fromRGB(90, 200, 60)
+	leaf.CanCollide = false
+	leaf.Massless = true
+	leaf.Parent = fruit
+	weldTo(fruit, leaf)
+
+	-- brilho para as raras
+	if size.mult >= 10 then
+		local sparkle = Instance.new("ParticleEmitter")
+		sparkle.Color = ColorSequence.new(size.color)
+		sparkle.LightEmission = 1
+		sparkle.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 0) })
+		sparkle.Rate = 12
+		sparkle.Lifetime = NumberRange.new(0.6, 1)
+		sparkle.Speed = NumberRange.new(2, 4)
+		sparkle.SpreadAngle = Vector2.new(180, 180)
+		sparkle.Parent = fruit
+		local light = Instance.new("PointLight")
+		light.Color = size.color
+		light.Range = 12
+		light.Parent = fruit
+	end
+
+	-- etiqueta
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "Tag"
+	gui.Size = UDim2.fromOffset(170, 44)
+	gui.StudsOffset = Vector3.new(0, s / 2 + 1.6, 0)
+	gui.MaxDistance = 60
+	gui.LightInfluence = 0
+	gui.Parent = fruit
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.FredokaOne
+	label.TextScaled = true
+	label.TextColor3 = size.color
+	label.Text = (size.name ~= "Normal" and (size.name .. "! ") or "") .. "+" .. Format.Short(value)
+	label.Parent = gui
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = 2
+	stroke.Parent = label
+
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "PickupPrompt"
+	prompt.ActionText = "Pegar"
+	prompt.ObjectText = zone.fruit
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = 10 + s
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = fruit
+	prompt.Triggered:Connect(function(who)
+		FruitService.TryPickup(who, fruit)
+	end)
+
+	fruit.Parent = fruitsFolder
+	fruit:SetNetworkOwner(nil)
+	fruit.AssemblyLinearVelocity = Vector3.new(math.random(-12, 12), 18, math.random(-12, 12))
+
+	-- encostar já pega (se a pessoa estiver de mãos livres)
+	fruit.Touched:Connect(function(hit)
+		local character = hit.Parent
+		local who = character and Players:GetPlayerFromCharacter(character)
+		if who then
+			FruitService.TryPickup(who, fruit)
+		end
+	end)
+
+	task.delay(Config.FruitDespawn, function()
+		if fruit.Parent == fruitsFolder then
+			fruit:Destroy()
+		end
+	end)
+
+	if size.mult >= 10 then
+		S.Game.Notify(player, ("🍎 Fruta %s! Valor +%s"):format(size.name, Format.Short(value)), size.color)
+	end
+	return fruit
+end
+
+-- Remove a fruta que o jogador carrega e devolve as informações dela.
+function FruitService.Consume(player)
+	local fruit = carrying[player]
+	carrying[player] = nil
+	setCarryAttribute(player, nil)
+	if not fruit or not fruit.Parent then
+		return nil
+	end
+	local info = {
+		value = fruit:GetAttribute("Value"),
+		zone = fruit:GetAttribute("Zone"),
+		size = fruit:GetAttribute("SizeName"),
+		name = fruit:GetAttribute("FruitName"),
+	}
+	fruit:Destroy()
+	return info
+end
+
+function FruitService.Drop(player)
+	local fruit = carrying[player]
+	carrying[player] = nil
+	setCarryAttribute(player, nil)
+	if fruit then
+		fruit:Destroy()
+	end
+end
+
+function FruitService.Init(services)
+	S = services
+	fruitsFolder = workspace:FindFirstChild("Fruits") or Instance.new("Folder")
+	fruitsFolder.Name = "Fruits"
+	fruitsFolder.Parent = workspace
+
+	Players.PlayerRemoving:Connect(function(player)
+		FruitService.Drop(player)
+	end)
+end
+
+return FruitService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="12">
+        <Properties>
+          <string name="Name">GameService</string>
+          <string name="Source"><![CDATA[--!nocheck
+-- Regras do jogo: moedas, machados, ovos, pets, presentes e renascimento.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared.Config)
+local Format = require(Shared.Format)
+local Remotes = require(Shared.Remotes)
+
+local GameService = {}
+local S
+
+----------------------------------------------------------------------
+-- Cálculos
+----------------------------------------------------------------------
+function GameService.Mult(data)
+	return 1 + data.Rebirths * Config.RebirthBonus
+end
+
+function GameService.CPS(data)
+	local total = 0
+	for _, pet in ipairs(data.Pets) do
+		local def = Config.Pets[pet.k]
+		if def then
+			total += def.cps
+		end
+	end
+	return total * GameService.Mult(data)
+end
+
+local function petByUid(data, uid)
+	for i, pet in ipairs(data.Pets) do
+		if pet.u == uid then
+			return pet, i
+		end
+	end
+	return nil
+end
+
+local function isEquipped(data, uid)
+	for i, u in ipairs(data.Equipped) do
+		if u == uid then
+			return true, i
+		end
+	end
+	return false
+end
+
+function GameService.PetPower(data)
+	local total = 0
+	for _, uid in ipairs(data.Equipped) do
+		local pet = petByUid(data, uid)
+		local def = pet and Config.Pets[pet.k]
+		if def then
+			total += Config.Rarities[def.rarity].power
+		end
+	end
+	return total
+end
+
+function GameService.Damage(data)
+	return Config.Axes[data.Axe].damage * GameService.Mult(data) * (1 + GameService.PetPower(data))
+end
+
+function GameService.Growth(data)
+	return data.Growth[tostring(data.Egg)] or 0
+end
+
+function GameService.EggRequired(data)
+	return Config.Eggs[data.Egg].growth
+end
+
+function GameService.RebirthCost(data)
+	return Config.RebirthBaseCost * Config.RebirthCostGrowth ^ data.Rebirths
+end
+
+----------------------------------------------------------------------
+-- Sincronização com o cliente
+----------------------------------------------------------------------
+function GameService.Notify(player, text, color)
+	Remotes.Notify:FireClient(player, text, color)
+end
+
+local function updateLeaderstats(player, data)
+	local stats = player:FindFirstChild("leaderstats")
+	if not stats then
+		return
+	end
+	stats["💰 Moedas"].Value = Format.Short(data.Coins)
+	stats["🐾 Pets"].Value = #data.Pets
+	stats["♻️ Renasc."].Value = data.Rebirths
+end
+
+local function updateEquippedAttribute(player, data)
+	local keys = {}
+	for _, uid in ipairs(data.Equipped) do
+		local pet = petByUid(data, uid)
+		if pet then
+			table.insert(keys, pet.k)
+		end
+	end
+	player:SetAttribute("EquippedPets", table.concat(keys, ","))
+end
+
+function GameService.Sync(player)
+	local data = S.Data.Get(player)
+	if not data then
+		return
+	end
+	player:SetAttribute("Coins", data.Coins)
+	player:SetAttribute("CPS", GameService.CPS(data))
+	updateLeaderstats(player, data)
+	updateEquippedAttribute(player, data)
+	S.Plot.Refresh(player)
+	Remotes.Data:FireClient(player, {
+		Coins = data.Coins,
+		Axe = data.Axe,
+		Zones = data.Zones,
+		Eggs = data.Eggs,
+		Egg = data.Egg,
+		Growth = GameService.Growth(data),
+		EggRequired = GameService.EggRequired(data),
+		Pets = data.Pets,
+		Equipped = data.Equipped,
+		Index = data.Index,
+		Rebirths = data.Rebirths,
+		RebirthCost = GameService.RebirthCost(data),
+		GiftReadyIn = math.max(0, data.LastGift + Config.GiftCooldown - os.time()),
+		CPS = GameService.CPS(data),
+		Damage = GameService.Damage(data),
+		Mult = GameService.Mult(data),
+		PetPower = GameService.PetPower(data),
+		TotalChopped = data.TotalChopped,
+		TotalHatched = data.TotalHatched,
+	})
+end
+
+function GameService.AddCoins(player, amount)
+	local data = S.Data.Get(player)
+	if not data then
+		return
+	end
+	data.Coins += amount
+	player:SetAttribute("Coins", data.Coins)
+	local stats = player:FindFirstChild("leaderstats")
+	if stats then
+		stats["💰 Moedas"].Value = Format.Short(data.Coins)
+	end
+end
+
+local function spend(player, data, amount)
+	if data.Coins < amount then
+		GameService.Notify(player, "Moedas insuficientes! Faltam $" .. Format.Short(amount - data.Coins), Color3.fromRGB(255, 90, 90))
+		return false
+	end
+	data.Coins -= amount
+	return true
+end
+
+----------------------------------------------------------------------
+-- Machado (Tool)
+----------------------------------------------------------------------
+function GameService.GiveAxe(player)
+	local data = S.Data.Get(player)
+	if not data then
+		return
+	end
+	local axeDef = Config.Axes[data.Axe]
+	for _, container in ipairs({ player:FindFirstChild("Backpack"), player.Character }) do
+		if container then
+			local old = container:FindFirstChild("Machado")
+			if old then
+				old:Destroy()
+			end
+		end
+	end
+
+	local tool = Instance.new("Tool")
+	tool.Name = "Machado"
+	tool.ToolTip = axeDef.name
+	tool.CanBeDropped = false
+	tool.RequiresHandle = true
+	-- segura o cabo pela ponta, com a lâmina para cima
+	tool.GripPos = Vector3.new(0, 0, -1.4)
+	tool.GripForward = Vector3.new(-1, 0, 0)
+	tool.GripRight = Vector3.new(0, 1, 0)
+	tool.GripUp = Vector3.new(0, 0, 1)
+
+	local handle = Instance.new("Part")
+	handle.Name = "Handle"
+	handle.Size = Vector3.new(0.4, 0.4, 4.2)
+	handle.Color = Color3.fromRGB(120, 80, 45)
+	handle.Material = Enum.Material.Wood
+	handle.CanCollide = false
+	handle.Massless = true
+	handle.Parent = tool
+
+	local head = Instance.new("Part")
+	head.Name = "Head"
+	head.Size = Vector3.new(0.3, 1.9, 1.4)
+	head.CFrame = handle.CFrame * CFrame.new(0, 0.7, 1.5)
+	head.Color = axeDef.color
+	head.Material = axeDef.neon and Enum.Material.Neon or Enum.Material.Metal
+	head.CanCollide = false
+	head.Massless = true
+	head.Parent = tool
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = handle
+	weld.Part1 = head
+	weld.Parent = head
+
+	local back = Instance.new("Part")
+	back.Name = "Back"
+	back.Size = Vector3.new(0.5, 0.6, 0.8)
+	back.CFrame = handle.CFrame * CFrame.new(0, -0.4, 1.5)
+	back.Color = axeDef.color:Lerp(Color3.new(0, 0, 0), 0.3)
+	back.Material = Enum.Material.Metal
+	back.CanCollide = false
+	back.Massless = true
+	back.Parent = tool
+	local weld2 = Instance.new("WeldConstraint")
+	weld2.Part0 = handle
+	weld2.Part1 = back
+	weld2.Parent = back
+
+	tool.Parent = player:FindFirstChild("Backpack")
+	-- equipa automaticamente
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid:EquipTool(tool)
+	end
+end
+
+----------------------------------------------------------------------
+-- Frutas: alimentar e vender
+----------------------------------------------------------------------
+function GameService.Feed(player)
+	local data = S.Data.Get(player)
+	if not data then
+		return
+	end
+	if not S.Fruit.IsCarrying(player) then
+		GameService.Notify(player, "Corte uma árvore e traga a fruta até o ninho!", Color3.fromRGB(255, 220, 120))
+		return
+	end
+	local required = GameService.EggRequired(data)
+	if GameService.Growth(data) >= required then
+		GameService.Notify(player, "O ovo já está pronto! Aperte E para chocar.", Color3.fromRGB(255, 230, 80))
+		return
+	end
+	local info = S.Fruit.Consume(player)
+	if not info then
+		return
+	end
+	local amount = info.value * GameService.Mult(data)
+	local key = tostring(data.Egg)
+	data.Growth[key] = math.min(required, (data.Growth[key] or 0) + amount)
+	local plot = S.Plot.Get(player)
+	if plot then
+		Remotes.Effect:FireClient(player, "Growth", plot.egg.Position + Vector3.new(0, 4, 0), amount)
+	end
+	if data.Growth[key] >= required then
+		GameService.Notify(player, "🥚 Seu ovo está pronto para chocar!", Color3.fromRGB(120, 255, 120))
+	end
+	GameService.Sync(player)
+end
+
+function GameService.Sell(player)
+	local data = S.Data.Get(player)
+	if not data then
+		return
+	end
+	if not S.Fruit.IsCarrying(player) then
+		GameService.Notify(player, "Você não está carregando nenhuma fruta.", Color3.fromRGB(255, 220, 120))
+		return
+	end
+	local info = S.Fruit.Consume(player)
+	if not info then
+		return
+	end
+	local coins = info.value * Config.SellMultiplier * GameService.Mult(data)
+	GameService.AddCoins(player, coins)
+	Remotes.Effect:FireClient(player, "Coins", nil, coins)
+	GameService.Sync(player)
+end
+
+----------------------------------------------------------------------
+-- Chocar
+----------------------------------------------------------------------
+local function rollPet(eggIndex)
+	local egg = Config.Eggs[eggIndex]
+	local total = 0
+	for _, entry in ipairs(egg.pets) do
+		total += entry[2]
+	end
+	local r = math.random() * total
+	for _, entry in ipairs(egg.pets) do
+		r -= entry[2]
+		if r <= 0 then
+			return entry[1]
+		end
+	end
+	return egg.pets[1][1]
+end
+
+function GameService.Hatch(player)
+	local data = S.Data.Get(player)
+	if not data then
+		return
+	end
+	if GameService.Growth(data) < GameService.EggRequired(data) then
+		GameService.Notify(player, "O ovo ainda não está pronto.", Color3.fromRGB(255, 220, 120))
+		return
+	end
+	if #data.Pets >= Config.MaxPets then
+		GameService.Notify(player, "Inventário de pets cheio! Libere alguns pets.", Color3.fromRGB(255, 90, 90))
+		return
+	end
+	local key = rollPet(data.Egg)
+	local uid = data.NextUid
+	data.NextUid += 1
+	table.insert(data.Pets, { u = uid, k = key })
+	local isNew = not data.Index[key]
+	data.Index[key] = true
+	data.Growth[tostring(data.Egg)] = 0
+	data.TotalHatched += 1
+	if #data.Equipped < Config.MaxEquipped then
+		table.insert(data.Equipped, uid)
+	end
+	S.Plot.PlayHatch(player)
+	Remotes.Hatched:FireClient(player, key, isNew, data.Egg)
+
+	local def = Config.Pets[key]
+	if Config.Rarities[def.rarity].rank >= 4 then
+		for _, other in ipairs(Players:GetPlayers()) do
+			GameService.Notify(other, ("🌟 %s chocou um %s %s!"):format(player.DisplayName, def.rarity, def.name), Config.Rarities[def.rarity].color)
+		end
+	end
+	GameService.Sync(player)
+end
+
+----------------------------------------------------------------------
+-- Ações vindas da interface
+----------------------------------------------------------------------
+local Actions = {}
+
+function Actions.BuyAxe(player, data, index)
+	local axe = Config.Axes[index]
+	if not axe then
+		return false
+	end
+	if index <= data.Axe then
+		return false, "Você já tem um machado melhor."
+	end
+	if index > data.Axe + 1 then
+		return false, "Compre o machado anterior primeiro."
+	end
+	if not spend(player, data, axe.price) then
+		return false
+	end
+	data.Axe = index
+	GameService.GiveAxe(player)
+	return true, "🪓 Comprou " .. axe.name .. "!"
+end
+
+function Actions.BuyZone(player, data, index)
+	local zone = Config.Zones[index]
+	if not zone then
+		return false
+	end
+	if data.Zones[tostring(index)] then
+		return false, "Você já tem essa zona."
+	end
+	if not data.Zones[tostring(index - 1)] then
+		return false, "Desbloqueie a zona anterior primeiro."
+	end
+	if not spend(player, data, zone.price) then
+		return false
+	end
+	data.Zones[tostring(index)] = true
+	return true, "🌲 " .. zone.name .. " desbloqueada!"
+end
+
+function Actions.BuyEgg(player, data, index)
+	local egg = Config.Eggs[index]
+	if not egg then
+		return false
+	end
+	if data.Eggs[tostring(index)] then
+		data.Egg = index
+		return true, "🥚 " .. egg.name .. " no ninho!"
+	end
+	if not data.Eggs[tostring(index - 1)] then
+		return false, "Compre o ovo anterior primeiro."
+	end
+	if not spend(player, data, egg.price) then
+		return false
+	end
+	data.Eggs[tostring(index)] = true
+	data.Egg = index
+	return true, "🥚 Comprou " .. egg.name .. "!"
+end
+
+function Actions.Equip(player, data, uid)
+	local pet = petByUid(data, uid)
+	if not pet then
+		return false
+	end
+	if isEquipped(data, uid) then
+		return false
+	end
+	if #data.Equipped >= Config.MaxEquipped then
+		return false, "Máximo de " .. Config.MaxEquipped .. " pets equipados."
+	end
+	table.insert(data.Equipped, uid)
+	return true
+end
+
+function Actions.Unequip(player, data, uid)
+	local equipped, i = isEquipped(data, uid)
+	if not equipped then
+		return false
+	end
+	table.remove(data.Equipped, i)
+	return true
+end
+
+function Actions.EquipBest(player, data)
+	local list = table.clone(data.Pets)
+	table.sort(list, function(a, b)
+		local da, db = Config.Pets[a.k], Config.Pets[b.k]
+		local ra, rb = Config.Rarities[da.rarity].rank, Config.Rarities[db.rarity].rank
+		if ra ~= rb then
+			return ra > rb
+		end
+		return da.cps > db.cps
+	end)
+	data.Equipped = {}
+	for i = 1, math.min(Config.MaxEquipped, #list) do
+		table.insert(data.Equipped, list[i].u)
+	end
+	return true, "Melhores pets equipados!"
+end
+
+function Actions.DeletePet(player, data, uid)
+	local pet, index = petByUid(data, uid)
+	if not pet then
+		return false
+	end
+	local equipped, ei = isEquipped(data, uid)
+	if equipped then
+		table.remove(data.Equipped, ei)
+	end
+	table.remove(data.Pets, index)
+	local refund = Config.Pets[pet.k].cps * Config.DeletePetRefund * GameService.Mult(data)
+	data.Coins += refund
+	return true, "Pet liberado! +$" .. Format.Short(refund)
+end
+
+function Actions.ClaimGift(player, data)
+	local wait = data.LastGift + Config.GiftCooldown - os.time()
+	if wait > 0 then
+		return false, "🎁 Próximo presente em " .. Format.Time(wait)
+	end
+	data.LastGift = os.time()
+	local reward = math.floor(100 * GameService.Mult(data) + GameService.CPS(data) * 120 * (1 + math.random()))
+	data.Coins += reward
+	Remotes.Effect:FireClient(player, "Coins", nil, reward)
+	return true, "🎁 Presente: +$" .. Format.Short(reward) .. "!"
+end
+
+function Actions.Rebirth(player, data)
+	local cost = GameService.RebirthCost(data)
+	if data.Coins < cost then
+		return false, "Precisa de $" .. Format.Short(cost) .. " para renascer."
+	end
+	data.Rebirths += 1
+	data.Coins = 0
+	data.Axe = 1
+	data.Zones = { ["1"] = true }
+	S.Fruit.Drop(player)
+	GameService.GiveAxe(player)
+	S.Plot.TeleportHome(player)
+	return true, ("♻️ Renasceu! Bônus agora x%s"):format(tostring(GameService.Mult(data)))
+end
+
+function GameService.Init(services)
+	S = services
+
+	Remotes.Action.OnServerInvoke = function(player, action, arg)
+		local handler = Actions[action]
+		local data = S.Data.Get(player)
+		if type(action) ~= "string" or not handler or not data then
+			return false
+		end
+		if arg ~= nil and type(arg) ~= "number" then
+			return false
+		end
+		local ok, message = handler(player, data, arg)
+		if message then
+			GameService.Notify(player, message, ok and Color3.fromRGB(120, 255, 120) or Color3.fromRGB(255, 120, 120))
+		end
+		GameService.Sync(player)
+		return ok
+	end
+
+	-- Barracas da praça
+	local prompts = S.MapRefs.Prompts
+	prompts.Sell.Triggered:Connect(function(player)
+		GameService.Sell(player)
+	end)
+	S.MapRefs.SellPad.Touched:Connect(function(hit)
+		local player = Players:GetPlayerFromCharacter(hit.Parent)
+		if player and S.Fruit.IsCarrying(player) then
+			GameService.Sell(player)
+		end
+	end)
+	prompts.Gift.Triggered:Connect(function(player)
+		local data = S.Data.Get(player)
+		if data then
+			local ok, message = Actions.ClaimGift(player, data)
+			GameService.Notify(player, message, ok and Color3.fromRGB(120, 255, 120) or Color3.fromRGB(255, 220, 120))
+			GameService.Sync(player)
+		end
+	end)
+end
+
+return GameService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="Script" referent="13">
+        <Properties>
+          <string name="Name">Main</string>
+          <token name="RunContext">0</token>
+          <string name="Source"><![CDATA[--!nocheck
+-- Ponto de entrada do servidor: monta o mapa, liga os serviços e cuida dos jogadores.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared.Config)
+require(Shared.Remotes) -- cria os remotes antes dos clientes procurarem
+
+local Server = script.Parent
+local DataService = require(Server.DataService)
+local MapBuilder = require(Server.MapBuilder)
+local TreeService = require(Server.TreeService)
+local FruitService = require(Server.FruitService)
+local PlotService = require(Server.PlotService)
+local GameService = require(Server.GameService)
+
+local services = {
+	Data = DataService,
+	Map = MapBuilder,
+	Tree = TreeService,
+	Fruit = FruitService,
+	Plot = PlotService,
+	Game = GameService,
+}
+
+services.MapRefs = MapBuilder.Build()
+FruitService.Init(services)
+PlotService.Init(services)
+TreeService.Init(services)
+GameService.Init(services)
+
+local function setupLeaderstats(player)
+	local stats = Instance.new("Folder")
+	stats.Name = "leaderstats"
+	local coins = Instance.new("StringValue")
+	coins.Name = "💰 Moedas"
+	coins.Value = "0"
+	coins.Parent = stats
+	local pets = Instance.new("IntValue")
+	pets.Name = "🐾 Pets"
+	pets.Parent = stats
+	local rebirths = Instance.new("IntValue")
+	rebirths.Name = "♻️ Renasc."
+	rebirths.Parent = stats
+	stats.Parent = player
+end
+
+local function onCharacter(player, character)
+	FruitService.Drop(player)
+	local humanoid = character:WaitForChild("Humanoid", 10)
+	character:WaitForChild("HumanoidRootPart", 10)
+	if not player.Parent then
+		return
+	end
+	task.wait(0.1)
+	PlotService.TeleportHome(player)
+	GameService.GiveAxe(player)
+	if humanoid then
+		humanoid.Died:Connect(function()
+			FruitService.Drop(player)
+		end)
+	end
+end
+
+local function onPlayerAdded(player)
+	setupLeaderstats(player)
+	local _, saved = DataService.Load(player)
+	if not player.Parent then
+		DataService.Release(player)
+		return
+	end
+	if not PlotService.Assign(player) then
+		warn("[Main] Sem ninhos livres para " .. player.Name)
+	end
+	player.CharacterAdded:Connect(function(character)
+		onCharacter(player, character)
+	end)
+	if player.Character then
+		task.spawn(onCharacter, player, player.Character)
+	end
+	GameService.Sync(player)
+	if not saved then
+		task.delay(3, function()
+			GameService.Notify(player, "⚠️ Progresso não será salvo (DataStore indisponível).", Color3.fromRGB(255, 200, 80))
+		end)
+	end
+	task.delay(2, function()
+		GameService.Notify(player, "🪓 Corte árvores, leve a fruta ao seu ninho e choque pets!", Color3.fromRGB(255, 255, 255))
+	end)
+end
+
+Players.PlayerAdded:Connect(onPlayerAdded)
+for _, player in ipairs(Players:GetPlayers()) do
+	task.spawn(onPlayerAdded, player)
+end
+
+Players.PlayerRemoving:Connect(function(player)
+	PlotService.Release(player)
+	DataService.Release(player)
+end)
+
+-- Renda passiva dos pets (a cada segundo)
+task.spawn(function()
+	while true do
+		task.wait(1)
+		for player, data in pairs(DataService.All()) do
+			if player.Parent then
+				local cps = GameService.CPS(data)
+				if cps > 0 then
+					GameService.AddCoins(player, cps)
+				end
+			end
+		end
+	end
+end)
+
+-- Salvamento automático
+task.spawn(function()
+	while true do
+		task.wait(Config.AutosaveInterval)
+		for player in pairs(DataService.All()) do
+			task.spawn(DataService.Save, player)
+		end
+	end
+end)
+
+game:BindToClose(function()
+	local pending = 0
+	for player in pairs(DataService.All()) do
+		pending += 1
+		task.spawn(function()
+			DataService.Save(player)
+			pending -= 1
+		end)
+	end
+	local start = os.clock()
+	while pending > 0 and os.clock() - start < 25 do
+		task.wait(0.1)
+	end
+end)
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="14">
+        <Properties>
+          <string name="Name">MapBuilder</string>
+          <string name="Source"><![CDATA[--!nocheck
+-- Monta o mapa inteiro por código: chão, zonas, praça central com lojas e decoração.
+-- Assim o jogo funciona direto a partir do código, sem precisar de modelos externos.
+local Lighting = game:GetService("Lighting")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+
+local MapBuilder = {}
+
+local function block(parent, name, size, cf, color, material, props)
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Size = size
+	p.CFrame = cf
+	p.Color = color
+	p.Material = material or Enum.Material.SmoothPlastic
+	p.Anchored = true
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	if props then
+		for k, v in pairs(props) do
+			p[k] = v
+		end
+	end
+	p.Parent = parent
+	return p
+end
+MapBuilder.Block = block
+
+local function surfaceText(part, text, bg, fg)
+	for _, face in ipairs({ Enum.NormalId.Front, Enum.NormalId.Back }) do
+		local gui = Instance.new("SurfaceGui")
+		gui.Face = face
+		gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		gui.PixelsPerStud = 40
+		gui.LightInfluence = 0
+		gui.Parent = part
+		local label = Instance.new("TextLabel")
+		label.Size = UDim2.fromScale(1, 1)
+		label.BackgroundColor3 = bg
+		label.TextColor3 = fg or Color3.new(1, 1, 1)
+		label.TextScaled = true
+		label.Font = Enum.Font.FredokaOne
+		label.Text = text
+		label.Parent = gui
+		local stroke = Instance.new("UIStroke")
+		stroke.Thickness = 3
+		stroke.Color = Color3.fromRGB(30, 30, 30)
+		stroke.Parent = label
+		local pad = Instance.new("UIPadding")
+		pad.PaddingTop = UDim.new(0.08, 0)
+		pad.PaddingBottom = UDim.new(0.08, 0)
+		pad.PaddingLeft = UDim.new(0.04, 0)
+		pad.PaddingRight = UDim.new(0.04, 0)
+		pad.Parent = label
+	end
+end
+MapBuilder.SurfaceText = surfaceText
+
+local function billboard(adornee, text, color, size, offset)
+	local gui = Instance.new("BillboardGui")
+	gui.Size = size or UDim2.fromOffset(260, 70)
+	gui.StudsOffset = offset or Vector3.new(0, 6, 0)
+	gui.AlwaysOnTop = false
+	gui.MaxDistance = 150
+	gui.LightInfluence = 0
+	gui.Parent = adornee
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.TextColor3 = color or Color3.new(1, 1, 1)
+	label.TextScaled = true
+	label.Font = Enum.Font.FredokaOne
+	label.Text = text
+	label.Parent = gui
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = 3
+	stroke.Parent = label
+	return gui, label
+end
+MapBuilder.Billboard = billboard
+
+local function prompt(parent, name, action, object, hold)
+	local p = Instance.new("ProximityPrompt")
+	p.Name = name
+	p.ActionText = action
+	p.ObjectText = object or ""
+	p.HoldDuration = hold or 0
+	p.MaxActivationDistance = 12
+	p.RequiresLineOfSight = false
+	p.Parent = parent
+	return p
+end
+MapBuilder.Prompt = prompt
+
+-- Barraca com balcão, telhado listrado e placa.
+local function stand(parent, name, position, color, title)
+	local model = Instance.new("Model")
+	model.Name = name
+	model.Parent = parent
+	local base = CFrame.new(position)
+	local counter = block(model, "Counter", Vector3.new(12, 4, 5), base * CFrame.new(0, 2, 0), Color3.fromRGB(150, 100, 60), Enum.Material.WoodPlanks)
+	for _, x in ipairs({ -5.5, 5.5 }) do
+		block(model, "Pole", Vector3.new(0.8, 10, 0.8), base * CFrame.new(x, 5, 2), Color3.fromRGB(110, 75, 45), Enum.Material.Wood)
+	end
+	for i = -3, 2 do
+		block(model, "Roof", Vector3.new(2.2, 0.8, 7), base * CFrame.new(i * 2.2 + 1.1, 10.4, 0.5) * CFrame.Angles(math.rad(-12), 0, 0), (i % 2 == 0) and color or Color3.new(1, 1, 1))
+	end
+	local sign = block(model, "Sign", Vector3.new(11, 3, 0.4), base * CFrame.new(0, 12.6, -1), color)
+	surfaceText(sign, title, color)
+	model.PrimaryPart = counter
+	return model, counter
+end
+
+local function holidayTree(parent, position)
+	local model = Instance.new("Model")
+	model.Name = "ArvoreDaPraca"
+	model.Parent = parent
+	local base = CFrame.new(position)
+	block(model, "Trunk", Vector3.new(3, 4, 3), base * CFrame.new(0, 2, 0), Color3.fromRGB(110, 70, 40), Enum.Material.Wood)
+	local layers = { { 14, 4 }, { 11, 4 }, { 8, 4 }, { 5, 3 } }
+	local y = 4
+	local lightColors = { Color3.fromRGB(255, 60, 60), Color3.fromRGB(255, 220, 60), Color3.fromRGB(80, 160, 255), Color3.fromRGB(120, 255, 120) }
+	for i, layer in ipairs(layers) do
+		local w, h = layer[1], layer[2]
+		block(model, "Leaves", Vector3.new(w, h, w), base * CFrame.new(0, y + h / 2, 0), Color3.fromRGB(40, 140 + i * 10, 60), Enum.Material.Grass)
+		for j = 1, 4 do
+			local a = math.rad(j * 90 + i * 30)
+			local r = w / 2 + 0.2
+			local bulb = block(model, "Light", Vector3.new(0.8, 0.8, 0.8), base * CFrame.new(math.cos(a) * r, y + 1, math.sin(a) * r), lightColors[(i + j) % 4 + 1], Enum.Material.Neon, { CanCollide = false })
+			bulb.Shape = Enum.PartType.Ball
+		end
+		y += h
+	end
+	local star = block(model, "Star", Vector3.new(2.4, 2.4, 0.8), base * CFrame.new(0, y + 1.4, 0) * CFrame.Angles(0, 0, math.rad(45)), Color3.fromRGB(255, 220, 50), Enum.Material.Neon)
+	local light = Instance.new("PointLight")
+	light.Color = Color3.fromRGB(255, 220, 120)
+	light.Range = 20
+	light.Parent = star
+	return model
+end
+
+function MapBuilder.Build()
+	local map = workspace:FindFirstChild("Map")
+	if map then
+		map:Destroy()
+	end
+	map = Instance.new("Folder")
+	map.Name = "Map"
+	map.Parent = workspace
+
+	-- remove o baseplate padrão, se houver
+	local oldBase = workspace:FindFirstChild("Baseplate")
+	if oldBase then
+		oldBase:Destroy()
+	end
+
+	-- Iluminação
+	Lighting.ClockTime = 14.5
+	Lighting.Brightness = 2.5
+	Lighting.OutdoorAmbient = Color3.fromRGB(140, 140, 150)
+	if not Lighting:FindFirstChildOfClass("Atmosphere") then
+		local atmosphere = Instance.new("Atmosphere")
+		atmosphere.Density = 0.25
+		atmosphere.Haze = 0.5
+		atmosphere.Color = Color3.fromRGB(200, 225, 255)
+		atmosphere.Parent = Lighting
+	end
+
+	-- Chão
+	block(map, "Ground", Vector3.new(700, 2, 700), CFrame.new(0, -1, -40), Color3.fromRGB(110, 200, 90), Enum.Material.Grass)
+	-- caminho da praça até as zonas e os ninhos
+	block(map, "Path", Vector3.new(14, 0.2, 190), CFrame.new(0, 0.1, -40), Color3.fromRGB(220, 200, 150), Enum.Material.Sand)
+	block(map, "PlotPath", Vector3.new(300, 0.2, 10), CFrame.new(0, 0.1, 48), Color3.fromRGB(220, 200, 150), Enum.Material.Sand)
+
+	-- Spawn
+	local spawn = Instance.new("SpawnLocation")
+	spawn.Name = "Spawn"
+	spawn.Size = Vector3.new(12, 1, 12)
+	spawn.CFrame = CFrame.new(0, 0.5, 5)
+	spawn.Anchored = true
+	spawn.Neutral = true
+	spawn.Duration = 0
+	spawn.Color = Color3.fromRGB(255, 255, 255)
+	spawn.Material = Enum.Material.SmoothPlastic
+	spawn.Parent = map
+
+	-- Praça
+	local hub = Instance.new("Folder")
+	hub.Name = "Hub"
+	hub.Parent = map
+	block(hub, "Plaza", Vector3.new(80, 0.4, 56), CFrame.new(0, 0.2, 2), Color3.fromRGB(200, 200, 205), Enum.Material.Cobblestone)
+	holidayTree(hub, Vector3.new(0, 0.4, -14))
+
+	local _, shopCounter = stand(hub, "Loja", Vector3.new(26, 0.4, 14), Color3.fromRGB(60, 190, 80), "🛒 LOJA")
+	local _, sellCounter = stand(hub, "Venda", Vector3.new(-26, 0.4, 14), Color3.fromRGB(255, 180, 30), "💰 VENDER")
+	local _, rebirthCounter = stand(hub, "Renascer", Vector3.new(26, 0.4, -12), Color3.fromRGB(170, 80, 255), "♻️ RENASCER")
+	local _, giftCounter = stand(hub, "Presente", Vector3.new(-26, 0.4, -12), Color3.fromRGB(255, 80, 150), "🎁 GRÁTIS!")
+
+	-- caixa de presente decorativa
+	local gift = block(hub, "GiftBox", Vector3.new(4, 4, 4), CFrame.new(-26, 6.4, -12), Color3.fromRGB(230, 40, 60))
+	block(hub, "RibbonA", Vector3.new(4.1, 4.1, 0.8), gift.CFrame, Color3.fromRGB(255, 220, 60), Enum.Material.SmoothPlastic, { CanCollide = false })
+	block(hub, "RibbonB", Vector3.new(0.8, 4.1, 4.1), gift.CFrame, Color3.fromRGB(255, 220, 60), Enum.Material.SmoothPlastic, { CanCollide = false })
+
+	local prompts = {
+		Shop = prompt(shopCounter, "ShopPrompt", "Abrir Loja", "Loja"),
+		Sell = prompt(sellCounter, "SellPrompt", "Vender fruta", "Venda"),
+		Rebirth = prompt(rebirthCounter, "RebirthPrompt", "Renascer", "Renascimento"),
+		Gift = prompt(giftCounter, "GiftPrompt", "Pegar presente", "Presente grátis"),
+	}
+	local sellPad = block(hub, "SellPad", Vector3.new(14, 0.3, 8), CFrame.new(-26, 0.55, 21), Color3.fromRGB(255, 210, 80), Enum.Material.Neon, { CanCollide = false, Transparency = 0.3 })
+
+	-- Zonas de árvores
+	local zonesFolder = Instance.new("Folder")
+	zonesFolder.Name = "Zones"
+	zonesFolder.Parent = map
+	for i, zone in ipairs(Config.Zones) do
+		local z = Instance.new("Folder")
+		z.Name = "Zone" .. i
+		z.Parent = zonesFolder
+		block(z, "Ground", Vector3.new(zone.size.X, 0.4, zone.size.Z), CFrame.new(zone.center + Vector3.new(0, 0.2, 0)), zone.ground, zone.groundMaterial)
+		local signPost = block(z, "SignPost", Vector3.new(0.8, 8, 0.8), CFrame.new(zone.center + Vector3.new(0, 4, zone.size.Z / 2 - 2)), Color3.fromRGB(110, 75, 45), Enum.Material.Wood)
+		local board = block(z, "Sign", Vector3.new(14, 4, 0.5), signPost.CFrame * CFrame.new(0, 4, 0), zone.ground:Lerp(Color3.new(0, 0, 0), 0.25))
+		local priceText = zone.price > 0 and ("$" .. tostring(zone.price)) or "GRÁTIS"
+		surfaceText(board, zone.name .. "\n" .. priceText, board.Color)
+		-- decoração por tema
+		if i == 2 then
+			for _ = 1, 10 do
+				local p = zone.center + Vector3.new(math.random(-40, 40), 0, math.random(-40, 40))
+				block(z, "Snowman", Vector3.new(3, 3, 3), CFrame.new(p + Vector3.new(0, 1.9, 0)), Color3.new(1, 1, 1), Enum.Material.Snow, { Shape = Enum.PartType.Ball, CanCollide = false })
+			end
+		elseif i == 3 then
+			for _ = 1, 8 do
+				local p = zone.center + Vector3.new(math.random(-40, 40), 0, math.random(-40, 40))
+				block(z, "LavaPool", Vector3.new(6, 0.5, 6), CFrame.new(p + Vector3.new(0, 0.3, 0)), Color3.fromRGB(255, 100, 0), Enum.Material.Neon, { CanCollide = false })
+			end
+		elseif i == 4 then
+			for _ = 1, 12 do
+				local p = zone.center + Vector3.new(math.random(-42, 42), 0, math.random(-42, 42))
+				local h = math.random(3, 7)
+				block(z, "Crystal", Vector3.new(1.5, h, 1.5), CFrame.new(p + Vector3.new(0, h / 2, 0)) * CFrame.Angles(math.rad(math.random(-15, 15)), 0, math.rad(math.random(-15, 15))), Color3.fromRGB(120, 230, 255), Enum.Material.Neon, { CanCollide = false })
+			end
+		end
+	end
+
+	-- Cercas decorativas nas bordas
+	for _, x in ipairs({ -160, 160 }) do
+		block(map, "Fence", Vector3.new(1, 4, 360), CFrame.new(x, 2, -40), Color3.fromRGB(150, 105, 60), Enum.Material.WoodPlanks)
+	end
+	block(map, "Fence", Vector3.new(320, 4, 1), CFrame.new(0, 2, 105), Color3.fromRGB(150, 105, 60), Enum.Material.WoodPlanks)
+	block(map, "Fence", Vector3.new(320, 4, 1), CFrame.new(0, 2, -240), Color3.fromRGB(150, 105, 60), Enum.Material.WoodPlanks)
+
+	return {
+		Map = map,
+		Prompts = prompts,
+		SellPad = sellPad,
+	}
+end
+
+return MapBuilder
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="15">
+        <Properties>
+          <string name="Name">PlotService</string>
+          <string name="Source"><![CDATA[--!nocheck
+-- Ninhos: cada jogador ganha um terreno com um ninho e um ovo que cresce
+-- conforme é alimentado com frutas.
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared.Config)
+local Format = require(Shared.Format)
+
+local PlotService = {}
+local S
+
+local plots = {} -- array de { model, owner, egg, ... }
+local playerPlot = {} -- [Player] = plot
+
+local EGG_MIN = Vector3.new(4, 5, 4)
+local EGG_MAX = Vector3.new(8, 10, 8)
+
+local function buildPlot(index, position)
+	local Block = S.Map.Block
+	local model = Instance.new("Model")
+	model.Name = "Plot" .. index
+	local base = CFrame.new(position)
+	local size = Config.PlotSize
+
+	local pad = Block(model, "Pad", Vector3.new(size, 0.6, size), base * CFrame.new(0, 0.3, 0), Color3.fromRGB(130, 210, 100), Enum.Material.Grass)
+	-- borda
+	for _, side in ipairs({ { 0, -size / 2 }, { 0, size / 2 } }) do
+		Block(model, "Border", Vector3.new(size, 1.2, 1), base * CFrame.new(side[1], 0.6, side[2]), Color3.fromRGB(150, 105, 60), Enum.Material.WoodPlanks)
+	end
+	for _, side in ipairs({ -size / 2, size / 2 }) do
+		Block(model, "Border", Vector3.new(1, 1.2, size), base * CFrame.new(side, 0.6, 0), Color3.fromRGB(150, 105, 60), Enum.Material.WoodPlanks)
+	end
+
+	-- ninho: palha + anel de galhos
+	local nestCF = base * CFrame.new(0, 0.6, 4)
+	local straw = Block(model, "Straw", Vector3.new(1.2, 11, 11), nestCF * CFrame.new(0, 0.6, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(235, 200, 110), Enum.Material.Fabric)
+	straw.Shape = Enum.PartType.Cylinder
+	for i = 0, 11 do
+		local a = math.rad(i * 30)
+		Block(model, "Twig", Vector3.new(3.2, 1.4, 1.2), nestCF * CFrame.Angles(0, a, 0) * CFrame.new(0, 1.2, -5.2) * CFrame.Angles(0, 0, math.rad((i % 2 == 0) and 12 or -12)), Color3.fromRGB(140, 95, 55), Enum.Material.Wood)
+	end
+
+	-- ovo
+	local egg = Block(model, "Egg", EGG_MIN, nestCF * CFrame.new(0, 1.2 + EGG_MIN.Y / 2, 0), Color3.fromRGB(245, 230, 200))
+	local mesh = Instance.new("SpecialMesh")
+	mesh.MeshType = Enum.MeshType.Sphere
+	mesh.Parent = egg
+	egg:SetAttribute("BaseY", nestCF.Position.Y + 1.2)
+
+	local bill = Instance.new("BillboardGui")
+	bill.Name = "EggGui"
+	bill.Size = UDim2.fromOffset(240, 80)
+	bill.StudsOffsetWorldSpace = Vector3.new(0, 9, 0)
+	bill.MaxDistance = 120
+	bill.LightInfluence = 0
+	bill.Parent = egg
+	local title = Instance.new("TextLabel")
+	title.Name = "Title"
+	title.Size = UDim2.fromScale(1, 0.45)
+	title.BackgroundTransparency = 1
+	title.Font = Enum.Font.FredokaOne
+	title.TextScaled = true
+	title.TextColor3 = Color3.new(1, 1, 1)
+	title.Text = "Ninho livre"
+	title.Parent = bill
+	local tStroke = Instance.new("UIStroke")
+	tStroke.Thickness = 2.5
+	tStroke.Parent = title
+	local barBack = Instance.new("Frame")
+	barBack.Name = "Bar"
+	barBack.Size = UDim2.fromScale(1, 0.42)
+	barBack.Position = UDim2.fromScale(0, 0.55)
+	barBack.BackgroundColor3 = Color3.fromRGB(40, 40, 50)
+	barBack.Parent = bill
+	Instance.new("UICorner").Parent = barBack
+	local bStroke = Instance.new("UIStroke")
+	bStroke.Thickness = 2.5
+	bStroke.Parent = barBack
+	local fill = Instance.new("Frame")
+	fill.Name = "Fill"
+	fill.Size = UDim2.fromScale(0, 1)
+	fill.BackgroundColor3 = Color3.fromRGB(255, 200, 50)
+	fill.Parent = barBack
+	Instance.new("UICorner").Parent = fill
+	local barText = Instance.new("TextLabel")
+	barText.Name = "Text"
+	barText.Size = UDim2.fromScale(1, 1)
+	barText.BackgroundTransparency = 1
+	barText.Font = Enum.Font.FredokaOne
+	barText.TextScaled = true
+	barText.TextColor3 = Color3.new(1, 1, 1)
+	barText.Text = ""
+	barText.ZIndex = 2
+	barText.Parent = barBack
+	local btStroke = Instance.new("UIStroke")
+	btStroke.Thickness = 1.5
+	btStroke.Parent = barText
+
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "EggPrompt"
+	prompt.ActionText = "Alimentar ovo"
+	prompt.ObjectText = "Ninho"
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = 14
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = egg
+
+	-- partículas para quando chocar
+	local burst = Instance.new("ParticleEmitter")
+	burst.Name = "Burst"
+	burst.Rate = 0
+	burst.LightEmission = 1
+	burst.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(1, 0) })
+	burst.Lifetime = NumberRange.new(0.6, 1.2)
+	burst.Speed = NumberRange.new(15, 25)
+	burst.SpreadAngle = Vector2.new(180, 180)
+	burst.Parent = egg
+
+	-- placa com o nome do dono
+	local post = Block(model, "SignPost", Vector3.new(0.8, 7, 0.8), base * CFrame.new(-14, 3.5, -size / 2 + 3), Color3.fromRGB(110, 75, 45), Enum.Material.Wood)
+	local board = Block(model, "Sign", Vector3.new(12, 3.4, 0.5), post.CFrame * CFrame.new(0, 3.6, 0), Color3.fromRGB(255, 255, 255))
+	S.Map.SurfaceText(board, "Ninho livre", Color3.fromRGB(90, 90, 100))
+
+	-- área do ninho (encostar com fruta = alimentar)
+	local feedZone = Block(model, "FeedZone", Vector3.new(14, 6, 14), nestCF * CFrame.new(0, 3, 0), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, { Transparency = 1, CanCollide = false })
+
+	model.PrimaryPart = pad
+	model.Parent = workspace:FindFirstChild("Plots")
+
+	local plot = {
+		index = index,
+		model = model,
+		egg = egg,
+		billboard = bill,
+		prompt = prompt,
+		board = board,
+		spawnCF = base * CFrame.new(0, 4, -12) * CFrame.Angles(0, math.rad(180), 0),
+		owner = nil,
+	}
+
+	prompt.Triggered:Connect(function(player)
+		if plot.owner ~= player then
+			S.Game.Notify(player, "Esse ninho não é seu!", Color3.fromRGB(255, 90, 90))
+			return
+		end
+		local data = S.Data.Get(player)
+		if data and S.Game.Growth(data) >= S.Game.EggRequired(data) then
+			S.Game.Hatch(player)
+		else
+			S.Game.Feed(player)
+		end
+	end)
+
+	feedZone.Touched:Connect(function(hit)
+		local player = Players:GetPlayerFromCharacter(hit.Parent)
+		if player and plot.owner == player and S.Fruit.IsCarrying(player) then
+			S.Game.Feed(player)
+		end
+	end)
+
+	return plot
+end
+
+local function setSignText(plot, text, color)
+	for _, gui in ipairs(plot.board:GetChildren()) do
+		if gui:IsA("SurfaceGui") then
+			local label = gui:FindFirstChildOfClass("TextLabel")
+			label.Text = text
+			label.BackgroundColor3 = color
+		end
+	end
+end
+
+function PlotService.Get(player)
+	return playerPlot[player]
+end
+
+function PlotService.Assign(player)
+	if playerPlot[player] then
+		return playerPlot[player]
+	end
+	for _, plot in ipairs(plots) do
+		if not plot.owner then
+			plot.owner = player
+			playerPlot[player] = plot
+			setSignText(plot, "Ninho de\n" .. player.DisplayName, Color3.fromRGB(255, 170, 40))
+			PlotService.Refresh(player)
+			return plot
+		end
+	end
+	return nil
+end
+
+function PlotService.Release(player)
+	local plot = playerPlot[player]
+	if not plot then
+		return
+	end
+	playerPlot[player] = nil
+	plot.owner = nil
+	setSignText(plot, "Ninho livre", Color3.fromRGB(90, 90, 100))
+	plot.billboard.Title.Text = "Ninho livre"
+	plot.billboard.Bar.Fill.Size = UDim2.fromScale(0, 1)
+	plot.billboard.Bar.Text.Text = ""
+	plot.egg.Size = EGG_MIN
+	plot.egg.Color = Color3.fromRGB(245, 230, 200)
+	plot.egg.Material = Enum.Material.SmoothPlastic
+end
+
+function PlotService.TeleportHome(player)
+	local plot = playerPlot[player]
+	local character = player.Character
+	if plot and character and character.PrimaryPart then
+		character:PivotTo(plot.spawnCF)
+	end
+end
+
+function PlotService.Refresh(player)
+	local plot = playerPlot[player]
+	local data = S.Data.Get(player)
+	if not plot or not data then
+		return
+	end
+	local egg = Config.Eggs[data.Egg]
+	local growth = S.Game.Growth(data)
+	local required = egg.growth
+	local ratio = math.clamp(growth / required, 0, 1)
+	local ready = growth >= required
+
+	plot.egg.Color = egg.color
+	plot.egg.Material = egg.material
+	local newSize = EGG_MIN:Lerp(EGG_MAX, ratio)
+	TweenService:Create(plot.egg, TweenInfo.new(0.35, Enum.EasingStyle.Back), {
+		Size = newSize,
+		CFrame = CFrame.new(plot.egg.Position.X, plot.egg:GetAttribute("BaseY") + newSize.Y / 2, plot.egg.Position.Z),
+	}):Play()
+
+	plot.billboard.Title.Text = ready and ("✨ " .. egg.name .. " PRONTO! ✨") or egg.name
+	plot.billboard.Title.TextColor3 = ready and Color3.fromRGB(255, 230, 80) or Color3.new(1, 1, 1)
+	plot.billboard.Bar.Fill.Size = UDim2.fromScale(ratio, 1)
+	plot.billboard.Bar.Fill.BackgroundColor3 = ready and Color3.fromRGB(90, 230, 90) or Color3.fromRGB(255, 200, 50)
+	plot.billboard.Bar.Text.Text = ready and "Aperte para CHOCAR!" or (Format.Short(growth) .. " / " .. Format.Short(required))
+	plot.prompt.ActionText = ready and "CHOCAR!" or "Alimentar ovo"
+	plot.burst.Color = ColorSequence.new(egg.spots)
+end
+
+function PlotService.PlayHatch(player)
+	local plot = playerPlot[player]
+	if not plot then
+		return
+	end
+	local egg = plot.egg
+	local base = egg.CFrame
+	task.spawn(function()
+		for i = 1, 8 do
+			egg.CFrame = base * CFrame.Angles(0, 0, math.rad((i % 2 == 0 and 1 or -1) * 10))
+			task.wait(0.06)
+		end
+		egg.CFrame = base
+		egg.Burst:Emit(40)
+		PlotService.Refresh(player)
+	end)
+end
+
+function PlotService.Init(services)
+	S = services
+	local folder = workspace:FindFirstChild("Plots") or Instance.new("Folder")
+	folder.Name = "Plots"
+	folder.Parent = workspace
+	for i, position in ipairs(Config.PlotPositions) do
+		local plot = buildPlot(i, position)
+		plot.burst = plot.egg.Burst
+		table.insert(plots, plot)
+	end
+end
+
+return PlotService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="16">
+        <Properties>
+          <string name="Name">TreeService</string>
+          <string name="Source"><![CDATA[--!nocheck
+-- Árvores: vida, golpes do machado, queda e reaparecimento.
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared.Config)
+local Format = require(Shared.Format)
+local Remotes = require(Shared.Remotes)
+
+local TreeService = {}
+local S -- serviços (preenchido em Init)
+
+local treesFolder
+local lastChop = {} -- [Player] = os.clock()
+local nextId = 0
+
+local function block(parent, name, size, cf, color, material)
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Size = size
+	p.CFrame = cf
+	p.Color = color
+	p.Material = material or Enum.Material.SmoothPlastic
+	p.Anchored = true
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.Parent = parent
+	return p
+end
+
+local function buildTree(zoneIndex, position, rng)
+	local zone = Config.Zones[zoneIndex]
+	nextId += 1
+	local model = Instance.new("Model")
+	model.Name = "Tree"
+	model:SetAttribute("TreeId", nextId)
+	model:SetAttribute("Zone", zoneIndex)
+	model:SetAttribute("MaxHP", zone.treeHP)
+	model:SetAttribute("HP", zone.treeHP)
+	model:SetAttribute("Alive", true)
+
+	local scale = 1 + (zoneIndex - 1) * 0.12
+	local base = CFrame.new(position) * CFrame.Angles(0, math.rad(rng:NextInteger(0, 3) * 90), 0)
+	local trunkH = 9 * scale
+	local trunk = block(model, "Trunk", Vector3.new(3, trunkH, 3) * Vector3.new(scale, 1, scale), base * CFrame.new(0, trunkH / 2, 0), zone.trunk, Enum.Material.Wood)
+	-- raízes
+	for i = 0, 3 do
+		local a = math.rad(i * 90 + 45)
+		block(model, "Root", Vector3.new(1.4, 1, 1.4) * scale, base * CFrame.new(math.cos(a) * 1.9 * scale, 0.5, math.sin(a) * 1.9 * scale), zone.trunk:Lerp(Color3.new(0, 0, 0), 0.15), Enum.Material.Wood)
+	end
+	-- copa em camadas de blocos (visual voxel)
+	local y = trunkH
+	local layers = { { 11, 3 }, { 9, 3 }, { 6, 2.5 } }
+	for li, layer in ipairs(layers) do
+		local w, h = layer[1] * scale, layer[2] * scale
+		local color = zone.leaves[(li - 1) % #zone.leaves + 1]
+		block(model, "Leaves", Vector3.new(w, h, w), base * CFrame.new(0, y + h / 2, 0), color, Enum.Material.Grass)
+		-- blocos soltos para dar textura
+		for _ = 1, 5 do
+			local bx = (rng:NextNumber() - 0.5) * w
+			local bz = (rng:NextNumber() - 0.5) * w
+			local bs = rng:NextNumber(1.2, 2.2) * scale
+			block(model, "Leaves", Vector3.new(bs, bs, bs), base * CFrame.new(bx, y + h / 2 + (rng:NextNumber() - 0.3) * h, bz), zone.leaves[rng:NextInteger(1, #zone.leaves)], Enum.Material.Grass)
+		end
+		y += h
+	end
+	-- frutinhas decorativas na copa
+	for _ = 1, 4 do
+		local a = rng:NextNumber(0, math.pi * 2)
+		local r = 5.6 * scale
+		local fruit = block(model, "DecoFruit", Vector3.new(1.1, 1.1, 1.1), base * CFrame.new(math.cos(a) * r, trunkH + rng:NextNumber(0.5, 3) * scale, math.sin(a) * r), zone.fruitColor, zone.fruitNeon and Enum.Material.Neon or Enum.Material.SmoothPlastic)
+		fruit.CanCollide = false
+	end
+
+	model.PrimaryPart = trunk
+	model.WorldPivot = base
+
+	-- barra de vida
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "HPGui"
+	gui.Size = UDim2.fromOffset(150, 34)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, trunkH / 2 + 10 * scale, 0)
+	gui.MaxDistance = 70
+	gui.LightInfluence = 0
+	gui.Parent = trunk
+	local back = Instance.new("Frame")
+	back.Name = "Back"
+	back.Size = UDim2.fromScale(1, 0.6)
+	back.Position = UDim2.fromScale(0, 0.4)
+	back.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+	back.Parent = gui
+	Instance.new("UICorner").Parent = back
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = 2
+	stroke.Parent = back
+	local fill = Instance.new("Frame")
+	fill.Name = "Fill"
+	fill.Size = UDim2.fromScale(1, 1)
+	fill.BackgroundColor3 = Color3.fromRGB(90, 220, 80)
+	fill.Parent = back
+	Instance.new("UICorner").Parent = fill
+	local label = Instance.new("TextLabel")
+	label.Name = "Label"
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.FredokaOne
+	label.TextScaled = true
+	label.TextColor3 = Color3.new(1, 1, 1)
+	label.Text = Format.Short(zone.treeHP)
+	label.Parent = back
+	local labelStroke = Instance.new("UIStroke")
+	labelStroke.Thickness = 1.5
+	labelStroke.Parent = label
+
+	-- partículas de lascas de madeira
+	local attachment = Instance.new("Attachment")
+	attachment.Name = "ChipsAttachment"
+	attachment.Position = Vector3.new(0, -trunkH / 2 + 3, 0)
+	attachment.Parent = trunk
+	local chips = Instance.new("ParticleEmitter")
+	chips.Name = "Chips"
+	chips.Rate = 0
+	chips.Color = ColorSequence.new(zone.trunk:Lerp(Color3.new(1, 1, 1), 0.3))
+	chips.Size = NumberSequence.new(0.35)
+	chips.Lifetime = NumberRange.new(0.4, 0.8)
+	chips.Speed = NumberRange.new(8, 14)
+	chips.SpreadAngle = Vector2.new(60, 60)
+	chips.Acceleration = Vector3.new(0, -40, 0)
+	chips.Parent = attachment
+
+	local sound = Instance.new("Sound")
+	sound.Name = "ChopSound"
+	sound.SoundId = "rbxasset://sounds/swordslash.wav"
+	sound.Volume = 0.5
+	sound.RollOffMaxDistance = 60
+	sound.Parent = trunk
+
+	model:SetAttribute("BaseY", trunkH)
+	model.Parent = treesFolder
+	return model
+end
+
+local function updateBar(tree)
+	local trunk = tree.PrimaryPart
+	local gui = trunk and trunk:FindFirstChild("HPGui")
+	if not gui then
+		return
+	end
+	local hp = tree:GetAttribute("HP")
+	local maxHp = tree:GetAttribute("MaxHP")
+	local ratio = math.clamp(hp / maxHp, 0, 1)
+	gui.Back.Fill.Size = UDim2.fromScale(ratio, 1)
+	gui.Back.Fill.BackgroundColor3 = Color3.fromRGB(230, 60, 50):Lerp(Color3.fromRGB(90, 220, 80), ratio)
+	gui.Back.Label.Text = Format.Short(math.ceil(hp))
+end
+
+local originalTransparency = {}
+
+local function setTreeTransparency(tree, alpha)
+	for _, d in ipairs(tree:GetDescendants()) do
+		if d:IsA("BasePart") then
+			if originalTransparency[d] == nil then
+				originalTransparency[d] = d.Transparency
+			end
+			d.Transparency = originalTransparency[d] + (1 - originalTransparency[d]) * alpha
+			d.CanCollide = alpha < 0.5 and d.Name ~= "DecoFruit"
+		end
+	end
+end
+
+local function fell(tree, player)
+	tree:SetAttribute("Alive", false)
+	local zoneIndex = tree:GetAttribute("Zone")
+	local zone = Config.Zones[zoneIndex]
+	local pivot = tree.WorldPivot
+	local trunk = tree.PrimaryPart
+	trunk.HPGui.Enabled = false
+
+	-- a fruta cai do topo da árvore
+	local top = pivot.Position + Vector3.new(0, tree:GetAttribute("BaseY") + 3, 0)
+	S.Fruit.Spawn(player, zoneIndex, top)
+
+	-- animação de queda: gira em volta da base
+	local direction = math.random() < 0.5 and 1 or -1
+	local angle = Instance.new("NumberValue")
+	angle.Value = 0
+	local conn = angle.Changed:Connect(function(v)
+		tree:PivotTo(pivot * CFrame.Angles(0, 0, math.rad(v * direction)))
+	end)
+	local tween = TweenService:Create(angle, TweenInfo.new(0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Value = 85 })
+	tween:Play()
+	tween.Completed:Wait()
+	conn:Disconnect()
+	angle:Destroy()
+
+	-- some aos poucos
+	for i = 1, 10 do
+		setTreeTransparency(tree, i / 10)
+		task.wait(0.05)
+	end
+	tree.Parent = nil
+
+	task.wait(zone.respawn)
+
+	tree:PivotTo(pivot)
+	tree:SetAttribute("HP", tree:GetAttribute("MaxHP"))
+	tree:SetAttribute("Alive", true)
+	setTreeTransparency(tree, 0)
+	trunk.HPGui.Enabled = true
+	updateBar(tree)
+	tree.Parent = treesFolder
+	-- pequeno "pop" ao renascer
+	local grow = Instance.new("NumberValue")
+	grow.Value = 0.2
+	local c2 = grow.Changed:Connect(function(v)
+		tree:PivotTo(pivot * CFrame.new(0, -(1 - v) * 4, 0))
+	end)
+	local t2 = TweenService:Create(grow, TweenInfo.new(0.4, Enum.EasingStyle.Back), { Value = 1 })
+	t2:Play()
+	t2.Completed:Wait()
+	c2:Disconnect()
+	grow:Destroy()
+	tree:PivotTo(pivot)
+end
+
+local function shake(tree)
+	local pivot = tree.WorldPivot
+	if tree:GetAttribute("Shaking") then
+		return
+	end
+	tree:SetAttribute("Shaking", true)
+	task.spawn(function()
+		for i = 1, 3 do
+			if not tree:GetAttribute("Alive") then
+				break
+			end
+			local a = math.rad((i % 2 == 0 and 1 or -1) * 2.5)
+			tree:PivotTo(pivot * CFrame.Angles(a, 0, a))
+			task.wait(0.04)
+		end
+		if tree:GetAttribute("Alive") then
+			tree:PivotTo(pivot)
+		end
+		tree:SetAttribute("Shaking", false)
+	end)
+end
+
+function TreeService.Chop(player, tree)
+	if typeof(tree) ~= "Instance" or not tree:IsA("Model") or tree.Parent ~= treesFolder then
+		return
+	end
+	if not tree:GetAttribute("Alive") then
+		return
+	end
+	local data = S.Data.Get(player)
+	if not data then
+		return
+	end
+	local now = os.clock()
+	if lastChop[player] and now - lastChop[player] < Config.ChopCooldown * 0.8 then
+		return
+	end
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not root or not humanoid or humanoid.Health <= 0 then
+		return
+	end
+	-- precisa estar com o machado na mão
+	if not character:FindFirstChild("Machado") then
+		return
+	end
+	local pivotPos = tree.WorldPivot.Position
+	local flatDist = (Vector3.new(root.Position.X, 0, root.Position.Z) - Vector3.new(pivotPos.X, 0, pivotPos.Z)).Magnitude
+	if flatDist > Config.ChopRange then
+		return
+	end
+	local zoneIndex = tree:GetAttribute("Zone")
+	if not data.Zones[tostring(zoneIndex)] then
+		S.Game.Notify(player, "🔒 Desbloqueie " .. Config.Zones[zoneIndex].name .. " na Loja!", Color3.fromRGB(255, 90, 90))
+		return
+	end
+	lastChop[player] = now
+
+	local damage = S.Game.Damage(data)
+	local hp = tree:GetAttribute("HP") - damage
+	tree:SetAttribute("HP", math.max(0, hp))
+	updateBar(tree)
+
+	local trunk = tree.PrimaryPart
+	trunk.ChipsAttachment.Chips:Emit(6)
+	trunk.ChopSound.PlaybackSpeed = 0.9 + math.random() * 0.3
+	trunk.ChopSound:Play()
+	Remotes.Effect:FireClient(player, "Damage", trunk.Position + Vector3.new(0, 2, 0), damage)
+
+	if hp <= 0 then
+		data.TotalChopped += 1
+		task.spawn(fell, tree, player)
+	else
+		shake(tree)
+	end
+end
+
+function TreeService.Init(services)
+	S = services
+	treesFolder = workspace:FindFirstChild("Trees") or Instance.new("Folder")
+	treesFolder.Name = "Trees"
+	treesFolder.Parent = workspace
+
+	local rng = Random.new(42)
+	for zoneIndex, zone in ipairs(Config.Zones) do
+		for gx = -1, 1 do
+			for gz = -1, 1 do
+				local offset = Vector3.new(gx * 28 + rng:NextNumber(-4, 4), 0.4, gz * 28 + rng:NextNumber(-4, 4))
+				buildTree(zoneIndex, zone.center + offset, rng)
+			end
+		end
+	end
+
+	Remotes.Chop.OnServerEvent:Connect(function(player, tree)
+		TreeService.Chop(player, tree)
+	end)
+	Players.PlayerRemoving:Connect(function(player)
+		lastChop[player] = nil
+	end)
+end
+
+return TreeService
+]]></string>
+        </Properties>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="StarterPlayer" referent="17">
+    <Properties>
+      <string name="Name">StarterPlayer</string>
+    </Properties>
+    <Item class="StarterPlayerScripts" referent="18">
+      <Properties>
+        <string name="Name">StarterPlayerScripts</string>
+      </Properties>
+      <Item class="Folder" referent="19">
+        <Properties>
+          <string name="Name">Client</string>
+        </Properties>
+        <Item class="ModuleScript" referent="20">
+          <Properties>
+            <string name="Name">AxeController</string>
+            <string name="Source"><![CDATA[--!nocheck
+-- Controla o machado: clique (ou segure) para cortar a árvore mirada ou a mais próxima.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared.Config)
+local Remotes = require(Shared.Remotes)
+
+local player = Players.LocalPlayer
+local mouse = player:GetMouse()
+
+local AxeController = {}
+
+local holding = false
+local loopRunning = false
+local lastSwing = 0
+local hooked = setmetatable({}, { __mode = "k" })
+
+local function findTree(part)
+	while part and part ~= workspace do
+		if part:IsA("Model") and part:GetAttribute("TreeId") then
+			return part
+		end
+		part = part.Parent
+	end
+	return nil
+end
+
+local function targetTree()
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not root then
+		return nil
+	end
+	local function inRange(tree)
+		local p = tree.WorldPivot.Position
+		local d = (Vector3.new(p.X, 0, p.Z) - Vector3.new(root.Position.X, 0, root.Position.Z)).Magnitude
+		return d <= Config.ChopRange
+	end
+	local aimed = findTree(mouse.Target)
+	if aimed and aimed:GetAttribute("Alive") and inRange(aimed) then
+		return aimed
+	end
+	local trees = workspace:FindFirstChild("Trees")
+	if not trees then
+		return nil
+	end
+	local best, bestDist = nil, math.huge
+	for _, tree in ipairs(trees:GetChildren()) do
+		if tree:GetAttribute("Alive") then
+			local p = tree.WorldPivot.Position
+			local d = (Vector3.new(p.X, 0, p.Z) - Vector3.new(root.Position.X, 0, root.Position.Z)).Magnitude
+			if d <= Config.ChopRange and d < bestDist then
+				best, bestDist = tree, d
+			end
+		end
+	end
+	return best
+end
+
+local function swing(tool)
+	local now = os.clock()
+	if now - lastSwing < Config.ChopCooldown then
+		return
+	end
+	lastSwing = now
+	-- usa a animação padrão de "golpe" de ferramenta do Roblox
+	local anim = Instance.new("StringValue")
+	anim.Name = "toolanim"
+	anim.Value = "Slash"
+	anim.Parent = tool
+	game:GetService("Debris"):AddItem(anim, 1)
+	local tree = targetTree()
+	if tree then
+		Remotes.Chop:FireServer(tree)
+	end
+end
+
+local function hookTool(tool)
+	if not tool:IsA("Tool") or tool.Name ~= "Machado" or hooked[tool] then
+		return
+	end
+	hooked[tool] = true
+	tool.Activated:Connect(function()
+		holding = true
+		swing(tool)
+		if loopRunning then
+			return
+		end
+		loopRunning = true
+		task.spawn(function()
+			while holding and tool.Parent == player.Character do
+				task.wait(Config.ChopCooldown)
+				if holding and tool.Parent == player.Character then
+					swing(tool)
+				end
+			end
+			loopRunning = false
+		end)
+	end)
+	tool.Deactivated:Connect(function()
+		holding = false
+	end)
+	tool.Unequipped:Connect(function()
+		holding = false
+	end)
+end
+
+local function onCharacter(character)
+	for _, child in ipairs(character:GetChildren()) do
+		hookTool(child)
+	end
+	character.ChildAdded:Connect(hookTool)
+end
+
+function AxeController.Init()
+	if player.Character then
+		onCharacter(player.Character)
+	end
+	player.CharacterAdded:Connect(onCharacter)
+end
+
+return AxeController
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="21">
+          <Properties>
+            <string name="Name">Effects</string>
+            <string name="Source"><![CDATA[--!nocheck
+-- Efeitos visuais locais: números de dano, crescimento do ovo e moedas.
+local TweenService = game:GetService("TweenService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Format = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Format"))
+
+local Effects = {}
+
+local function floatingText(position, text, color)
+	local anchor = Instance.new("Part")
+	anchor.Anchored = true
+	anchor.CanCollide = false
+	anchor.CanQuery = false
+	anchor.CanTouch = false
+	anchor.Transparency = 1
+	anchor.Size = Vector3.new(0.2, 0.2, 0.2)
+	anchor.CFrame = CFrame.new(position + Vector3.new(math.random(-15, 15) / 10, 0, math.random(-15, 15) / 10))
+	anchor.Parent = workspace
+	local gui = Instance.new("BillboardGui")
+	gui.Size = UDim2.fromOffset(160, 50)
+	gui.AlwaysOnTop = true
+	gui.LightInfluence = 0
+	gui.Parent = anchor
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.FredokaOne
+	label.TextScaled = true
+	label.TextColor3 = color
+	label.Text = text
+	label.Parent = gui
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = 2.5
+	stroke.Parent = label
+	TweenService:Create(anchor, TweenInfo.new(0.9, Enum.EasingStyle.Quad), { CFrame = anchor.CFrame + Vector3.new(0, 4, 0) }):Play()
+	local fade = TweenService:Create(label, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { TextTransparency = 1 })
+	fade:Play()
+	TweenService:Create(stroke, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Transparency = 1 }):Play()
+	fade.Completed:Connect(function()
+		anchor:Destroy()
+	end)
+end
+
+local coinSound
+local function playCoin()
+	if not coinSound then
+		coinSound = Instance.new("Sound")
+		coinSound.SoundId = "rbxasset://sounds/electronicpingshort.wav"
+		coinSound.Volume = 0.4
+		coinSound.Parent = workspace
+	end
+	coinSound:Play()
+end
+
+function Effects.Handle(kind, position, amount, ui)
+	if kind == "Damage" and position then
+		floatingText(position, "-" .. Format.Short(amount), Color3.fromRGB(255, 240, 120))
+	elseif kind == "Growth" and position then
+		floatingText(position, "+" .. Format.Short(amount) .. " 🥚", Color3.fromRGB(140, 255, 140))
+		playCoin()
+	elseif kind == "Coins" then
+		ui.CoinPopup(amount)
+		playCoin()
+	end
+end
+
+return Effects
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="LocalScript" referent="22">
+          <Properties>
+            <string name="Name">Main</string>
+            <string name="Source"><![CDATA[--!nocheck
+-- Ponto de entrada do cliente.
+local ProximityPromptService = game:GetService("ProximityPromptService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Remotes = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Remotes"))
+
+local Client = script.Parent
+local UI = require(Client.UI)
+local PetFollow = require(Client.PetFollow)
+local AxeController = require(Client.AxeController)
+local Effects = require(Client.Effects)
+local ZoneWalls = require(Client.ZoneWalls)
+
+UI.Init()
+PetFollow.Init()
+AxeController.Init()
+
+Remotes.Data.OnClientEvent:Connect(function(data)
+	UI.Update(data)
+	ZoneWalls.Update(data.Zones)
+end)
+
+Remotes.Notify.OnClientEvent:Connect(function(text, color)
+	UI.Toast(text, color)
+end)
+
+Remotes.Hatched.OnClientEvent:Connect(function(petKey, isNew, eggIndex)
+	task.spawn(UI.PlayHatch, petKey, isNew, eggIndex)
+end)
+
+Remotes.Effect.OnClientEvent:Connect(function(kind, position, amount)
+	Effects.Handle(kind, position, amount, UI)
+end)
+
+-- Barracas que abrem janelas no cliente
+ProximityPromptService.PromptTriggered:Connect(function(prompt)
+	if prompt.Name == "ShopPrompt" then
+		UI.Open("Shop")
+	elseif prompt.Name == "RebirthPrompt" then
+		UI.Open("Rebirth")
+	end
+end)
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="23">
+          <Properties>
+            <string name="Name">PetFollow</string>
+            <string name="Source"><![CDATA[--!nocheck
+-- Mostra os pets equipados de todos os jogadores seguindo o dono (só visual, no cliente).
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared.Config)
+local PetModels = require(Shared.PetModels)
+
+local PetFollow = {}
+
+local folder
+local followers = {} -- [Player] = { key = string, pets = { {model, def} } }
+
+local OFFSETS = {
+	Vector3.new(-4.5, 0, 4.5),
+	Vector3.new(4.5, 0, 4.5),
+	Vector3.new(0, 0, 7),
+	Vector3.new(-7, 0, 1),
+	Vector3.new(7, 0, 1),
+}
+
+local function clearPlayer(player)
+	local entry = followers[player]
+	if entry then
+		for _, pet in ipairs(entry.pets) do
+			pet.model:Destroy()
+		end
+	end
+	followers[player] = nil
+end
+
+local function rebuild(player)
+	clearPlayer(player)
+	local key = player:GetAttribute("EquippedPets") or ""
+	local entry = { key = key, pets = {} }
+	followers[player] = entry
+	for petKey in string.gmatch(key, "[^,]+") do
+		local def = Config.Pets[petKey]
+		if def then
+			local model = PetModels.Build(def)
+			model.Parent = folder
+			table.insert(entry.pets, { model = model, def = def, cf = nil, phase = math.random() * 6 })
+		end
+	end
+end
+
+local function watch(player)
+	player:GetAttributeChangedSignal("EquippedPets"):Connect(function()
+		rebuild(player)
+	end)
+	rebuild(player)
+end
+
+local rayParams = RaycastParams.new()
+rayParams.FilterType = Enum.RaycastFilterType.Exclude
+
+function PetFollow.Init()
+	folder = Instance.new("Folder")
+	folder.Name = "ClientPets"
+	folder.Parent = workspace
+
+	for _, p in ipairs(Players:GetPlayers()) do
+		watch(p)
+	end
+	Players.PlayerAdded:Connect(watch)
+	Players.PlayerRemoving:Connect(clearPlayer)
+
+	local t = 0
+	RunService.RenderStepped:Connect(function(dt)
+		t += dt
+		for player, entry in pairs(followers) do
+			local character = player.Character
+			local root = character and character:FindFirstChild("HumanoidRootPart")
+			if root then
+				local humanoid = character:FindFirstChildOfClass("Humanoid")
+				local moving = humanoid and humanoid.MoveDirection.Magnitude > 0.1
+				local base = root.CFrame
+				local flat = CFrame.lookAt(base.Position, base.Position + Vector3.new(base.LookVector.X, 0, base.LookVector.Z))
+				local groundY = base.Position.Y - (humanoid and (humanoid.HipHeight + root.Size.Y / 2) or 3)
+				local alpha = 1 - math.exp(-dt * 8)
+				for i, pet in ipairs(entry.pets) do
+					local offset = OFFSETS[i] or Vector3.new(0, 0, 4 + i * 2)
+					local target = flat * CFrame.new(offset)
+					local hop = moving and math.abs(math.sin(t * 10 + pet.phase)) * 1.2 or math.sin(t * 2 + pet.phase) * 0.25 + 0.25
+					local y = groundY + PetModels.GroundOffset(pet.def) + hop
+					if pet.def.shape == "dragon" or pet.def.shape == "star" or (pet.def.shape == "bird" and pet.def.glow) then
+						y += 3 + math.sin(t * 2 + pet.phase) * 0.5 -- voadores
+					end
+					local goal = CFrame.new(target.Position.X, y, target.Position.Z) * flat.Rotation
+					pet.cf = pet.cf and pet.cf:Lerp(goal, alpha) or goal
+					pet.model:PivotTo(pet.cf)
+				end
+			end
+		end
+	end)
+end
+
+return PetFollow
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="24">
+          <Properties>
+            <string name="Name">UI</string>
+            <string name="Source"><![CDATA[--!nocheck
+-- Interface do jogador: moedas, botões laterais, loja, pets, índice, renascer e animação de chocar.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared.Config)
+local Format = require(Shared.Format)
+local Remotes = require(Shared.Remotes)
+local Widgets = require(script.Parent.Widgets)
+
+local new = Widgets.new
+local corner = Widgets.corner
+local border = Widgets.border
+local label = Widgets.label
+local button = Widgets.button
+
+local player = Players.LocalPlayer
+
+local UI = {}
+
+local GREEN = Color3.fromRGB(80, 205, 90)
+local RED = Color3.fromRGB(235, 80, 80)
+local GRAY = Color3.fromRGB(140, 140, 150)
+local ORANGE = Color3.fromRGB(255, 160, 40)
+local BLUE = Color3.fromRGB(70, 150, 255)
+local PINK = Color3.fromRGB(255, 90, 160)
+local PURPLE = Color3.fromRGB(165, 85, 255)
+local PANEL_BG = Color3.fromRGB(255, 248, 235)
+
+local data = nil
+local gui
+local refs = {}
+local currentPanel = nil
+local panels = {}
+local shopTab = "Axes"
+local deleteMode = false
+local giftReadyAt = 0
+
+----------------------------------------------------------------------
+-- Ações
+----------------------------------------------------------------------
+local busy = false
+local function action(name, arg)
+	if busy then
+		return
+	end
+	busy = true
+	task.spawn(function()
+		pcall(function()
+			Remotes.Action:InvokeServer(name, arg)
+		end)
+		busy = false
+	end)
+end
+
+----------------------------------------------------------------------
+-- Notificações
+----------------------------------------------------------------------
+function UI.Toast(text, color)
+	if not refs.toasts then
+		return
+	end
+	local toast = label({
+		Size = UDim2.new(1, 0, 0, 34),
+		Text = text,
+		TextColor3 = color or Color3.new(1, 1, 1),
+		TextTransparency = 1,
+		Parent = refs.toasts,
+	})
+	TweenService:Create(toast, TweenInfo.new(0.2), { TextTransparency = 0 }):Play()
+	task.delay(3.2, function()
+		local t = TweenService:Create(toast, TweenInfo.new(0.4), { TextTransparency = 1 })
+		t:Play()
+		toast.UIStroke.Transparency = 1
+		t.Completed:Wait()
+		toast:Destroy()
+	end)
+	local children = {}
+	for _, c in ipairs(refs.toasts:GetChildren()) do
+		if c:IsA("TextLabel") then
+			table.insert(children, c)
+		end
+	end
+	if #children > 4 then
+		children[1]:Destroy()
+	end
+end
+
+function UI.CoinPopup(amount)
+	if not refs.coinFrame then
+		return
+	end
+	local popup = label({
+		Size = UDim2.fromOffset(220, 40),
+		Position = UDim2.new(0.5, math.random(-60, 60), 1, 6),
+		AnchorPoint = Vector2.new(0.5, 0),
+		Text = "+$" .. Format.Short(amount),
+		TextColor3 = Color3.fromRGB(255, 230, 80),
+		Parent = refs.coinFrame,
+	})
+	local t = TweenService:Create(popup, TweenInfo.new(1, Enum.EasingStyle.Quad), { Position = popup.Position + UDim2.fromOffset(0, 40), TextTransparency = 1 })
+	t:Play()
+	popup.UIStroke.Transparency = 0.3
+	t.Completed:Connect(function()
+		popup:Destroy()
+	end)
+	-- "pulo" do contador
+	local scale = refs.coinFrame:FindFirstChild("Bounce")
+	if scale then
+		scale.Scale = 1.12
+		TweenService:Create(scale, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+	end
+end
+
+----------------------------------------------------------------------
+-- Painéis
+----------------------------------------------------------------------
+local function makePanel(name, title, color)
+	local frame = new("Frame", {
+		Name = name,
+		Size = UDim2.fromOffset(660, 440),
+		Position = UDim2.fromScale(0.5, 0.52),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		BackgroundColor3 = PANEL_BG,
+		Visible = false,
+		Parent = gui,
+	}, { corner(18), border(4) })
+	local header = new("Frame", {
+		Name = "Header",
+		Size = UDim2.new(1, 0, 0, 56),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		Parent = frame,
+	}, { corner(18), border(4), Widgets.gradient(color:Lerp(Color3.new(1, 1, 1), 0.2), color:Lerp(Color3.new(0, 0, 0), 0.15)) })
+	label({
+		Name = "Title",
+		Size = UDim2.new(1, -120, 0, 42),
+		Position = UDim2.fromOffset(20, 7),
+		Text = title,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		StrokeThickness = 3,
+		Parent = header,
+	})
+	local close = button({ Name = "Close", Text = "X", Color = RED, Size = UDim2.fromOffset(46, 46), Position = UDim2.new(1, 12, 0, -12), AnchorPoint = Vector2.new(1, 0), Parent = frame })
+	close.MouseButton1Click:Connect(function()
+		UI.Close()
+	end)
+	local body = new("Frame", {
+		Name = "Body",
+		Size = UDim2.new(1, -24, 1, -72),
+		Position = UDim2.fromOffset(12, 64),
+		BackgroundTransparency = 1,
+		Parent = frame,
+	})
+	panels[name] = { frame = frame, body = body, header = header }
+	return panels[name]
+end
+
+local function scroller(parent, props)
+	local s = new("ScrollingFrame", {
+		Name = "List",
+		Size = props.Size or UDim2.fromScale(1, 1),
+		Position = props.Position or UDim2.new(),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ScrollBarThickness = 8,
+		ScrollBarImageColor3 = Color3.fromRGB(120, 100, 80),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		CanvasSize = UDim2.new(),
+		Parent = parent,
+	})
+	return s
+end
+
+local function clear(container)
+	for _, child in ipairs(container:GetChildren()) do
+		if not child:IsA("UIListLayout") and not child:IsA("UIGridLayout") and not child:IsA("UIPadding") then
+			child:Destroy()
+		end
+	end
+end
+
+----------------------------------------------------------------------
+-- Loja
+----------------------------------------------------------------------
+local function shopRow(list, order, swatch, title, subtitle, buttonText, buttonColor, onClick)
+	local row = new("Frame", {
+		Size = UDim2.new(1, -12, 0, 74),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		LayoutOrder = order,
+		Parent = list,
+	}, { corner(14), border(3) })
+	local icon = new("Frame", {
+		Size = UDim2.fromOffset(56, 56),
+		Position = UDim2.fromOffset(9, 9),
+		BackgroundColor3 = swatch.color or Color3.new(1, 1, 1),
+		Parent = row,
+	}, { corner(12), border(3) })
+	if swatch.egg then
+		icon.BackgroundColor3 = Color3.fromRGB(230, 240, 255)
+		Widgets.eggViewport(swatch.egg, { Parent = icon })
+	elseif swatch.emoji then
+		label({ Size = UDim2.fromScale(0.85, 0.85), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), Text = swatch.emoji, Parent = icon })
+	end
+	label({
+		Size = UDim2.new(1, -260, 0, 32),
+		Position = UDim2.fromOffset(78, 8),
+		Text = title,
+		TextColor3 = Color3.fromRGB(255, 255, 255),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Parent = row,
+	})
+	label({
+		Size = UDim2.new(1, -260, 0, 24),
+		Position = UDim2.fromOffset(78, 42),
+		Text = subtitle,
+		TextColor3 = Color3.fromRGB(255, 230, 140),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		StrokeThickness = 1.5,
+		Parent = row,
+	})
+	local b = button({ Text = buttonText, Color = buttonColor, Size = UDim2.fromOffset(160, 50), Position = UDim2.new(1, -12, 0.5, 0), AnchorPoint = Vector2.new(1, 0.5), Parent = row })
+	if onClick then
+		b.MouseButton1Click:Connect(onClick)
+	else
+		b.AutoButtonColor = false
+	end
+	return row
+end
+
+local function buildShop()
+	local panel = panels.Shop
+	local list = panel.list
+	clear(list)
+	for name, tab in pairs(panel.tabs) do
+		Widgets.setButtonColor(tab, name == shopTab and ORANGE or GRAY)
+	end
+	if not data then
+		return
+	end
+	local coins = player:GetAttribute("Coins") or data.Coins
+	if shopTab == "Axes" then
+		for i, axe in ipairs(Config.Axes) do
+			local text, color, click
+			if i <= data.Axe then
+				text, color = (i == data.Axe) and "Equipado" or "✔ Tem", GRAY
+			elseif i == data.Axe + 1 then
+				text = "$" .. Format.Short(axe.price)
+				color = coins >= axe.price and GREEN or RED
+				click = function()
+					action("BuyAxe", i)
+				end
+			else
+				text, color = "🔒", GRAY
+			end
+			shopRow(list, i, { color = axe.color, emoji = "🪓" }, axe.name, "Dano: " .. Format.Short(axe.damage) .. " por golpe", text, color, click)
+		end
+	elseif shopTab == "Eggs" then
+		for i, egg in ipairs(Config.Eggs) do
+			local key = tostring(i)
+			local text, color, click
+			if data.Eggs[key] then
+				if data.Egg == i then
+					text, color = "No ninho", GRAY
+				else
+					text, color = "Usar", BLUE
+					click = function()
+						action("BuyEgg", i)
+					end
+				end
+			elseif data.Eggs[tostring(i - 1)] then
+				text = "$" .. Format.Short(egg.price)
+				color = coins >= egg.price and GREEN or RED
+				click = function()
+					action("BuyEgg", i)
+				end
+			else
+				text, color = "🔒", GRAY
+			end
+			local names = {}
+			for _, entry in ipairs(egg.pets) do
+				table.insert(names, Config.Pets[entry[1]].name)
+			end
+			shopRow(list, i, { egg = egg }, egg.name, "Comida: " .. Format.Short(egg.growth) .. " • " .. table.concat(names, ", "), text, color, click)
+		end
+	else
+		for i, zone in ipairs(Config.Zones) do
+			local key = tostring(i)
+			local text, color, click
+			if data.Zones[key] then
+				text, color = "✔ Liberada", GRAY
+			elseif data.Zones[tostring(i - 1)] then
+				text = "$" .. Format.Short(zone.price)
+				color = coins >= zone.price and GREEN or RED
+				click = function()
+					action("BuyZone", i)
+				end
+			else
+				text, color = "🔒", GRAY
+			end
+			shopRow(list, i, { color = zone.ground, emoji = "🌲" }, zone.name, ("%s: +%s • Vida da árvore: %s"):format(zone.fruit, Format.Short(zone.fruitValue), Format.Short(zone.treeHP)), text, color, click)
+		end
+	end
+end
+
+local function createShop()
+	local panel = makePanel("Shop", "🛒 Loja", GREEN)
+	local tabs = {}
+	local tabDefs = { { "Axes", "🪓 Machados" }, { "Eggs", "🥚 Ovos" }, { "Zones", "🌲 Zonas" } }
+	for i, def in ipairs(tabDefs) do
+		local tab = button({ Text = def[2], Color = GRAY, Size = UDim2.fromOffset(170, 44), Position = UDim2.fromOffset((i - 1) * 182, 0), Parent = panel.body })
+		tab.MouseButton1Click:Connect(function()
+			shopTab = def[1]
+			buildShop()
+		end)
+		tabs[def[1]] = tab
+	end
+	panel.tabs = tabs
+	local list = scroller(panel.body, { Size = UDim2.new(1, 0, 1, -56), Position = UDim2.fromOffset(0, 56) })
+	new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder, Parent = list })
+	new("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingLeft = UDim.new(0, 4), Parent = list })
+	panel.list = list
+	panel.build = buildShop
+end
+
+----------------------------------------------------------------------
+-- Pets
+----------------------------------------------------------------------
+local function isEquipped(uid)
+	for _, u in ipairs(data.Equipped) do
+		if u == uid then
+			return true
+		end
+	end
+	return false
+end
+
+local function petCard(parent, def, order, opts)
+	local rarity = Config.Rarities[def.rarity]
+	local card = new("TextButton", {
+		Text = "",
+		AutoButtonColor = true,
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		LayoutOrder = order,
+		Parent = parent,
+	}, {
+		corner(14),
+		new("UIStroke", { Thickness = 4, Color = rarity.color, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }),
+		Widgets.gradient(Color3.fromRGB(255, 255, 255), rarity.color:Lerp(Color3.new(1, 1, 1), 0.55)),
+	})
+	local vf = Widgets.petViewport(def, { Size = UDim2.new(1, -10, 0, 82), Position = UDim2.fromOffset(5, 4), Parent = card })
+	if opts.hidden then
+		vf.ImageColor3 = Color3.new(0, 0, 0)
+	end
+	label({ Size = UDim2.new(1, -8, 0, 20), Position = UDim2.fromOffset(4, 86), Text = opts.hidden and "???" or def.name, Parent = card })
+	label({ Size = UDim2.new(1, -8, 0, 18), Position = UDim2.fromOffset(4, 106), Text = opts.subtitle or "", TextColor3 = rarity.color, StrokeThickness = 1.5, Parent = card })
+	if opts.badge then
+		label({ Size = UDim2.fromOffset(30, 30), Position = UDim2.fromOffset(4, 2), Text = opts.badge, Parent = card })
+	end
+	return card
+end
+
+local function buildPets()
+	local panel = panels.Pets
+	clear(panel.grid)
+	if not data then
+		return
+	end
+	panel.info.Text = ("Pets: %d/%d   •   Equipados: %d/%d   •   Bônus de dano: +%d%%"):format(#data.Pets, Config.MaxPets, #data.Equipped, Config.MaxEquipped, math.floor(data.PetPower * 100 + 0.5))
+	Widgets.setButtonColor(panel.deleteButton, deleteMode and RED or GRAY)
+	panel.deleteButton.Label.Text = deleteMode and "🗑 Liberando..." or "🗑 Liberar"
+
+	local list = table.clone(data.Pets)
+	table.sort(list, function(a, b)
+		local ea, eb = isEquipped(a.u), isEquipped(b.u)
+		if ea ~= eb then
+			return ea
+		end
+		local da, db = Config.Pets[a.k], Config.Pets[b.k]
+		if da.cps ~= db.cps then
+			return da.cps > db.cps
+		end
+		return a.u < b.u
+	end)
+	if #list == 0 then
+		label({ Size = UDim2.new(1, 0, 0, 40), Text = "Nenhum pet ainda! Alimente o ovo no seu ninho 🥚", TextColor3 = Color3.fromRGB(255, 220, 120), Parent = panel.grid })
+		return
+	end
+	for i, pet in ipairs(list) do
+		local def = Config.Pets[pet.k]
+		local equipped = isEquipped(pet.u)
+		local card = petCard(panel.grid, def, i, {
+			subtitle = "$" .. Format.Short(def.cps * data.Mult) .. "/s",
+			badge = equipped and "✅" or nil,
+		})
+		card.MouseButton1Click:Connect(function()
+			if deleteMode then
+				action("DeletePet", pet.u)
+			elseif equipped then
+				action("Unequip", pet.u)
+			else
+				action("Equip", pet.u)
+			end
+		end)
+	end
+end
+
+local function createPets()
+	local panel = makePanel("Pets", "🐾 Seus Pets", ORANGE)
+	panel.info = label({ Size = UDim2.new(1, -330, 0, 26), Position = UDim2.fromOffset(0, 10), Text = "", TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.fromRGB(255, 255, 255), Parent = panel.body })
+	local best = button({ Text = "⭐ Equipar melhores", Color = GREEN, Size = UDim2.fromOffset(180, 44), Position = UDim2.new(1, -150, 0, 0), AnchorPoint = Vector2.new(1, 0), Parent = panel.body })
+	best.MouseButton1Click:Connect(function()
+		action("EquipBest")
+	end)
+	local del = button({ Text = "🗑 Liberar", Color = GRAY, Size = UDim2.fromOffset(140, 44), Position = UDim2.new(1, 0, 0, 0), AnchorPoint = Vector2.new(1, 0), Parent = panel.body })
+	del.MouseButton1Click:Connect(function()
+		deleteMode = not deleteMode
+		buildPets()
+		if deleteMode then
+			UI.Toast("Modo liberar: clique num pet para trocá-lo por moedas.", Color3.fromRGB(255, 160, 160))
+		end
+	end)
+	panel.deleteButton = del
+	local grid = scroller(panel.body, { Size = UDim2.new(1, 0, 1, -56), Position = UDim2.fromOffset(0, 56) })
+	new("UIGridLayout", { CellSize = UDim2.fromOffset(112, 128), CellPadding = UDim2.fromOffset(10, 10), SortOrder = Enum.SortOrder.LayoutOrder, Parent = grid })
+	new("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingLeft = UDim.new(0, 6), Parent = grid })
+	panel.grid = grid
+	panel.build = buildPets
+end
+
+----------------------------------------------------------------------
+-- Índice
+----------------------------------------------------------------------
+local function buildIndex()
+	local panel = panels.Index
+	clear(panel.list)
+	if not data then
+		return
+	end
+	local found, total = 0, 0
+	for key in pairs(Config.Pets) do
+		total += 1
+		if data.Index[key] then
+			found += 1
+		end
+	end
+	panel.header.Title.Text = ("📖 Índice (%d/%d)"):format(found, total)
+	for eggIndex, egg in ipairs(Config.Eggs) do
+		local section = new("Frame", {
+			Size = UDim2.new(1, -12, 0, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			BackgroundTransparency = 1,
+			LayoutOrder = eggIndex,
+			Parent = panel.list,
+		})
+		label({ Size = UDim2.new(1, 0, 0, 32), Text = egg.name, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = egg.spots:Lerp(Color3.new(1, 1, 1), 0.3), Parent = section })
+		local grid = new("Frame", {
+			Size = UDim2.new(1, 0, 0, 0),
+			Position = UDim2.fromOffset(0, 36),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			BackgroundTransparency = 1,
+			Parent = section,
+		})
+		new("UIGridLayout", { CellSize = UDim2.fromOffset(112, 128), CellPadding = UDim2.fromOffset(10, 10), SortOrder = Enum.SortOrder.LayoutOrder, Parent = grid })
+		new("UIPadding", { PaddingBottom = UDim.new(0, 40), Parent = grid })
+		for i, entry in ipairs(egg.pets) do
+			local def = Config.Pets[entry[1]]
+			local known = data.Index[entry[1]]
+			petCard(grid, def, i, {
+				hidden = not known,
+				subtitle = def.rarity .. " • " .. Format.Percent(def.chance),
+			})
+		end
+	end
+end
+
+local function createIndex()
+	local panel = makePanel("Index", "📖 Índice", BLUE)
+	local list = scroller(panel.body, {})
+	new("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = list })
+	new("UIPadding", { PaddingLeft = UDim.new(0, 6), Parent = list })
+	panel.list = list
+	panel.build = buildIndex
+end
+
+----------------------------------------------------------------------
+-- Renascer
+----------------------------------------------------------------------
+local function buildRebirth()
+	local panel = panels.Rebirth
+	if not data then
+		return
+	end
+	local coins = player:GetAttribute("Coins") or data.Coins
+	local nextMult = 1 + (data.Rebirths + 1) * Config.RebirthBonus
+	panel.text.Text = ("Renascimentos: %d\nBônus atual: x%s  →  Próximo: x%s\n\nVocê PERDE: moedas, machado e zonas.\nVocê MANTÉM: pets, ovos e índice.\n\nCusto: $%s"):format(
+		data.Rebirths,
+		tostring(data.Mult),
+		tostring(nextMult),
+		Format.Short(data.RebirthCost)
+	)
+	Widgets.setButtonColor(panel.confirm, coins >= data.RebirthCost and PURPLE or RED)
+end
+
+local function createRebirth()
+	local panel = makePanel("Rebirth", "♻️ Renascer", PURPLE)
+	panel.frame.Size = UDim2.fromOffset(520, 400)
+	panel.text = label({ Size = UDim2.new(1, -20, 0, 230), Position = UDim2.fromOffset(10, 10), Text = "", TextScaled = true, Parent = panel.body })
+	panel.confirm = button({ Text = "♻️ RENASCER", Color = PURPLE, Size = UDim2.fromOffset(240, 60), Position = UDim2.new(0.5, 0, 1, -10), AnchorPoint = Vector2.new(0.5, 1), Parent = panel.body })
+	panel.confirm.MouseButton1Click:Connect(function()
+		action("Rebirth")
+	end)
+	panel.build = buildRebirth
+end
+
+----------------------------------------------------------------------
+-- Abrir / fechar
+----------------------------------------------------------------------
+function UI.Open(name)
+	if currentPanel == name then
+		UI.Close()
+		return
+	end
+	UI.Close()
+	local panel = panels[name]
+	if not panel then
+		return
+	end
+	currentPanel = name
+	deleteMode = false
+	panel.frame.Visible = true
+	local scale = panel.frame:FindFirstChild("PopScale") or new("UIScale", { Name = "PopScale", Parent = panel.frame })
+	scale.Scale = 0.7
+	TweenService:Create(scale, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+	panel.build()
+end
+
+function UI.Close()
+	if currentPanel and panels[currentPanel] then
+		panels[currentPanel].frame.Visible = false
+	end
+	currentPanel = nil
+end
+
+----------------------------------------------------------------------
+-- HUD
+----------------------------------------------------------------------
+local function createHud()
+	-- Moedas
+	local coinFrame = new("Frame", {
+		Name = "Coins",
+		Size = UDim2.fromOffset(290, 64),
+		Position = UDim2.new(0.5, 0, 0, 8),
+		AnchorPoint = Vector2.new(0.5, 0),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		Parent = gui,
+	}, { corner(16), border(4), Widgets.gradient(Color3.fromRGB(255, 225, 80), Color3.fromRGB(240, 160, 20)), new("UIScale", { Name = "Bounce" }) })
+	refs.coinFrame = coinFrame
+	refs.coins = label({ Size = UDim2.new(1, -16, 0, 40), Position = UDim2.fromOffset(8, 2), Text = "💰 0", StrokeThickness = 3, Parent = coinFrame })
+	refs.cps = label({ Size = UDim2.new(1, -16, 0, 20), Position = UDim2.fromOffset(8, 41), Text = "+$0/s", TextColor3 = Color3.fromRGB(220, 255, 200), Parent = coinFrame })
+
+	-- Notificações
+	refs.toasts = new("Frame", {
+		Name = "Toasts",
+		Size = UDim2.fromOffset(560, 200),
+		Position = UDim2.new(0.5, 0, 0, 110),
+		AnchorPoint = Vector2.new(0.5, 0),
+		BackgroundTransparency = 1,
+		Parent = gui,
+	}, { new("UIListLayout", { Padding = UDim.new(0, 2), HorizontalAlignment = Enum.HorizontalAlignment.Center }) })
+
+	-- Botões laterais
+	local side = new("Frame", {
+		Name = "Side",
+		Size = UDim2.fromOffset(150, 330),
+		Position = UDim2.new(0, 12, 0.5, 0),
+		AnchorPoint = Vector2.new(0, 0.5),
+		BackgroundTransparency = 1,
+		Parent = gui,
+	}, { new("UIListLayout", { Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder }) })
+	local defs = {
+		{ "Shop", "🛒 Loja", GREEN },
+		{ "Pets", "🐾 Pets", ORANGE },
+		{ "Index", "📖 Índice", BLUE },
+		{ "Gift", "🎁 Presente", PINK },
+		{ "Rebirth", "♻️ Renascer", PURPLE },
+	}
+	for i, def in ipairs(defs) do
+		local b = button({ Name = def[1], Text = def[2], Color = def[3], Size = UDim2.fromOffset(150, 54), LayoutOrder = i, Parent = side })
+		b.MouseButton1Click:Connect(function()
+			if def[1] == "Gift" then
+				action("ClaimGift")
+			else
+				UI.Open(def[1])
+			end
+		end)
+		refs["side" .. def[1]] = b
+	end
+
+	-- Status (machado e dano)
+	refs.stats = label({
+		Size = UDim2.fromOffset(340, 26),
+		Position = UDim2.new(0, 12, 1, -12),
+		AnchorPoint = Vector2.new(0, 1),
+		Text = "",
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Parent = gui,
+	})
+
+	-- Fruta carregada
+	refs.carry = new("Frame", {
+		Name = "Carry",
+		Size = UDim2.fromOffset(520, 50),
+		Position = UDim2.new(0.5, 0, 1, -150),
+		AnchorPoint = Vector2.new(0.5, 1),
+		BackgroundColor3 = Color3.fromRGB(40, 40, 55),
+		BackgroundTransparency = 0.2,
+		Visible = false,
+		Parent = gui,
+	}, { corner(14), border(3) })
+	refs.carryText = label({ Size = UDim2.new(1, -16, 1, -8), Position = UDim2.fromOffset(8, 4), Text = "", Parent = refs.carry })
+
+	-- Progresso do ovo
+	local egg = new("Frame", {
+		Name = "EggProgress",
+		Size = UDim2.fromOffset(420, 64),
+		Position = UDim2.new(0.5, 0, 1, -84),
+		AnchorPoint = Vector2.new(0.5, 1),
+		BackgroundTransparency = 1,
+		Parent = gui,
+	})
+	refs.eggTitle = label({ Size = UDim2.new(1, 0, 0, 26), Text = "🥚 Ovo", Parent = egg })
+	local bar = new("Frame", {
+		Size = UDim2.new(1, 0, 0, 30),
+		Position = UDim2.fromOffset(0, 30),
+		BackgroundColor3 = Color3.fromRGB(40, 40, 55),
+		Parent = egg,
+	}, { corner(12), border(3) })
+	refs.eggFill = new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Color3.fromRGB(255, 200, 50), Parent = bar }, { corner(12) })
+	refs.eggText = label({ Size = UDim2.new(1, -10, 1, -6), Position = UDim2.fromOffset(5, 3), Text = "", ZIndex = 2, Parent = bar })
+end
+
+----------------------------------------------------------------------
+-- Chocar (animação)
+----------------------------------------------------------------------
+local hatching = false
+function UI.PlayHatch(petKey, isNew, eggIndex)
+	local def = Config.Pets[petKey]
+	local eggDef = Config.Eggs[eggIndex] or Config.Eggs[1]
+	if not def or hatching then
+		return
+	end
+	hatching = true
+	UI.Close()
+	local overlay = new("Frame", {
+		Name = "Hatch",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Color3.new(0, 0, 0),
+		BackgroundTransparency = 1,
+		ZIndex = 50,
+		Parent = gui,
+	})
+	TweenService:Create(overlay, TweenInfo.new(0.3), { BackgroundTransparency = 0.35 }):Play()
+	local holder = new("Frame", {
+		Size = UDim2.fromOffset(320, 320),
+		Position = UDim2.fromScale(0.5, 0.45),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		BackgroundTransparency = 1,
+		ZIndex = 51,
+		Parent = overlay,
+	})
+	local eggVf = Widgets.eggViewport(eggDef, { Parent = holder })
+	eggVf.ZIndex = 52
+	-- tremedeira crescente
+	for i = 1, 14 do
+		eggVf.Rotation = (i % 2 == 0 and 1 or -1) * (4 + i * 1.2)
+		task.wait(0.09 - i * 0.003)
+	end
+	eggVf:Destroy()
+	local flash = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 60, Parent = overlay })
+	TweenService:Create(flash, TweenInfo.new(0.6), { BackgroundTransparency = 1 }):Play()
+
+	local rarity = Config.Rarities[def.rarity]
+	local rays = new("Frame", {
+		Size = UDim2.fromOffset(420, 420),
+		Position = UDim2.fromScale(0.5, 0.5),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		BackgroundColor3 = rarity.color,
+		BackgroundTransparency = 0.6,
+		ZIndex = 51,
+		Parent = holder,
+	}, { corner(210) })
+	local petVf, model = Widgets.petViewport(def, { Parent = holder })
+	petVf.ZIndex = 53
+	Widgets.spin(model, 1.5)
+	local scale = new("UIScale", { Scale = 0.2, Parent = holder })
+	TweenService:Create(scale, TweenInfo.new(0.5, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+	local spinConn = RunService.RenderStepped:Connect(function(dt)
+		rays.Rotation += dt * 40
+	end)
+
+	label({ Size = UDim2.fromOffset(600, 56), Position = UDim2.new(0.5, 0, 0.45, 180), AnchorPoint = Vector2.new(0.5, 0), Text = def.name, StrokeThickness = 3, ZIndex = 55, Parent = overlay })
+	label({ Size = UDim2.fromOffset(600, 36), Position = UDim2.new(0.5, 0, 0.45, 236), AnchorPoint = Vector2.new(0.5, 0), Text = def.rarity .. " • " .. Format.Percent(def.chance) .. " • $" .. Format.Short(def.cps) .. "/s", TextColor3 = rarity.color, ZIndex = 55, Parent = overlay })
+	if isNew then
+		label({ Size = UDim2.fromOffset(220, 46), Position = UDim2.new(0.5, 0, 0.45, -200), AnchorPoint = Vector2.new(0.5, 0), Text = "✨ NOVO! ✨", TextColor3 = Color3.fromRGB(255, 230, 80), ZIndex = 55, Parent = overlay })
+	end
+
+	local closed = false
+	local function close()
+		if closed then
+			return
+		end
+		closed = true
+		spinConn:Disconnect()
+		overlay:Destroy()
+		hatching = false
+	end
+	local catcher = new("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", ZIndex = 70, Parent = overlay })
+	task.delay(0.8, function()
+		catcher.MouseButton1Click:Connect(close)
+	end)
+	task.delay(3.5, close)
+end
+
+----------------------------------------------------------------------
+-- Atualização
+----------------------------------------------------------------------
+local function refreshCoins()
+	local coins = player:GetAttribute("Coins") or 0
+	local cps = player:GetAttribute("CPS") or 0
+	refs.coins.Text = "💰 " .. Format.Short(coins)
+	refs.cps.Text = "+$" .. Format.Short(cps) .. "/s"
+end
+
+local function refreshCarry()
+	local carrying = player:GetAttribute("Carrying")
+	if carrying then
+		local name, value = string.match(carrying, "^(.-)|(.*)$")
+		refs.carryText.Text = ("🍎 %s (+%s) → leve ao 🥚 ninho ou 💰 venda"):format(name or carrying, value or "?")
+		refs.carry.Visible = true
+	else
+		refs.carry.Visible = false
+	end
+end
+
+function UI.Update(newData)
+	data = newData
+	giftReadyAt = os.clock() + (data.GiftReadyIn or 0)
+	local egg = Config.Eggs[data.Egg]
+	local ratio = math.clamp(data.Growth / data.EggRequired, 0, 1)
+	refs.eggTitle.Text = "🥚 " .. egg.name
+	refs.eggFill.Size = UDim2.fromScale(ratio, 1)
+	refs.eggFill.BackgroundColor3 = ratio >= 1 and Color3.fromRGB(90, 230, 90) or Color3.fromRGB(255, 200, 50)
+	refs.eggText.Text = ratio >= 1 and "PRONTO! Vá ao ninho e choque!" or (Format.Short(data.Growth) .. " / " .. Format.Short(data.EggRequired))
+	refs.stats.Text = ("🪓 %s  •  ⚔ Dano %s  •  ♻️ x%s"):format(Config.Axes[data.Axe].name, Format.Short(data.Damage), tostring(data.Mult))
+	refreshCoins()
+	if currentPanel and panels[currentPanel] then
+		panels[currentPanel].build()
+	end
+end
+
+function UI.GetData()
+	return data
+end
+
+function UI.Init()
+	gui = new("ScreenGui", {
+		Name = "MachadoEOvoUI",
+		ResetOnSpawn = false,
+		IgnoreGuiInset = false,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		Parent = player:WaitForChild("PlayerGui"),
+	})
+	-- escala para telas pequenas (celular)
+	local uiScale = new("UIScale", { Parent = gui })
+	local function rescale()
+		local camera = Workspace.CurrentCamera
+		if camera then
+			local size = camera.ViewportSize
+			uiScale.Scale = math.clamp(math.min(size.X / 1100, size.Y / 720), 0.55, 1.15)
+		end
+	end
+	rescale()
+	if Workspace.CurrentCamera then
+		Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
+	end
+
+	createHud()
+	createShop()
+	createPets()
+	createIndex()
+	createRebirth()
+
+	player:GetAttributeChangedSignal("Coins"):Connect(function()
+		refreshCoins()
+		if currentPanel == "Shop" or currentPanel == "Rebirth" then
+			-- atualiza cores dos preços sem reconstruir a cada segundo
+			local now = os.clock()
+			if not UI._lastShopRefresh or now - UI._lastShopRefresh > 1 then
+				UI._lastShopRefresh = now
+				panels[currentPanel].build()
+			end
+		end
+	end)
+	player:GetAttributeChangedSignal("CPS"):Connect(refreshCoins)
+	player:GetAttributeChangedSignal("Carrying"):Connect(refreshCarry)
+	refreshCoins()
+	refreshCarry()
+
+	-- timer do presente
+	task.spawn(function()
+		while gui.Parent do
+			local remaining = giftReadyAt - os.clock()
+			local b = refs.sideGift
+			if b then
+				if data and remaining <= 0 then
+					b.Label.Text = "🎁 PRONTO!"
+				elseif data then
+					b.Label.Text = "🎁 " .. Format.Time(remaining)
+				end
+			end
+			task.wait(0.5)
+		end
+	end)
+end
+
+return UI
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="25">
+          <Properties>
+            <string name="Name">Widgets</string>
+            <string name="Source"><![CDATA[--!nocheck
+-- Pequenos utilitários para montar interface por código.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local PetModels = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("PetModels"))
+
+local Widgets = {}
+
+local DARK = Color3.fromRGB(25, 25, 35)
+Widgets.DARK = DARK
+Widgets.FONT = Enum.Font.FredokaOne
+
+function Widgets.new(class, props, children)
+	local inst = Instance.new(class)
+	local parent
+	for k, v in pairs(props or {}) do
+		if k == "Parent" then
+			parent = v
+		else
+			inst[k] = v
+		end
+	end
+	for _, child in ipairs(children or {}) do
+		child.Parent = inst
+	end
+	if parent then
+		inst.Parent = parent
+	end
+	return inst
+end
+local new = Widgets.new
+
+function Widgets.corner(radius)
+	return new("UICorner", { CornerRadius = UDim.new(0, radius or 12) })
+end
+
+function Widgets.border(thickness, color)
+	return new("UIStroke", {
+		Thickness = thickness or 3,
+		Color = color or DARK,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+	})
+end
+
+function Widgets.textStroke(thickness)
+	return new("UIStroke", { Thickness = thickness or 2, Color = DARK })
+end
+
+function Widgets.gradient(top, bottom)
+	return new("UIGradient", {
+		Color = ColorSequence.new(top, bottom),
+		Rotation = 90,
+	})
+end
+
+function Widgets.label(props)
+	local defaults = {
+		BackgroundTransparency = 1,
+		Font = Widgets.FONT,
+		TextColor3 = Color3.new(1, 1, 1),
+		TextScaled = true,
+		Text = "",
+	}
+	for k, v in pairs(props) do
+		if k ~= "StrokeThickness" then
+			defaults[k] = v
+		end
+	end
+	local label = new("TextLabel", defaults, { Widgets.textStroke(props.StrokeThickness or 2) })
+	return label
+end
+
+-- Botão colorido no estilo "simulador": fundo com degradê, borda escura e texto contornado.
+function Widgets.button(props)
+	local color = props.Color or Color3.fromRGB(80, 200, 90)
+	local button = new("TextButton", {
+		Name = props.Name or "Button",
+		Size = props.Size or UDim2.fromOffset(140, 48),
+		Position = props.Position or UDim2.new(),
+		AnchorPoint = props.AnchorPoint or Vector2.zero,
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		AutoButtonColor = true,
+		Text = "",
+		LayoutOrder = props.LayoutOrder or 0,
+		Parent = props.Parent,
+	}, {
+		Widgets.corner(props.Radius or 12),
+		Widgets.border(3),
+		new("UIGradient", {
+			Name = "Gradient",
+			Color = ColorSequence.new(color:Lerp(Color3.new(1, 1, 1), 0.25), color:Lerp(Color3.new(0, 0, 0), 0.15)),
+			Rotation = 90,
+		}),
+	})
+	Widgets.label({
+		Name = "Label",
+		Size = UDim2.new(1, -12, 1, -8),
+		Position = UDim2.fromScale(0.5, 0.5),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Text = props.Text or "",
+		Parent = button,
+	})
+	return button
+end
+
+function Widgets.setButtonColor(button, color)
+	local g = button:FindFirstChild("Gradient")
+	if g then
+		g.Color = ColorSequence.new(color:Lerp(Color3.new(1, 1, 1), 0.25), color:Lerp(Color3.new(0, 0, 0), 0.15))
+	end
+end
+
+-- ViewportFrame mostrando um pet (ou um ovo).
+function Widgets.petViewport(def, props)
+	local vf = new("ViewportFrame", {
+		Size = props.Size or UDim2.fromScale(1, 1),
+		Position = props.Position or UDim2.new(),
+		AnchorPoint = props.AnchorPoint or Vector2.zero,
+		BackgroundTransparency = 1,
+		Ambient = Color3.fromRGB(200, 200, 200),
+		LightColor = Color3.new(1, 1, 1),
+		LightDirection = Vector3.new(-1, -1, 1),
+		Parent = props.Parent,
+	})
+	local model = PetModels.Build(def)
+	model.Parent = vf
+	local camera = new("Camera", { FieldOfView = 40, Parent = vf })
+	local s = def.size or 1
+	local dist = 7.5 * s
+	camera.CFrame = CFrame.lookAt(Vector3.new(dist * 0.45, dist * 0.3, -dist), Vector3.new(0, 0.2 * s, 0))
+	vf.CurrentCamera = camera
+	return vf, model
+end
+
+function Widgets.eggViewport(eggDef, props)
+	local vf = new("ViewportFrame", {
+		Size = props.Size or UDim2.fromScale(1, 1),
+		Position = props.Position or UDim2.new(),
+		AnchorPoint = props.AnchorPoint or Vector2.zero,
+		BackgroundTransparency = 1,
+		Ambient = Color3.fromRGB(210, 210, 210),
+		LightColor = Color3.new(1, 1, 1),
+		LightDirection = Vector3.new(-1, -1, 1),
+		Parent = props.Parent,
+	})
+	local model = new("Model", { Name = "Egg", Parent = vf })
+	local egg = new("Part", {
+		Size = Vector3.new(4, 5, 4),
+		CFrame = CFrame.new(),
+		Color = eggDef.color,
+		Material = eggDef.material,
+		Anchored = true,
+		Parent = model,
+	}, { new("SpecialMesh", { MeshType = Enum.MeshType.Sphere }) })
+	for i = 1, 6 do
+		local a = math.rad(i * 60)
+		new("Part", {
+			Size = Vector3.new(0.9, 0.9, 0.3),
+			CFrame = CFrame.Angles(0, a, 0) * CFrame.new(0, (i % 2 == 0) and 0.8 or -0.6, -1.95),
+			Color = eggDef.spots,
+			Material = Enum.Material.Neon,
+			Anchored = true,
+			Parent = model,
+		}, { new("SpecialMesh", { MeshType = Enum.MeshType.Sphere }) })
+	end
+	model.PrimaryPart = egg
+	local camera = new("Camera", { FieldOfView = 40, Parent = vf })
+	camera.CFrame = CFrame.lookAt(Vector3.new(0, 1, -11), Vector3.zero)
+	vf.CurrentCamera = camera
+	return vf, model
+end
+
+-- Faz um modelo girar devagar dentro do viewport enquanto ele existir.
+function Widgets.spin(model, speed)
+	local angle = 0
+	local conn
+	conn = RunService.RenderStepped:Connect(function(dt)
+		if not model.Parent then
+			conn:Disconnect()
+			return
+		end
+		angle += dt * (speed or 1.2)
+		model:PivotTo(CFrame.Angles(0, angle, 0))
+	end)
+	return conn
+end
+
+return Widgets
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="26">
+          <Properties>
+            <string name="Name">ZoneWalls</string>
+            <string name="Source"><![CDATA[--!nocheck
+-- Paredes (só no cliente) em volta das zonas que o jogador ainda não comprou.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared.Config)
+local Format = require(Shared.Format)
+
+local ZoneWalls = {}
+
+local folder
+local walls = {} -- [zoneIndex] = Model
+
+local HEIGHT = 16
+
+local function build(index)
+	local zone = Config.Zones[index]
+	local model = Instance.new("Model")
+	model.Name = "Lock" .. index
+	local c = zone.center
+	local sx, sz = zone.size.X, zone.size.Z
+	local sides = {
+		{ Vector3.new(sx, HEIGHT, 1), Vector3.new(0, HEIGHT / 2, sz / 2) },
+		{ Vector3.new(sx, HEIGHT, 1), Vector3.new(0, HEIGHT / 2, -sz / 2) },
+		{ Vector3.new(1, HEIGHT, sz), Vector3.new(sx / 2, HEIGHT / 2, 0) },
+		{ Vector3.new(1, HEIGHT, sz), Vector3.new(-sx / 2, HEIGHT / 2, 0) },
+	}
+	for _, side in ipairs(sides) do
+		local wall = Instance.new("Part")
+		wall.Anchored = true
+		wall.Size = side[1]
+		wall.CFrame = CFrame.new(c + side[2])
+		wall.Color = Color3.fromRGB(255, 80, 80)
+		wall.Material = Enum.Material.ForceField
+		wall.Transparency = 0.2
+		wall.CastShadow = false
+		wall.Parent = model
+	end
+	local center = Instance.new("Part")
+	center.Anchored = true
+	center.CanCollide = false
+	center.Transparency = 1
+	center.Size = Vector3.new(1, 1, 1)
+	center.CFrame = CFrame.new(c + Vector3.new(0, HEIGHT + 4, sz / 2))
+	center.Parent = model
+	local gui = Instance.new("BillboardGui")
+	gui.Size = UDim2.fromOffset(320, 90)
+	gui.MaxDistance = 250
+	gui.LightInfluence = 0
+	gui.Parent = center
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.FredokaOne
+	label.TextScaled = true
+	label.TextColor3 = Color3.fromRGB(255, 230, 230)
+	label.Text = ("🔒 %s\n$%s • compre na Loja"):format(zone.name, Format.Short(zone.price))
+	label.Parent = gui
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = 3
+	stroke.Parent = label
+	model.Parent = folder
+	return model
+end
+
+function ZoneWalls.Update(zones)
+	if not folder then
+		folder = Instance.new("Folder")
+		folder.Name = "ZoneLocks"
+		folder.Parent = workspace
+	end
+	for index in ipairs(Config.Zones) do
+		local unlocked = zones[tostring(index)] == true
+		if unlocked and walls[index] then
+			walls[index]:Destroy()
+			walls[index] = nil
+		elseif not unlocked and not walls[index] then
+			walls[index] = build(index)
+		end
+	end
+end
+
+return ZoneWalls
+]]></string>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+  </Item>
+</roblox>
