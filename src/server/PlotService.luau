@@ -17,6 +17,7 @@ local playerPlot = {} -- [Player] = plot
 
 local EGG_MIN = Vector3.new(4, 5, 4)
 local EGG_MAX = Vector3.new(8, 10, 8)
+local lastTouchFeed = {} -- [Player] = os.clock() (Touched dispara várias vezes por segundo)
 
 local function buildPlot(index, position)
 	local Block = S.Map.Block
@@ -157,6 +158,11 @@ local function buildPlot(index, position)
 	feedZone.Touched:Connect(function(hit)
 		local player = Players:GetPlayerFromCharacter(hit.Parent)
 		if player and plot.owner == player and S.Fruit.IsCarrying(player) then
+			local now = os.clock()
+			if lastTouchFeed[player] and now - lastTouchFeed[player] < 1.5 then
+				return
+			end
+			lastTouchFeed[player] = now
 			S.Game.Feed(player)
 		end
 	end)
@@ -200,12 +206,19 @@ function PlotService.Release(player)
 		return
 	end
 	playerPlot[player] = nil
+	lastTouchFeed[player] = nil
 	plot.owner = nil
 	setSignText(plot, "Ninho livre", Color3.fromRGB(90, 90, 100))
 	plot.billboard.Title.Text = "Ninho livre"
+	plot.billboard.Title.TextColor3 = Color3.new(1, 1, 1)
 	plot.billboard.Bar.Fill.Size = UDim2.fromScale(0, 1)
 	plot.billboard.Bar.Text.Text = ""
-	plot.egg.Size = EGG_MIN
+	plot.prompt.ActionText = "Alimentar ovo"
+	-- volta o ovo ao tamanho mínimo apoiado no ninho (senão fica flutuando)
+	TweenService:Create(plot.egg, TweenInfo.new(0.2), {
+		Size = EGG_MIN,
+		CFrame = CFrame.new(plot.egg.Position.X, plot.egg:GetAttribute("BaseY") + EGG_MIN.Y / 2, plot.egg.Position.Z),
+	}):Play()
 	plot.egg.Color = Color3.fromRGB(245, 230, 200)
 	plot.egg.Material = Enum.Material.SmoothPlastic
 end
@@ -258,6 +271,9 @@ function PlotService.PlayHatch(player)
 		for i = 1, 8 do
 			egg.CFrame = base * CFrame.Angles(0, 0, math.rad((i % 2 == 0 and 1 or -1) * 10))
 			task.wait(0.06)
+		end
+		if playerPlot[player] ~= plot then
+			return -- o jogador saiu durante a animação; Release já reposicionou o ovo
 		end
 		egg.CFrame = base
 		egg.Burst:Emit(40)

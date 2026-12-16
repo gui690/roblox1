@@ -14,6 +14,8 @@ local S -- serviços (preenchido em Init)
 
 local treesFolder
 local lastChop = {} -- [Player] = os.clock()
+local lastLockedNotice = {} -- [Player] = os.clock()
+local homePivot = {} -- [tree Model] = CFrame original (sem tremida/queda)
 local nextId = 0
 
 local function block(parent, name, size, cf, color, material)
@@ -76,6 +78,7 @@ local function buildTree(zoneIndex, position, rng)
 
 	model.PrimaryPart = trunk
 	model.WorldPivot = base
+	homePivot[model] = base
 
 	-- barra de vida
 	local gui = Instance.new("BillboardGui")
@@ -165,7 +168,8 @@ local function setTreeTransparency(tree, alpha)
 				originalTransparency[d] = d.Transparency
 			end
 			d.Transparency = originalTransparency[d] + (1 - originalTransparency[d]) * alpha
-			d.CanCollide = alpha < 0.5 and d.Name ~= "DecoFruit"
+			-- só volta a colidir quando a árvore renasce por completo
+			d.CanCollide = alpha <= 0 and d.Name ~= "DecoFruit"
 		end
 	end
 end
@@ -174,9 +178,16 @@ local function fell(tree, player)
 	tree:SetAttribute("Alive", false)
 	local zoneIndex = tree:GetAttribute("Zone")
 	local zone = Config.Zones[zoneIndex]
-	local pivot = tree.WorldPivot
+	-- usa o pivô original: tree.WorldPivot pode estar torto por uma tremida em andamento
+	local pivot = homePivot[tree] or tree.WorldPivot
 	local trunk = tree.PrimaryPart
 	trunk.HPGui.Enabled = false
+	-- a árvore caindo não colide (não empurra jogadores nem prende a fruta na copa)
+	for _, d in ipairs(tree:GetDescendants()) do
+		if d:IsA("BasePart") then
+			d.CanCollide = false
+		end
+	end
 
 	-- a fruta cai do topo da árvore
 	local top = pivot.Position + Vector3.new(0, tree:GetAttribute("BaseY") + 3, 0)
@@ -206,7 +217,6 @@ local function fell(tree, player)
 
 	tree:PivotTo(pivot)
 	tree:SetAttribute("HP", tree:GetAttribute("MaxHP"))
-	tree:SetAttribute("Alive", true)
 	setTreeTransparency(tree, 0)
 	trunk.HPGui.Enabled = true
 	updateBar(tree)
@@ -223,10 +233,12 @@ local function fell(tree, player)
 	c2:Disconnect()
 	grow:Destroy()
 	tree:PivotTo(pivot)
+	-- só pode ser cortada de novo depois da animação de renascer
+	tree:SetAttribute("Alive", true)
 end
 
 local function shake(tree)
-	local pivot = tree.WorldPivot
+	local pivot = homePivot[tree] or tree.WorldPivot
 	if tree:GetAttribute("Shaking") then
 		return
 	end
@@ -279,7 +291,11 @@ function TreeService.Chop(player, tree)
 	end
 	local zoneIndex = tree:GetAttribute("Zone")
 	if not data.Zones[tostring(zoneIndex)] then
-		S.Game.Notify(player, "🔒 Desbloqueie " .. Config.Zones[zoneIndex].name .. " na Loja!", Color3.fromRGB(255, 90, 90))
+		-- evita spam de aviso enquanto o jogador segura o clique
+		if not lastLockedNotice[player] or now - lastLockedNotice[player] > 3 then
+			lastLockedNotice[player] = now
+			S.Game.Notify(player, "🔒 Desbloqueie " .. Config.Zones[zoneIndex].name .. " na Loja!", Color3.fromRGB(255, 90, 90))
+		end
 		return
 	end
 	lastChop[player] = now
@@ -324,6 +340,7 @@ function TreeService.Init(services)
 	end)
 	Players.PlayerRemoving:Connect(function(player)
 		lastChop[player] = nil
+		lastLockedNotice[player] = nil
 	end)
 end
 

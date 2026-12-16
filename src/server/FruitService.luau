@@ -88,6 +88,9 @@ function FruitService.TryPickup(player, fruit)
 	fruit.Massless = true
 	fruit.AssemblyLinearVelocity = Vector3.zero
 	fruit.AssemblyAngularVelocity = Vector3.zero
+	-- a fruta foi criada com dono de rede = servidor; devolve ao jogador antes de soldar
+	-- no personagem para não "puxar" o personagem para a simulação do servidor
+	pcall(fruit.SetNetworkOwner, fruit, player)
 	fruit.CFrame = head.CFrame * CFrame.new(0, head.Size.Y / 2 + fruit.Size.Y / 2 + 0.6, 0)
 	weldTo(head, fruit)
 	fruit.Parent = character

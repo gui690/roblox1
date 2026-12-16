@@ -112,6 +112,10 @@ O jogo usa **DataStore**. Para o progresso ser salvo:
 
 Sem isso o jogo funciona normalmente, mas **não salva nada** e avisa "⚠️ Progresso não será salvo (DataStore indisponível)". Nesse caso os dados salvos nunca são sobrescritos.
 
+## Número de jogadores
+
+O mapa tem **6 ninhos**. Em **Game Settings → Places → Max Players**, deixe o servidor com no máximo **6 jogadores** (ou adicione posições em `Config.PlotPositions`).
+
 ## Estrutura de pastas
 
 ```

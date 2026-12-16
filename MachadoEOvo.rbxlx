@@ -636,12 +636,34 @@ local function reconcile(data, template)
 		data.Egg = 1
 	end
 	local valid = {}
+	local uids = {}
+	local maxUid = 0
 	for _, pet in ipairs(data.Pets) do
-		if type(pet) == "table" and Config.Pets[pet.k] then
+		if type(pet) == "table" and Config.Pets[pet.k] and type(pet.u) == "number" and not uids[pet.u] then
+			uids[pet.u] = true
+			maxUid = math.max(maxUid, pet.u)
 			table.insert(valid, pet)
 		end
 	end
 	data.Pets = valid
+	if type(data.NextUid) ~= "number" or data.NextUid <= maxUid then
+		data.NextUid = maxUid + 1
+	end
+	-- equipados: só pets que ainda existem, sem repetição e até o limite
+	local equipped = {}
+	local seen = {}
+	for _, uid in ipairs(data.Equipped) do
+		if uids[uid] and not seen[uid] and #equipped < Config.MaxEquipped then
+			seen[uid] = true
+			table.insert(equipped, uid)
+		end
+	end
+	data.Equipped = equipped
+	data.Zones["1"] = true
+	data.Eggs["1"] = true
+	if not data.Eggs[tostring(data.Egg)] then
+		data.Egg = 1
+	end
 	return data
 end
 
@@ -663,6 +685,10 @@ function DataService.Load(player)
 				break
 			end
 			warn(("[Data] Falha ao carregar %s (tentativa %d): %s"):format(player.Name, attempt, tostring(result)))
+			-- Studio sem acesso às APIs: não adianta tentar de novo (só atrasaria o jogador)
+			if string.find(tostring(result), "StudioAccessToApisNotAllowed", 1, true) or not player.Parent then
+				break
+			end
 			task.wait(1.5 * attempt)
 		end
 	end
@@ -802,6 +828,9 @@ function FruitService.TryPickup(player, fruit)
 	fruit.Massless = true
 	fruit.AssemblyLinearVelocity = Vector3.zero
 	fruit.AssemblyAngularVelocity = Vector3.zero
+	-- a fruta foi criada com dono de rede = servidor; devolve ao jogador antes de soldar
+	-- no personagem para não "puxar" o personagem para a simulação do servidor
+	pcall(fruit.SetNetworkOwner, fruit, player)
 	fruit.CFrame = head.CFrame * CFrame.new(0, head.Size.Y / 2 + fruit.Size.Y / 2 + 0.6, 0)
 	weldTo(head, fruit)
 	fruit.Parent = character
@@ -1051,6 +1080,9 @@ end
 -- Sincronização com o cliente
 ----------------------------------------------------------------------
 function GameService.Notify(player, text, color)
+	if not player or not player.Parent or not text then
+		return
+	end
 	Remotes.Notify:FireClient(player, text, color)
 end
 
@@ -1196,7 +1228,7 @@ function GameService.GiveAxe(player)
 	weld2.Part1 = back
 	weld2.Parent = back
 
-	tool.Parent = player:FindFirstChild("Backpack")
+	tool.Parent = player:FindFirstChild("Backpack") or player:WaitForChild("Backpack", 5)
 	-- equipa automaticamente
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -1940,6 +1972,7 @@ local playerPlot = {} -- [Player] = plot
 
 local EGG_MIN = Vector3.new(4, 5, 4)
 local EGG_MAX = Vector3.new(8, 10, 8)
+local lastTouchFeed = {} -- [Player] = os.clock() (Touched dispara várias vezes por segundo)
 
 local function buildPlot(index, position)
 	local Block = S.Map.Block
@@ -2080,6 +2113,11 @@ local function buildPlot(index, position)
 	feedZone.Touched:Connect(function(hit)
 		local player = Players:GetPlayerFromCharacter(hit.Parent)
 		if player and plot.owner == player and S.Fruit.IsCarrying(player) then
+			local now = os.clock()
+			if lastTouchFeed[player] and now - lastTouchFeed[player] < 1.5 then
+				return
+			end
+			lastTouchFeed[player] = now
 			S.Game.Feed(player)
 		end
 	end)
@@ -2123,12 +2161,19 @@ function PlotService.Release(player)
 		return
 	end
 	playerPlot[player] = nil
+	lastTouchFeed[player] = nil
 	plot.owner = nil
 	setSignText(plot, "Ninho livre", Color3.fromRGB(90, 90, 100))
 	plot.billboard.Title.Text = "Ninho livre"
+	plot.billboard.Title.TextColor3 = Color3.new(1, 1, 1)
 	plot.billboard.Bar.Fill.Size = UDim2.fromScale(0, 1)
 	plot.billboard.Bar.Text.Text = ""
-	plot.egg.Size = EGG_MIN
+	plot.prompt.ActionText = "Alimentar ovo"
+	-- volta o ovo ao tamanho mínimo apoiado no ninho (senão fica flutuando)
+	TweenService:Create(plot.egg, TweenInfo.new(0.2), {
+		Size = EGG_MIN,
+		CFrame = CFrame.new(plot.egg.Position.X, plot.egg:GetAttribute("BaseY") + EGG_MIN.Y / 2, plot.egg.Position.Z),
+	}):Play()
 	plot.egg.Color = Color3.fromRGB(245, 230, 200)
 	plot.egg.Material = Enum.Material.SmoothPlastic
 end
@@ -2182,6 +2227,9 @@ function PlotService.PlayHatch(player)
 			egg.CFrame = base * CFrame.Angles(0, 0, math.rad((i % 2 == 0 and 1 or -1) * 10))
 			task.wait(0.06)
 		end
+		if playerPlot[player] ~= plot then
+			return -- o jogador saiu durante a animação; Release já reposicionou o ovo
+		end
 		egg.CFrame = base
 		egg.Burst:Emit(40)
 		PlotService.Refresh(player)
@@ -2223,6 +2271,8 @@ local S -- serviços (preenchido em Init)
 
 local treesFolder
 local lastChop = {} -- [Player] = os.clock()
+local lastLockedNotice = {} -- [Player] = os.clock()
+local homePivot = {} -- [tree Model] = CFrame original (sem tremida/queda)
 local nextId = 0
 
 local function block(parent, name, size, cf, color, material)
@@ -2285,6 +2335,7 @@ local function buildTree(zoneIndex, position, rng)
 
 	model.PrimaryPart = trunk
 	model.WorldPivot = base
+	homePivot[model] = base
 
 	-- barra de vida
 	local gui = Instance.new("BillboardGui")
@@ -2374,7 +2425,8 @@ local function setTreeTransparency(tree, alpha)
 				originalTransparency[d] = d.Transparency
 			end
 			d.Transparency = originalTransparency[d] + (1 - originalTransparency[d]) * alpha
-			d.CanCollide = alpha < 0.5 and d.Name ~= "DecoFruit"
+			-- só volta a colidir quando a árvore renasce por completo
+			d.CanCollide = alpha <= 0 and d.Name ~= "DecoFruit"
 		end
 	end
 end
@@ -2383,9 +2435,16 @@ local function fell(tree, player)
 	tree:SetAttribute("Alive", false)
 	local zoneIndex = tree:GetAttribute("Zone")
 	local zone = Config.Zones[zoneIndex]
-	local pivot = tree.WorldPivot
+	-- usa o pivô original: tree.WorldPivot pode estar torto por uma tremida em andamento
+	local pivot = homePivot[tree] or tree.WorldPivot
 	local trunk = tree.PrimaryPart
 	trunk.HPGui.Enabled = false
+	-- a árvore caindo não colide (não empurra jogadores nem prende a fruta na copa)
+	for _, d in ipairs(tree:GetDescendants()) do
+		if d:IsA("BasePart") then
+			d.CanCollide = false
+		end
+	end
 
 	-- a fruta cai do topo da árvore
 	local top = pivot.Position + Vector3.new(0, tree:GetAttribute("BaseY") + 3, 0)
@@ -2415,7 +2474,6 @@ local function fell(tree, player)
 
 	tree:PivotTo(pivot)
 	tree:SetAttribute("HP", tree:GetAttribute("MaxHP"))
-	tree:SetAttribute("Alive", true)
 	setTreeTransparency(tree, 0)
 	trunk.HPGui.Enabled = true
 	updateBar(tree)
@@ -2432,10 +2490,12 @@ local function fell(tree, player)
 	c2:Disconnect()
 	grow:Destroy()
 	tree:PivotTo(pivot)
+	-- só pode ser cortada de novo depois da animação de renascer
+	tree:SetAttribute("Alive", true)
 end
 
 local function shake(tree)
-	local pivot = tree.WorldPivot
+	local pivot = homePivot[tree] or tree.WorldPivot
 	if tree:GetAttribute("Shaking") then
 		return
 	end
@@ -2488,7 +2548,11 @@ function TreeService.Chop(player, tree)
 	end
 	local zoneIndex = tree:GetAttribute("Zone")
 	if not data.Zones[tostring(zoneIndex)] then
-		S.Game.Notify(player, "🔒 Desbloqueie " .. Config.Zones[zoneIndex].name .. " na Loja!", Color3.fromRGB(255, 90, 90))
+		-- evita spam de aviso enquanto o jogador segura o clique
+		if not lastLockedNotice[player] or now - lastLockedNotice[player] > 3 then
+			lastLockedNotice[player] = now
+			S.Game.Notify(player, "🔒 Desbloqueie " .. Config.Zones[zoneIndex].name .. " na Loja!", Color3.fromRGB(255, 90, 90))
+		end
 		return
 	end
 	lastChop[player] = now
@@ -2533,6 +2597,7 @@ function TreeService.Init(services)
 	end)
 	Players.PlayerRemoving:Connect(function(player)
 		lastChop[player] = nil
+		lastLockedNotice[player] = nil
 	end)
 end
 
@@ -2586,6 +2651,12 @@ local function findTree(part)
 	return nil
 end
 
+-- zonas ainda bloqueadas têm paredes locais em workspace.ZoneLocks (ver ZoneWalls)
+local function isLocked(tree)
+	local locks = workspace:FindFirstChild("ZoneLocks")
+	return locks ~= nil and locks:FindFirstChild("Lock" .. tostring(tree:GetAttribute("Zone"))) ~= nil
+end
+
 local function targetTree()
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
@@ -2598,7 +2669,7 @@ local function targetTree()
 		return d <= Config.ChopRange
 	end
 	local aimed = findTree(mouse.Target)
-	if aimed and aimed:GetAttribute("Alive") and inRange(aimed) then
+	if aimed and aimed:GetAttribute("Alive") and not isLocked(aimed) and inRange(aimed) then
 		return aimed
 	end
 	local trees = workspace:FindFirstChild("Trees")
@@ -2607,7 +2678,7 @@ local function targetTree()
 	end
 	local best, bestDist = nil, math.huge
 	for _, tree in ipairs(trees:GetChildren()) do
-		if tree:GetAttribute("Alive") then
+		if tree:GetAttribute("Alive") and not isLocked(tree) then
 			local p = tree.WorldPivot.Position
 			local d = (Vector3.new(p.X, 0, p.Z) - Vector3.new(root.Position.X, 0, root.Position.Z)).Magnitude
 			if d <= Config.ChopRange and d < bestDist then
@@ -2851,8 +2922,9 @@ local function rebuild(player)
 	for petKey in string.gmatch(key, "[^,]+") do
 		local def = Config.Pets[petKey]
 		if def then
+			-- só entra no workspace depois de posicionado (senão aparece na origem do mapa
+			-- enquanto o personagem do dono ainda não carregou)
 			local model = PetModels.Build(def)
-			model.Parent = folder
 			table.insert(entry.pets, { model = model, def = def, cf = nil, phase = math.random() * 6 })
 		end
 	end
@@ -2903,6 +2975,9 @@ function PetFollow.Init()
 					local goal = CFrame.new(target.Position.X, y, target.Position.Z) * flat.Rotation
 					pet.cf = pet.cf and pet.cf:Lerp(goal, alpha) or goal
 					pet.model:PivotTo(pet.cf)
+					if pet.model.Parent ~= folder then
+						pet.model.Parent = folder
+					end
 				end
 			end
 		end
@@ -2991,9 +3066,16 @@ function UI.Toast(text, color)
 	})
 	TweenService:Create(toast, TweenInfo.new(0.2), { TextTransparency = 0 }):Play()
 	task.delay(3.2, function()
+		-- o toast pode já ter sido removido (limite de 5 na tela)
+		if not toast.Parent then
+			return
+		end
 		local t = TweenService:Create(toast, TweenInfo.new(0.4), { TextTransparency = 1 })
 		t:Play()
-		toast.UIStroke.Transparency = 1
+		local stroke = toast:FindFirstChildOfClass("UIStroke")
+		if stroke then
+			stroke.Transparency = 1
+		end
 		t.Completed:Wait()
 		toast:Destroy()
 	end)
@@ -3045,6 +3127,7 @@ local function makePanel(name, title, color)
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		BackgroundColor3 = PANEL_BG,
 		Visible = false,
+		ZIndex = 5,
 		Parent = gui,
 	}, { corner(18), border(4) })
 	local header = new("Frame", {
@@ -3146,13 +3229,14 @@ local function shopRow(list, order, swatch, title, subtitle, buttonText, buttonC
 	else
 		b.AutoButtonColor = false
 	end
-	return row
+	return row, b
 end
 
 local function buildShop()
 	local panel = panels.Shop
 	local list = panel.list
 	clear(list)
+	panel.prices = {}
 	for name, tab in pairs(panel.tabs) do
 		Widgets.setButtonColor(tab, name == shopTab and ORANGE or GRAY)
 	end
@@ -3174,12 +3258,16 @@ local function buildShop()
 			else
 				text, color = "🔒", GRAY
 			end
-			shopRow(list, i, { color = axe.color, emoji = "🪓" }, axe.name, "Dano: " .. Format.Short(axe.damage) .. " por golpe", text, color, click)
+			local _, b = shopRow(list, i, { color = axe.color, emoji = "🪓" }, axe.name, "Dano: " .. Format.Short(axe.damage) .. " por golpe", text, color, click)
+			if i == data.Axe + 1 then
+				table.insert(panel.prices, { button = b, price = axe.price })
+			end
 		end
 	elseif shopTab == "Eggs" then
 		for i, egg in ipairs(Config.Eggs) do
 			local key = tostring(i)
 			local text, color, click
+			local buyable = false
 			if data.Eggs[key] then
 				if data.Egg == i then
 					text, color = "No ninho", GRAY
@@ -3190,6 +3278,7 @@ local function buildShop()
 					end
 				end
 			elseif data.Eggs[tostring(i - 1)] then
+				buyable = true
 				text = "$" .. Format.Short(egg.price)
 				color = coins >= egg.price and GREEN or RED
 				click = function()
@@ -3202,15 +3291,20 @@ local function buildShop()
 			for _, entry in ipairs(egg.pets) do
 				table.insert(names, Config.Pets[entry[1]].name)
 			end
-			shopRow(list, i, { egg = egg }, egg.name, "Comida: " .. Format.Short(egg.growth) .. " • " .. table.concat(names, ", "), text, color, click)
+			local _, b = shopRow(list, i, { egg = egg }, egg.name, "Comida: " .. Format.Short(egg.growth) .. " • " .. table.concat(names, ", "), text, color, click)
+			if buyable then
+				table.insert(panel.prices, { button = b, price = egg.price })
+			end
 		end
 	else
 		for i, zone in ipairs(Config.Zones) do
 			local key = tostring(i)
 			local text, color, click
+			local buyable = false
 			if data.Zones[key] then
 				text, color = "✔ Liberada", GRAY
 			elseif data.Zones[tostring(i - 1)] then
+				buyable = true
 				text = "$" .. Format.Short(zone.price)
 				color = coins >= zone.price and GREEN or RED
 				click = function()
@@ -3219,8 +3313,24 @@ local function buildShop()
 			else
 				text, color = "🔒", GRAY
 			end
-			shopRow(list, i, { color = zone.ground, emoji = "🌲" }, zone.name, ("%s: +%s • Vida da árvore: %s"):format(zone.fruit, Format.Short(zone.fruitValue), Format.Short(zone.treeHP)), text, color, click)
+			local _, b = shopRow(list, i, { color = zone.ground, emoji = "🌲" }, zone.name, ("%s: +%s • Vida da árvore: %s"):format(zone.fruit, Format.Short(zone.fruitValue), Format.Short(zone.treeHP)), text, color, click)
+			if buyable then
+				table.insert(panel.prices, { button = b, price = zone.price })
+			end
 		end
+	end
+end
+
+-- Só recolore os preços (verde/vermelho) quando as moedas mudam, sem recriar a lista
+-- (recriar a cada segundo refazia todos os ViewportFrames dos ovos).
+local function refreshShopPrices()
+	local panel = panels.Shop
+	if not panel or not panel.prices then
+		return
+	end
+	local coins = player:GetAttribute("Coins") or (data and data.Coins) or 0
+	for _, entry in ipairs(panel.prices) do
+		Widgets.setButtonColor(entry.button, coins >= entry.price and GREEN or RED)
 	end
 end
 
@@ -3352,6 +3462,8 @@ end
 ----------------------------------------------------------------------
 -- Índice
 ----------------------------------------------------------------------
+local INDEX_PER_ROW = 5
+
 local function buildIndex()
 	local panel = panels.Index
 	clear(panel.list)
@@ -3367,23 +3479,24 @@ local function buildIndex()
 	end
 	panel.header.Title.Text = ("📖 Índice (%d/%d)"):format(found, total)
 	for eggIndex, egg in ipairs(Config.Eggs) do
+		-- altura calculada (5 por linha) em vez de AutomaticSize aninhado com UIGridLayout,
+		-- que pode medir 0 no primeiro frame dentro do ScrollingFrame
+		local rows = math.max(1, math.ceil(#egg.pets / INDEX_PER_ROW))
+		local gridHeight = rows * 128 + (rows - 1) * 10
 		local section = new("Frame", {
-			Size = UDim2.new(1, -12, 0, 0),
-			AutomaticSize = Enum.AutomaticSize.Y,
+			Size = UDim2.new(1, -12, 0, 36 + gridHeight + 16),
 			BackgroundTransparency = 1,
 			LayoutOrder = eggIndex,
 			Parent = panel.list,
 		})
 		label({ Size = UDim2.new(1, 0, 0, 32), Text = egg.name, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = egg.spots:Lerp(Color3.new(1, 1, 1), 0.3), Parent = section })
 		local grid = new("Frame", {
-			Size = UDim2.new(1, 0, 0, 0),
+			Size = UDim2.new(1, 0, 0, gridHeight),
 			Position = UDim2.fromOffset(0, 36),
-			AutomaticSize = Enum.AutomaticSize.Y,
 			BackgroundTransparency = 1,
 			Parent = section,
 		})
-		new("UIGridLayout", { CellSize = UDim2.fromOffset(112, 128), CellPadding = UDim2.fromOffset(10, 10), SortOrder = Enum.SortOrder.LayoutOrder, Parent = grid })
-		new("UIPadding", { PaddingBottom = UDim.new(0, 40), Parent = grid })
+		new("UIGridLayout", { CellSize = UDim2.fromOffset(112, 128), CellPadding = UDim2.fromOffset(10, 10), FillDirectionMaxCells = INDEX_PER_ROW, SortOrder = Enum.SortOrder.LayoutOrder, Parent = grid })
 		for i, entry in ipairs(egg.pets) do
 			local def = Config.Pets[entry[1]]
 			local known = data.Index[entry[1]]
@@ -3487,6 +3600,7 @@ local function createHud()
 		Position = UDim2.new(0.5, 0, 0, 110),
 		AnchorPoint = Vector2.new(0.5, 0),
 		BackgroundTransparency = 1,
+		ZIndex = 10,
 		Parent = gui,
 	}, { new("UIListLayout", { Padding = UDim.new(0, 2), HorizontalAlignment = Enum.HorizontalAlignment.Center }) })
 
@@ -3714,13 +3828,11 @@ function UI.Init()
 
 	player:GetAttributeChangedSignal("Coins"):Connect(function()
 		refreshCoins()
-		if currentPanel == "Shop" or currentPanel == "Rebirth" then
-			-- atualiza cores dos preços sem reconstruir a cada segundo
-			local now = os.clock()
-			if not UI._lastShopRefresh or now - UI._lastShopRefresh > 1 then
-				UI._lastShopRefresh = now
-				panels[currentPanel].build()
-			end
+		-- atualiza só as cores dos preços (as moedas mudam todo segundo)
+		if currentPanel == "Shop" then
+			refreshShopPrices()
+		elseif currentPanel == "Rebirth" then
+			buildRebirth()
 		end
 	end)
 	player:GetAttributeChangedSignal("CPS"):Connect(refreshCoins)

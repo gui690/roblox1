@@ -79,6 +79,9 @@ end
 -- Sincronização com o cliente
 ----------------------------------------------------------------------
 function GameService.Notify(player, text, color)
+	if not player or not player.Parent or not text then
+		return
+	end
 	Remotes.Notify:FireClient(player, text, color)
 end
 
@@ -224,7 +227,7 @@ function GameService.GiveAxe(player)
 	weld2.Part1 = back
 	weld2.Parent = back
 
-	tool.Parent = player:FindFirstChild("Backpack")
+	tool.Parent = player:FindFirstChild("Backpack") or player:WaitForChild("Backpack", 5)
 	-- equipa automaticamente
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")

@@ -59,12 +59,34 @@ local function reconcile(data, template)
 		data.Egg = 1
 	end
 	local valid = {}
+	local uids = {}
+	local maxUid = 0
 	for _, pet in ipairs(data.Pets) do
-		if type(pet) == "table" and Config.Pets[pet.k] then
+		if type(pet) == "table" and Config.Pets[pet.k] and type(pet.u) == "number" and not uids[pet.u] then
+			uids[pet.u] = true
+			maxUid = math.max(maxUid, pet.u)
 			table.insert(valid, pet)
 		end
 	end
 	data.Pets = valid
+	if type(data.NextUid) ~= "number" or data.NextUid <= maxUid then
+		data.NextUid = maxUid + 1
+	end
+	-- equipados: só pets que ainda existem, sem repetição e até o limite
+	local equipped = {}
+	local seen = {}
+	for _, uid in ipairs(data.Equipped) do
+		if uids[uid] and not seen[uid] and #equipped < Config.MaxEquipped then
+			seen[uid] = true
+			table.insert(equipped, uid)
+		end
+	end
+	data.Equipped = equipped
+	data.Zones["1"] = true
+	data.Eggs["1"] = true
+	if not data.Eggs[tostring(data.Egg)] then
+		data.Egg = 1
+	end
 	return data
 end
 
@@ -86,6 +108,10 @@ function DataService.Load(player)
 				break
 			end
 			warn(("[Data] Falha ao carregar %s (tentativa %d): %s"):format(player.Name, attempt, tostring(result)))
+			-- Studio sem acesso às APIs: não adianta tentar de novo (só atrasaria o jogador)
+			if string.find(tostring(result), "StudioAccessToApisNotAllowed", 1, true) or not player.Parent then
+				break
+			end
 			task.wait(1.5 * attempt)
 		end
 	end

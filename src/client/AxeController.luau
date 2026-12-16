@@ -27,6 +27,12 @@ local function findTree(part)
 	return nil
 end
 
+-- zonas ainda bloqueadas têm paredes locais em workspace.ZoneLocks (ver ZoneWalls)
+local function isLocked(tree)
+	local locks = workspace:FindFirstChild("ZoneLocks")
+	return locks ~= nil and locks:FindFirstChild("Lock" .. tostring(tree:GetAttribute("Zone"))) ~= nil
+end
+
 local function targetTree()
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
@@ -39,7 +45,7 @@ local function targetTree()
 		return d <= Config.ChopRange
 	end
 	local aimed = findTree(mouse.Target)
-	if aimed and aimed:GetAttribute("Alive") and inRange(aimed) then
+	if aimed and aimed:GetAttribute("Alive") and not isLocked(aimed) and inRange(aimed) then
 		return aimed
 	end
 	local trees = workspace:FindFirstChild("Trees")
@@ -48,7 +54,7 @@ local function targetTree()
 	end
 	local best, bestDist = nil, math.huge
 	for _, tree in ipairs(trees:GetChildren()) do
-		if tree:GetAttribute("Alive") then
+		if tree:GetAttribute("Alive") and not isLocked(tree) then
 			local p = tree.WorldPivot.Position
 			local d = (Vector3.new(p.X, 0, p.Z) - Vector3.new(root.Position.X, 0, root.Position.Z)).Magnitude
 			if d <= Config.ChopRange and d < bestDist then
