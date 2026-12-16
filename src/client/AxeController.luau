@@ -1,11 +1,12 @@
 --!nocheck
--- Controla o machado: clique (ou segure) para cortar a árvore mirada ou a mais próxima.
+-- Controla o machado: clique (ou segure) para cortar a árvore / tronco de treino mirado ou o mais próximo.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Remotes = require(Shared.Remotes)
+local AnimationController = require(script.Parent.AnimationController)
 
 local player = Players.LocalPlayer
 local mouse = player:GetMouse()
@@ -17,9 +18,21 @@ local loopRunning = false
 local lastSwing = 0
 local hooked = setmetatable({}, { __mode = "k" })
 
-local function findTree(part)
+local STUMP_RANGE = 14
+local STUMP_SCAN_INTERVAL = 1.5
+
+local function isTree(model)
+	return model:GetAttribute("TreeId") ~= nil
+end
+
+local function isMyStump(model)
+	return model:GetAttribute("TrainingStump") == true and model:GetAttribute("Owner") == player.UserId
+end
+
+-- sobe na hierarquia até achar a árvore ou o tronco de treino
+local function findTarget(part)
 	while part and part ~= workspace do
-		if part:IsA("Model") and part:GetAttribute("TreeId") then
+		if part:IsA("Model") and (isTree(part) or part:GetAttribute("TrainingStump") == true) then
 			return part
 		end
 		part = part.Parent
@@ -27,39 +40,88 @@ local function findTree(part)
 	return nil
 end
 
--- zonas ainda bloqueadas têm paredes locais em workspace.ZoneLocks (ver ZoneWalls)
+-- zona bloqueada por força: precisa de Strength >= Config.ZoneStrength[zona]
 local function isLocked(tree)
-	local locks = workspace:FindFirstChild("ZoneLocks")
-	return locks ~= nil and locks:FindFirstChild("Lock" .. tostring(tree:GetAttribute("Zone"))) ~= nil
+	local zone = tree:GetAttribute("Zone")
+	local req = Config.ZoneStrength and (Config.ZoneStrength[zone] or Config.ZoneStrength[tonumber(zone)])
+	if not req then
+		return false
+	end
+	return (player:GetAttribute("Strength") or 0) < req
 end
 
-local function targetTree()
+local function flatDist(model, root)
+	local p = model.WorldPivot.Position
+	return (Vector3.new(p.X, 0, p.Z) - Vector3.new(root.Position.X, 0, root.Position.Z)).Magnitude
+end
+
+-- valida um alvo e devolve a distância (ou nil se não serve)
+local function validDist(model, root)
+	if not model or not model.Parent then
+		return nil
+	end
+	if isTree(model) then
+		if not model:GetAttribute("Alive") or isLocked(model) then
+			return nil
+		end
+		local d = flatDist(model, root)
+		return d <= Config.ChopRange and d or nil
+	elseif isMyStump(model) then
+		if model:GetAttribute("Alive") == false then
+			return nil
+		end
+		local d = flatDist(model, root)
+		return d <= STUMP_RANGE and d or nil
+	end
+	return nil
+end
+
+-- cache dos troncos de treino do jogador (ficam dentro do terreno dele)
+local stumps = {}
+local lastScan = -math.huge
+local function myStumps()
+	local now = os.clock()
+	if now - lastScan < STUMP_SCAN_INTERVAL then
+		return stumps
+	end
+	lastScan = now
+	stumps = {}
+	for _, container in ipairs({ workspace:FindFirstChild("Plots"), workspace:FindFirstChild("TrainingStumps") }) do
+		for _, d in ipairs(container and container:GetDescendants() or {}) do
+			if d:IsA("Model") and isMyStump(d) then
+				table.insert(stumps, d)
+			end
+		end
+	end
+	return stumps
+end
+
+local function targetModel()
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	if not root then
 		return nil
 	end
-	local function inRange(tree)
-		local p = tree.WorldPivot.Position
-		local d = (Vector3.new(p.X, 0, p.Z) - Vector3.new(root.Position.X, 0, root.Position.Z)).Magnitude
-		return d <= Config.ChopRange
-	end
-	local aimed = findTree(mouse.Target)
-	if aimed and aimed:GetAttribute("Alive") and not isLocked(aimed) and inRange(aimed) then
+	-- 1) o que está sob o mouse
+	local aimed = findTarget(mouse.Target)
+	if aimed and validDist(aimed, root) then
 		return aimed
 	end
-	local trees = workspace:FindFirstChild("Trees")
-	if not trees then
-		return nil
-	end
+	-- 2) o mais próximo no alcance (árvores e o próprio tronco de treino)
 	local best, bestDist = nil, math.huge
-	for _, tree in ipairs(trees:GetChildren()) do
-		if tree:GetAttribute("Alive") and not isLocked(tree) then
-			local p = tree.WorldPivot.Position
-			local d = (Vector3.new(p.X, 0, p.Z) - Vector3.new(root.Position.X, 0, root.Position.Z)).Magnitude
-			if d <= Config.ChopRange and d < bestDist then
+	local trees = workspace:FindFirstChild("Trees")
+	if trees then
+		for _, tree in ipairs(trees:GetChildren()) do
+			local d = validDist(tree, root)
+			if d and d < bestDist then
 				best, bestDist = tree, d
 			end
+		end
+	end
+	for _, stump in ipairs(myStumps()) do
+		local d = validDist(stump, root)
+		if d and d < bestDist then
+			best, bestDist = stump, d
 		end
 	end
 	return best
@@ -71,15 +133,11 @@ local function swing(tool)
 		return
 	end
 	lastSwing = now
-	-- usa a animação padrão de "golpe" de ferramenta do Roblox
-	local anim = Instance.new("StringValue")
-	anim.Name = "toolanim"
-	anim.Value = "Slash"
-	anim.Parent = tool
-	game:GetService("Debris"):AddItem(anim, 1)
-	local tree = targetTree()
-	if tree then
-		Remotes.Chop:FireServer(tree)
+	-- golpe procedural (sem IDs de animação) — ver AnimationController
+	AnimationController.Swing()
+	local target = targetModel()
+	if target then
+		Remotes.Chop:FireServer(target)
 	end
 end
 

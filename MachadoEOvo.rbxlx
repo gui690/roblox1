@@ -28,6 +28,238 @@
       </Properties>
       <Item class="ModuleScript" referent="4">
         <Properties>
+          <string name="Name">AxeModels</string>
+          <string name="Source"><![CDATA[--!nocheck
+-- Modelos detalhados dos machados (voxel), montados em volta do "Handle" de uma Tool.
+-- Espaço local do Handle (0.4 x 0.4 x 4.2): o cabo vai ao longo de Z, a mão segura perto de -Z,
+-- a cabeça do machado fica perto de +Z; a lâmina aponta para +Y e o dorso/espinho para -Y.
+local AxeModels = {}
+
+local WHITE = Color3.new(1, 1, 1)
+local BLACK = Color3.new(0, 0, 0)
+
+-- aparência por nível (índice em Config.Axes)
+local TIERS = {
+	[1] = { head = Enum.Material.Wood, handle = Color3.fromRGB(120, 80, 45), wrap = Color3.fromRGB(80, 55, 35) },
+	[2] = { head = Enum.Material.Slate, handle = Color3.fromRGB(110, 75, 42), wrap = Color3.fromRGB(70, 50, 35) },
+	[3] = { head = Enum.Material.Metal, handle = Color3.fromRGB(95, 62, 38), wrap = Color3.fromRGB(60, 40, 30), edge = true },
+	[4] = { head = Enum.Material.Metal, handle = Color3.fromRGB(85, 50, 30), wrap = Color3.fromRGB(150, 30, 30), edge = true, spike = true, reflect = 0.2, gem = Color3.fromRGB(220, 40, 60) },
+	[5] = { head = Enum.Material.Glass, handle = Color3.fromRGB(60, 60, 75), wrap = Color3.fromRGB(40, 90, 160), edge = true, spike = true, reflect = 0.15, gem = Color3.fromRGB(255, 255, 255), sparkle = true },
+	[6] = { head = Enum.Material.CrackedLava, handle = Color3.fromRGB(40, 30, 30), wrap = Color3.fromRGB(255, 90, 20), edge = true, spike = true, glow = true, gem = Color3.fromRGB(255, 200, 40) },
+	[7] = { head = Enum.Material.Glass, handle = Color3.fromRGB(50, 35, 70), wrap = Color3.fromRGB(200, 120, 255), edge = true, spike = true, glow = true, gem = Color3.fromRGB(255, 180, 255), sparkle = true },
+	[8] = { head = Enum.Material.Metal, handle = Color3.fromRGB(25, 20, 45), wrap = Color3.fromRGB(255, 80, 230), edge = true, spike = true, glow = true, gem = Color3.fromRGB(120, 255, 255), sparkle = true, stars = true },
+}
+
+local function tierFor(axeDef, axeIndex)
+	local t = TIERS[axeIndex]
+	if t then
+		return t
+	end
+	-- machados novos além da tabela: escolhe pelo que a definição diz
+	if axeDef and axeDef.neon then
+		return TIERS[8]
+	end
+	return TIERS[3]
+end
+
+local function clearOld(tool, handle)
+	for _, child in ipairs(tool:GetChildren()) do
+		if child ~= handle and child:IsA("BasePart") and (child.Name == "Head" or child.Name == "Back" or child:GetAttribute("AxeDecor")) then
+			child:Destroy()
+		end
+	end
+	for _, child in ipairs(handle:GetChildren()) do
+		if child:GetAttribute("AxeDecor") then
+			child:Destroy()
+		end
+	end
+end
+
+function AxeModels.Decorate(tool, axeDef, axeIndex)
+	local handle = tool and tool:FindFirstChild("Handle")
+	if not handle then
+		return
+	end
+	axeDef = axeDef or {}
+	axeIndex = axeIndex or 1
+	local tier = tierFor(axeDef, axeIndex)
+	clearOld(tool, handle)
+
+	local color = axeDef.color or Color3.fromRGB(200, 205, 215)
+	local neon = axeDef.neon == true
+	local headMat = tier.head
+	local edgeColor = color:Lerp(WHITE, neon and 0.35 or 0.55)
+	local edgeMat = neon and Enum.Material.Neon or Enum.Material.Metal
+	local darkMetal = color:Lerp(BLACK, 0.45)
+	local base = handle.CFrame
+
+	local function part(name, size, offset, partColor, material, class)
+		local p = Instance.new(class or "Part")
+		p.Name = name
+		p.Size = size
+		p.CFrame = base * offset
+		p.Color = partColor
+		p.Material = material or Enum.Material.SmoothPlastic
+		p.Reflectance = 0
+		p.Anchored = false
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CanTouch = false
+		p.Massless = true
+		p.CastShadow = false
+		p.TopSurface = Enum.SurfaceType.Smooth
+		p.BottomSurface = Enum.SurfaceType.Smooth
+		p:SetAttribute("AxeDecor", true)
+		p.Parent = tool
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = handle
+		weld.Part1 = p
+		weld.Parent = p
+		return p
+	end
+
+	-- cabo ------------------------------------------------------------
+	handle.Color = tier.handle
+	handle.Material = Enum.Material.Wood
+	-- empunhadura enrolada (faixas alternadas)
+	for i = 0, 4 do
+		local z = -1.95 + i * 0.27
+		local thick = (i % 2 == 0) and 0.5 or 0.46
+		part("Grip", Vector3.new(thick, thick, 0.22), CFrame.new(0, 0, z) * CFrame.Angles(0, 0, math.rad(i % 2 == 0 and 0 or 45)), i % 2 == 0 and tier.wrap or tier.wrap:Lerp(BLACK, 0.3), Enum.Material.Fabric)
+	end
+	-- pomo
+	part("Pommel", Vector3.new(0.58, 0.58, 0.28), CFrame.new(0, 0, -2.2), darkMetal, Enum.Material.Metal)
+	part("PommelCap", Vector3.new(0.38, 0.38, 0.14), CFrame.new(0, 0, -2.38), tier.gem or edgeColor, tier.gem and Enum.Material.Neon or Enum.Material.Metal)
+	-- anéis de reforço no meio do cabo
+	part("Ring", Vector3.new(0.47, 0.47, 0.1), CFrame.new(0, 0, -0.6), darkMetal, Enum.Material.Metal)
+	if axeIndex >= 4 then
+		part("Ring", Vector3.new(0.47, 0.47, 0.1), CFrame.new(0, 0, 0.35), darkMetal, Enum.Material.Metal)
+	end
+
+	-- olho da cabeça (onde o cabo encaixa) e ponteira de cima
+	part("Socket", Vector3.new(0.56, 0.62, 0.95), CFrame.new(0, 0.05, 1.5), darkMetal, Enum.Material.Metal)
+	part("TopCap", Vector3.new(0.44, 0.44, 0.24), CFrame.new(0, 0, 2.12), darkMetal, Enum.Material.Metal)
+
+	-- lâmina: faixas que vão alargando (perfil chanfrado) até o fio -------
+	local strips = {
+		{ y = 0.48, h = 0.3, w = 0.78, t = 0.3 },
+		{ y = 0.76, h = 0.28, w = 0.98, t = 0.27 },
+		{ y = 1.03, h = 0.28, w = 1.22, t = 0.24 },
+		{ y = 1.3, h = 0.28, w = 1.46, t = 0.21 },
+	}
+	for i, s in ipairs(strips) do
+		local p = part("Blade", Vector3.new(s.t, s.h, s.w), CFrame.new(0, s.y, 1.5), color:Lerp(BLACK, (4 - i) * 0.04), headMat)
+		p.Reflectance = tier.reflect or 0
+		if headMat == Enum.Material.Glass then
+			p.Transparency = 0.12
+		end
+	end
+	-- cantos do fio levemente curvados para fora (chanfro com cunhas)
+	part("BevelA", Vector3.new(0.19, 0.3, 0.2), CFrame.new(0, 1.3, 1.5 + 0.83) * CFrame.Angles(math.pi, 0, 0), color, headMat, "WedgePart")
+	part("BevelB", Vector3.new(0.19, 0.3, 0.2), CFrame.new(0, 1.3, 1.5 - 0.83) * CFrame.Angles(0, 0, math.pi), color, headMat, "WedgePart")
+	-- fio (mais claro / neon nos machados melhores)
+	local edgeW = 1.78
+	local edge = part("Edge", Vector3.new(tier.edge and 0.13 or 0.17, 0.18, edgeW), CFrame.new(0, 1.53, 1.5), tier.edge and edgeColor or color:Lerp(WHITE, 0.2), tier.edge and edgeMat or headMat)
+	if tier.edge and not neon then
+		edge.Reflectance = 0.25
+	end
+	part("EdgeTipA", Vector3.new(0.12, 0.26, 0.14), CFrame.new(0, 1.42, 1.5 + edgeW / 2 - 0.02), edge.Color, edge.Material)
+	part("EdgeTipB", Vector3.new(0.12, 0.26, 0.14), CFrame.new(0, 1.42, 1.5 - edgeW / 2 + 0.02), edge.Color, edge.Material)
+
+	-- rebites / gema dos dois lados da lâmina
+	if tier.gem then
+		part("GemL", Vector3.new(0.34, 0.26, 0.26), CFrame.new(0, 0.82, 1.5) * CFrame.Angles(math.rad(45), 0, 0), tier.gem, Enum.Material.Neon)
+	else
+		part("Rivet", Vector3.new(0.34, 0.14, 0.14), CFrame.new(0, 0.62, 1.32), darkMetal, Enum.Material.Metal)
+		part("Rivet", Vector3.new(0.34, 0.14, 0.14), CFrame.new(0, 0.62, 1.68), darkMetal, Enum.Material.Metal)
+	end
+
+	-- dorso: martelo simples nos primeiros, espinho nos melhores --------
+	if tier.spike then
+		part("Spike", Vector3.new(0.34, 0.34, 0.5), CFrame.new(0, -0.38, 1.5), color:Lerp(BLACK, 0.15), headMat)
+		part("Spike", Vector3.new(0.26, 0.3, 0.32), CFrame.new(0, -0.68, 1.5), color:Lerp(BLACK, 0.05), headMat)
+		part("SpikeTip", Vector3.new(0.16, 0.3, 0.16), CFrame.new(0, -0.95, 1.5) * CFrame.Angles(0, math.rad(45), 0), edgeColor, edgeMat)
+	else
+		part("Poll", Vector3.new(0.42, 0.42, 0.56), CFrame.new(0, -0.4, 1.5), color:Lerp(BLACK, 0.2), headMat)
+		part("PollFace", Vector3.new(0.46, 0.1, 0.6), CFrame.new(0, -0.62, 1.5), darkMetal, Enum.Material.Metal)
+	end
+
+	-- brilho ------------------------------------------------------------
+	if tier.glow or neon then
+		local light = Instance.new("PointLight")
+		light.Color = edgeColor
+		light.Range = 8
+		light.Brightness = 1.4
+		light.Shadows = false
+		light:SetAttribute("AxeDecor", true)
+		light.Parent = edge
+	end
+	if tier.sparkle or tier.glow then
+		local att = Instance.new("Attachment")
+		att.Name = "AxeFx"
+		att:SetAttribute("AxeDecor", true)
+		att.Position = Vector3.new(0, 1.0, 1.5)
+		att.Parent = handle
+		local pe = Instance.new("ParticleEmitter")
+		pe.Name = "AxeSparkle"
+		pe.Color = ColorSequence.new(edgeColor, tier.gem or WHITE)
+		pe.LightEmission = 1
+		pe.LightInfluence = 0
+		pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.22), NumberSequenceKeypoint.new(1, 0) })
+		pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 1) })
+		pe.Lifetime = NumberRange.new(0.4, 0.9)
+		pe.Rate = tier.glow and 10 or 5
+		pe.Speed = NumberRange.new(0.3, 1.2)
+		pe.SpreadAngle = Vector2.new(180, 180)
+		pe.Rotation = NumberRange.new(0, 360)
+		pe.LockedToPart = false
+		pe.Parent = att
+		if tier.stars then
+			local stars = pe:Clone()
+			stars.Name = "AxeStars"
+			stars.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), tier.gem)
+			stars.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(0.5, 0.35), NumberSequenceKeypoint.new(1, 0) })
+			stars.Rate = 4
+			stars.Lifetime = NumberRange.new(0.8, 1.4)
+			stars.Parent = att
+		end
+	end
+
+	-- rastro do golpe nos machados de brilho
+	if tier.glow then
+		local a0 = Instance.new("Attachment")
+		a0.Name = "TrailTop"
+		a0:SetAttribute("AxeDecor", true)
+		a0.Position = Vector3.new(0, 1.6, 1.5 + edgeW / 2)
+		a0.Parent = handle
+		local a1 = Instance.new("Attachment")
+		a1.Name = "TrailBottom"
+		a1:SetAttribute("AxeDecor", true)
+		a1.Position = Vector3.new(0, 1.6, 1.5 - edgeW / 2)
+		a1.Parent = handle
+		local trail = Instance.new("Trail")
+		trail.Name = "AxeTrail"
+		trail:SetAttribute("AxeDecor", true)
+		trail.Attachment0 = a0
+		trail.Attachment1 = a1
+		trail.Color = ColorSequence.new(edgeColor)
+		trail.LightEmission = 1
+		trail.Lifetime = 0.15
+		trail.MinLength = 0.05
+		trail.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 1) })
+		trail.FaceCamera = true
+		trail.Parent = handle
+	end
+
+	return tool
+end
+
+return AxeModels
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="5">
+        <Properties>
           <string name="Name">Config</string>
           <string name="Source"><![CDATA[--!nocheck
 -- Configuração central do jogo "Machado & Ovo".
@@ -267,11 +499,49 @@ Config.PlotPositions = {
 }
 Config.PlotSize = 40
 
+----------------------------------------------------------------------
+-- Força e Treino
+-- As zonas são liberadas pela Força (não mais por moedas). A Força sobe
+-- golpeando o Tronco de Treino dentro do seu terreno.
+-- Dano na árvore = machado.damage * (1 + Força / StrengthDamageDiv) * renasc. * (1 + poder dos pets)
+----------------------------------------------------------------------
+Config.StrengthDamageDiv = 50
+-- Força mínima para cortar em cada zona (mesma ordem de Config.Zones)
+Config.ZoneStrength = { 0, 1000, 15000, 200000 }
+-- Vida das árvores com a Força (substitui Zones[i].treeHP). Pensado para
+-- 8 a 15 golpes ao chegar na Força pedida com o machado "da época":
+--   zona 1: Madeira, Força 0      -> 1 dano      -> 10 golpes
+--   zona 2: Pedra,   Força 1K     -> 63 dano     -> ~13 golpes
+--   zona 3: Ouro,    Força 15K    -> ~6.6K dano  -> ~9 golpes
+--   zona 4: Diamante, Força 200K  -> ~240K dano  -> ~10 golpes
+Config.ZoneTreeHP = { 10, 800, 60000, 2500000 }
+
+-- Multiplicador de treino de cada machado (mesma ordem de Config.Axes)
+Config.AxeTrainMult = { 1, 1.5, 2, 3, 5, 8, 12, 20 }
+
+-- Força por golpe no tronco = nível.gain * AxeTrainMult * renasc. * (1 + poder dos pets)
+Config.Training = {
+	cooldown = 0.35,
+	range = 14,
+	levels = {
+		{ gain = 1, cost = 0 },
+		{ gain = 2, cost = 100 },
+		{ gain = 4, cost = 400 },
+		{ gain = 7, cost = 1500 },
+		{ gain = 12, cost = 5000 },
+		{ gain = 20, cost = 15000 },
+		{ gain = 35, cost = 50000 },
+		{ gain = 60, cost = 150000 },
+		{ gain = 100, cost = 500000 },
+		{ gain = 170, cost = 1500000 },
+	},
+}
+
 return Config
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="5">
+      <Item class="ModuleScript" referent="6">
         <Properties>
           <string name="Name">Format</string>
           <string name="Source"><![CDATA[--!nocheck
@@ -335,7 +605,7 @@ return Format
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="6">
+      <Item class="ModuleScript" referent="7">
         <Properties>
           <string name="Name">PetModels</string>
           <string name="Source"><![CDATA[--!nocheck
@@ -515,7 +785,7 @@ return PetModels
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="7">
+      <Item class="ModuleScript" referent="8">
         <Properties>
           <string name="Name">Remotes</string>
           <string name="Source"><![CDATA[--!nocheck
@@ -567,15 +837,15 @@ return Remotes
       </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="8">
+  <Item class="ServerScriptService" referent="9">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Folder" referent="9">
+    <Item class="Folder" referent="10">
       <Properties>
         <string name="Name">Server</string>
       </Properties>
-      <Item class="ModuleScript" referent="10">
+      <Item class="ModuleScript" referent="11">
         <Properties>
           <string name="Name">BossService</string>
           <string name="Source"><![CDATA[--!nocheck
@@ -1382,7 +1652,7 @@ return BossService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="11">
+      <Item class="ModuleScript" referent="12">
         <Properties>
           <string name="Name">DataService</string>
           <string name="Source"><![CDATA[--!nocheck
@@ -1421,10 +1691,23 @@ local function defaultData()
 		NextUid = 1,
 		TotalChopped = 0,
 		TotalHatched = 0,
+		Strength = 0, -- 💪 Força (libera zonas e aumenta o dano)
+		TrainLevel = 1, -- nível do Tronco de Treino
 	}
 end
 
 local function reconcile(data, template)
+	-- saves antigos (zonas compradas com moedas): ganham a Força da maior zona que já tinham
+	local legacy = data.Strength == nil and type(data.Zones) == "table"
+	if legacy and Config.ZoneStrength then
+		local best = 0
+		for i, need in ipairs(Config.ZoneStrength) do
+			if data.Zones[tostring(i)] then
+				best = math.max(best, need)
+			end
+		end
+		data.Strength = best
+	end
 	for key, value in pairs(template) do
 		if data[key] == nil then
 			if type(value) == "table" then
@@ -1469,6 +1752,22 @@ local function reconcile(data, template)
 		end
 	end
 	data.Equipped = equipped
+	if type(data.Strength) ~= "number" or data.Strength ~= data.Strength or data.Strength < 0 then
+		data.Strength = 0
+	end
+	local maxTrain = Config.Training and #Config.Training.levels or 1
+	if type(data.TrainLevel) ~= "number" then
+		data.TrainLevel = 1
+	end
+	data.TrainLevel = math.clamp(math.floor(data.TrainLevel), 1, maxTrain)
+	-- zonas acompanham a Força (o cliente ainda lê data.Zones)
+	if Config.ZoneStrength then
+		for i, need in ipairs(Config.ZoneStrength) do
+			if data.Strength >= need then
+				data.Zones[tostring(i)] = true
+			end
+		end
+	end
 	data.Zones["1"] = true
 	data.Eggs["1"] = true
 	if not data.Eggs[tostring(data.Egg)] then
@@ -1545,7 +1844,7 @@ return DataService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="12">
+      <Item class="ModuleScript" referent="13">
         <Properties>
           <string name="Name">FruitService</string>
           <string name="Source"><![CDATA[--!nocheck
@@ -1875,7 +2174,7 @@ return FruitService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="13">
+      <Item class="ModuleScript" referent="14">
         <Properties>
           <string name="Name">GameService</string>
           <string name="Source"><![CDATA[--!nocheck
@@ -1939,8 +2238,48 @@ function GameService.PetPower(data)
 	return total
 end
 
+function GameService.StrengthMult(data)
+	return 1 + (data.Strength or 0) / (Config.StrengthDamageDiv or 50)
+end
+
 function GameService.Damage(data)
-	return Config.Axes[data.Axe].damage * GameService.Mult(data) * (1 + GameService.PetPower(data))
+	return Config.Axes[data.Axe].damage * GameService.StrengthMult(data) * GameService.Mult(data) * (1 + GameService.PetPower(data))
+end
+
+----------------------------------------------------------------------
+-- Força e treino
+----------------------------------------------------------------------
+function GameService.ZoneStrength(zoneIndex)
+	return (Config.ZoneStrength and Config.ZoneStrength[zoneIndex]) or 0
+end
+
+-- Força ganha por golpe no Tronco de Treino (com todos os bônus)
+function GameService.TrainGain(data)
+	local level = Config.Training.levels[data.TrainLevel] or Config.Training.levels[1]
+	local axeMult = (Config.AxeTrainMult and Config.AxeTrainMult[data.Axe]) or 1
+	return level.gain * axeMult * GameService.Mult(data) * (1 + GameService.PetPower(data))
+end
+
+function GameService.TrainNextCost(data)
+	local nextLevel = Config.Training.levels[data.TrainLevel + 1]
+	return nextLevel and nextLevel.cost or nil
+end
+
+-- Recalcula data.Zones a partir da Força. Devolve a lista de zonas recém-liberadas.
+function GameService.SyncZones(data)
+	local unlocked = {}
+	local zones = { ["1"] = true }
+	for i in ipairs(Config.Zones) do
+		local key = tostring(i)
+		if (data.Strength or 0) >= GameService.ZoneStrength(i) then
+			zones[key] = true
+			if not data.Zones[key] then
+				table.insert(unlocked, i)
+			end
+		end
+	end
+	data.Zones = zones
+	return unlocked
 end
 
 function GameService.Growth(data)
@@ -1973,6 +2312,21 @@ local function updateLeaderstats(player, data)
 	stats["💰 Moedas"].Value = Format.Short(data.Coins)
 	stats["🐾 Pets"].Value = #data.Pets
 	stats["♻️ Renasc."].Value = data.Rebirths
+	local strength = stats:FindFirstChild("💪 Força")
+	if strength then
+		strength.Value = Format.Short(data.Strength or 0)
+	end
+end
+
+-- Atualização leve da Força (a cada golpe no tronco): atributos + leaderstats
+function GameService.UpdateStrength(player, data)
+	player:SetAttribute("Strength", data.Strength)
+	player:SetAttribute("TrainLevel", data.TrainLevel)
+	local stats = player:FindFirstChild("leaderstats")
+	local strength = stats and stats:FindFirstChild("💪 Força")
+	if strength then
+		strength.Value = Format.Short(data.Strength)
+	end
 end
 
 local function updateEquippedAttribute(player, data)
@@ -1991,8 +2345,11 @@ function GameService.Sync(player)
 	if not data then
 		return
 	end
+	GameService.SyncZones(data)
 	player:SetAttribute("Coins", data.Coins)
 	player:SetAttribute("CPS", GameService.CPS(data))
+	player:SetAttribute("Strength", data.Strength)
+	player:SetAttribute("TrainLevel", data.TrainLevel)
 	updateLeaderstats(player, data)
 	updateEquippedAttribute(player, data)
 	S.Plot.Refresh(player)
@@ -2016,6 +2373,12 @@ function GameService.Sync(player)
 		PetPower = GameService.PetPower(data),
 		TotalChopped = data.TotalChopped,
 		TotalHatched = data.TotalHatched,
+		Strength = data.Strength,
+		TrainLevel = data.TrainLevel,
+		TrainMaxLevel = #Config.Training.levels,
+		TrainGain = GameService.TrainGain(data),
+		TrainNextCost = GameService.TrainNextCost(data),
+		ZoneStrength = Config.ZoneStrength,
 	})
 end
 
@@ -2079,6 +2442,34 @@ function GameService.GiveAxe(player)
 	handle.Massless = true
 	handle.Parent = tool
 
+	local okModels, AxeModels = pcall(require, Shared:FindFirstChild("AxeModels"))
+	local decorated = false
+	if okModels and type(AxeModels) == "table" and AxeModels.Decorate then
+		decorated = pcall(AxeModels.Decorate, tool, axeDef, data.Axe)
+		if not decorated then
+			-- limpa o que tiver sobrado de uma decoração que falhou
+			for _, child in ipairs(tool:GetChildren()) do
+				if child ~= handle then
+					child:Destroy()
+				end
+			end
+		end
+	end
+	if not decorated then
+		GameService.SimpleAxeHead(tool, handle, axeDef)
+	end
+
+	tool.Parent = player:FindFirstChild("Backpack") or player:WaitForChild("Backpack", 5)
+	-- equipa automaticamente
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid:EquipTool(tool)
+	end
+end
+
+-- cabeça simples (usada se AxeModels não existir ou falhar)
+function GameService.SimpleAxeHead(tool, handle, axeDef)
 	local head = Instance.new("Part")
 	head.Name = "Head"
 	head.Size = Vector3.new(0.3, 1.9, 1.4)
@@ -2106,14 +2497,6 @@ function GameService.GiveAxe(player)
 	weld2.Part0 = handle
 	weld2.Part1 = back
 	weld2.Parent = back
-
-	tool.Parent = player:FindFirstChild("Backpack") or player:WaitForChild("Backpack", 5)
-	-- equipa automaticamente
-	local character = player.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	if humanoid then
-		humanoid:EquipTool(tool)
-	end
 end
 
 ----------------------------------------------------------------------
@@ -2248,22 +2631,29 @@ function Actions.BuyAxe(player, data, index)
 	return true, "🪓 Comprou " .. axe.name .. "!"
 end
 
+-- Zonas não são mais compradas: liberam sozinhas com a Força.
 function Actions.BuyZone(player, data, index)
 	local zone = Config.Zones[index]
 	if not zone then
 		return false
 	end
-	if data.Zones[tostring(index)] then
-		return false, "Você já tem essa zona."
+	local need = GameService.ZoneStrength(index)
+	if (data.Strength or 0) >= need then
+		return true, "🌲 " .. zone.name .. " já está liberada!"
 	end
-	if not data.Zones[tostring(index - 1)] then
-		return false, "Desbloqueie a zona anterior primeiro."
+	return false, ("💪 %s libera com %s de Força! Treine no Tronco de Treino da sua base."):format(zone.name, Format.Short(need))
+end
+
+function Actions.UpgradeTraining(player, data)
+	local nextLevel = Config.Training.levels[data.TrainLevel + 1]
+	if not nextLevel then
+		return false, "🪓 Seu treino já está no nível máximo!"
 	end
-	if not spend(player, data, zone.price) then
+	if not spend(player, data, nextLevel.cost) then
 		return false
 	end
-	data.Zones[tostring(index)] = true
-	return true, "🌲 " .. zone.name .. " desbloqueada!"
+	data.TrainLevel += 1
+	return true, ("🪓 Treino nível %d! Agora +%s 💪 por golpe."):format(data.TrainLevel, Format.Short(GameService.TrainGain(data)))
 end
 
 function Actions.BuyEgg(player, data, index)
@@ -2363,10 +2753,27 @@ function Actions.Rebirth(player, data)
 	data.Coins = 0
 	data.Axe = 1
 	data.Zones = { ["1"] = true }
+	data.Strength = 0
+	data.TrainLevel = 1
 	S.Fruit.Drop(player)
 	GameService.GiveAxe(player)
 	S.Plot.TeleportHome(player)
-	return true, ("♻️ Renasceu! Bônus agora x%s"):format(tostring(GameService.Mult(data)))
+	return true, ("♻️ Renasceu! Bônus agora x%s (Força e treino zerados, pets mantidos)"):format(tostring(GameService.Mult(data)))
+end
+
+-- Executa uma ação (como se viesse da interface): avisa o resultado e sincroniza.
+function GameService.RunAction(player, action, arg)
+	local handler = Actions[action]
+	local data = S.Data.Get(player)
+	if not handler or not data then
+		return false
+	end
+	local ok, message = handler(player, data, arg)
+	if message then
+		GameService.Notify(player, message, ok and Color3.fromRGB(120, 255, 120) or Color3.fromRGB(255, 120, 120))
+	end
+	GameService.Sync(player)
+	return ok
 end
 
 function GameService.Init(services)
@@ -2414,7 +2821,7 @@ return GameService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Script" referent="14">
+      <Item class="Script" referent="15">
         <Properties>
           <string name="Name">Main</string>
           <token name="RunContext">0</token>
@@ -2435,6 +2842,7 @@ local FruitService = require(Server.FruitService)
 local PlotService = require(Server.PlotService)
 local GameService = require(Server.GameService)
 local BossService = require(Server.BossService)
+local TrainingService = require(Server.TrainingService)
 
 local services = {
 	Data = DataService,
@@ -2444,6 +2852,7 @@ local services = {
 	Plot = PlotService,
 	Game = GameService,
 	Boss = BossService,
+	Training = TrainingService,
 }
 
 services.MapRefs = MapBuilder.Build()
@@ -2452,10 +2861,15 @@ PlotService.Init(services)
 TreeService.Init(services)
 BossService.Init(services)
 GameService.Init(services)
+TrainingService.Init(services)
 
 local function setupLeaderstats(player)
 	local stats = Instance.new("Folder")
 	stats.Name = "leaderstats"
+	local strength = Instance.new("StringValue")
+	strength.Name = "💪 Força"
+	strength.Value = "0"
+	strength.Parent = stats
 	local coins = Instance.new("StringValue")
 	coins.Name = "💰 Moedas"
 	coins.Value = "0"
@@ -2509,7 +2923,7 @@ local function onPlayerAdded(player)
 		end)
 	end
 	task.delay(2, function()
-		GameService.Notify(player, "🪓 Corte árvores, leve a fruta ao seu ninho e choque pets!", Color3.fromRGB(255, 255, 255))
+		GameService.Notify(player, "🪓 Treine no Tronco de Treino para ganhar 💪 Força, corte árvores e choque pets!", Color3.fromRGB(255, 255, 255))
 	end)
 end
 
@@ -2565,26 +2979,33 @@ end)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="15">
+      <Item class="ModuleScript" referent="16">
         <Properties>
           <string name="Name">MapBuilder</string>
           <string name="Source"><![CDATA[--!nocheck
 -- Monta o mapa inteiro por código: chão quadriculado, caminhos de terra, praça
--- central com barracas, zonas de árvores, montanhas em volta e decoração.
+-- central com barracas, corredor de zonas de árvores, montanhas em volta e decoração.
 -- Assim o jogo funciona direto a partir do código, sem precisar de modelos externos.
 --
 -- Layout (vista de cima, -Z = norte):
---   zonas 3 | 4        (z ≈ -255 .. -165)
---   ---- caminho ----
---   zonas 1 | 2        (z ≈ -151 .. -61)
---   ---- caminho ----
+--        [ fim do corredor ]
+--   Zona 4 - Jardim Cósmico   (z ≈ -490 .. -390)
+--   ==== portal 4 ====
+--   Zona 3 - Vulcão           (z ≈ -380 .. -280)
+--   ==== portal 3 ====
+--   Zona 2 - Bosque Nevado    (z ≈ -270 .. -170)
+--   ==== portal 2 ====
+--   Zona 1 - Floresta Verde   (z ≈ -160 .. -60)
+--   ==== portal 1 ====
 --   ninhos | PRAÇA | ninhos   (praça 96x96 no centro, ninhos em x = ±76)
---   ---- caminho ----
--- e um anel de montanhas em volta de tudo.
+-- O corredor tem paredes de penhasco em degraus dos dois lados; tudo é lido de
+-- Config.Zones (center/size), então mudar o Config move o corredor junto.
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Format = require(Shared:WaitForChild("Format"))
 
 local MapBuilder = {}
 
@@ -2599,9 +3020,15 @@ local WOOD_DARK = Color3.fromRGB(110, 72, 42)
 local ROOF_RED = Color3.fromRGB(215, 55, 50)
 local SNOW = Color3.fromRGB(250, 252, 255)
 
--- Área jogável (os caminhos de borda terminam aqui)
+-- Área da praça/ninhos (os caminhos de borda terminam aqui). O corredor das
+-- zonas sai da borda norte (z = PLAY_MIN_Z) e segue para o norte.
 local PLAY_MIN_X, PLAY_MAX_X = -111, 111
-local PLAY_MIN_Z, PLAY_MAX_Z = -269, 106
+local PLAY_MIN_Z, PLAY_MAX_Z = -61, 106
+
+-- Corredor das zonas
+local GATE_DEPTH = 10 -- faixa do portal entre uma zona e outra
+local TIER_W = 5 -- largura de cada degrau do penhasco
+local TIER_H = { 11, 19, 28 } -- altura base de cada degrau (o 1º não dá para pular)
 
 local function block(parent, name, size, cf, color, material, props)
 	local p = Instance.new("Part")
@@ -2765,7 +3192,7 @@ local function setupLighting()
 end
 
 local function snowfall(parent)
-	local cloud = block(parent, "SnowCloud", Vector3.new(420, 1, 520), CFrame.new(0, 130, -80), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, {
+	local cloud = block(parent, "SnowCloud", Vector3.new(460, 1, 760), CFrame.new(0, 130, -200), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, {
 		Transparency = 1,
 		CanCollide = false,
 		CanQuery = false,
@@ -2775,7 +3202,7 @@ local function snowfall(parent)
 	local snow = Instance.new("ParticleEmitter")
 	snow.Name = "Snow"
 	snow.EmissionDirection = Enum.NormalId.Bottom
-	snow.Rate = 160
+	snow.Rate = 220
 	snow.Lifetime = NumberRange.new(14, 18)
 	snow.Speed = NumberRange.new(7, 10)
 	snow.SpreadAngle = Vector2.new(12, 12)
@@ -2801,13 +3228,13 @@ local function buildGround(map)
 	ground.Name = "Ground"
 	ground.Parent = map
 
-	-- base enorme por baixo (vai até as montanhas e além)
-	studBlock(ground, "BaseGround", Vector3.new(900, 2, 900), CFrame.new(0, -1.05, -80), GRASS_A)
+	-- base enorme por baixo (vai até as montanhas e além, inclusive o corredor)
+	studBlock(ground, "BaseGround", Vector3.new(1000, 2, 1100), CFrame.new(0, -1.05, -230), GRASS_A)
 
-	-- quadrados alternando dois tons de verde na área jogável
-	local x0, z0 = -120, -276
+	-- quadrados alternando dois tons de verde na área da praça/ninhos
+	local x0, z0 = -120, -84
 	for ix = 0, 9 do
-		for iz = 0, 16 do
+		for iz = 0, 7 do
 			local color = ((ix + iz) % 2 == 0) and GRASS_A or GRASS_B
 			studBlock(ground, "Tile", Vector3.new(TILE, 1, TILE), CFrame.new(x0 + ix * TILE + TILE / 2, -0.5, z0 + iz * TILE + TILE / 2), color)
 		end
@@ -2822,11 +3249,8 @@ local function buildGround(map)
 		p.TopSurface = Enum.SurfaceType.Studs
 		return p
 	end
-	path(-7, 7, PLAY_MIN_Z, -48) -- avenida central (praça -> zonas)
 	path(-7, 7, 48, PLAY_MAX_Z) -- avenida sul
-	path(PLAY_MIN_X, PLAY_MAX_X, -61, -48) -- entre praça/ninhos e as zonas
-	path(PLAY_MIN_X, PLAY_MAX_X, -165, -151) -- entre as duas fileiras de zonas
-	path(PLAY_MIN_X, PLAY_MAX_X, PLAY_MIN_Z, -255) -- borda norte
+	path(PLAY_MIN_X, PLAY_MAX_X, PLAY_MIN_Z, -48) -- entre praça/ninhos e a entrada do corredor
 	path(PLAY_MIN_X, PLAY_MAX_X, 92, PLAY_MAX_Z) -- borda sul
 	path(PLAY_MIN_X, -97, PLAY_MIN_Z, PLAY_MAX_Z) -- borda oeste
 	path(97, PLAY_MAX_X, PLAY_MIN_Z, PLAY_MAX_Z) -- borda leste
@@ -2838,25 +3262,10 @@ local function buildGround(map)
 		path(s * 56, s * 97, 44, 52)
 		path(s * 56, s * 97, -48, -44)
 	end
-
-	-- pedrinhas de calçamento na avenida central (detalhe)
-	for k = 0, 15 do
-		local z = -250 + k * 12
-		if z > -165 and z < -151 then
-			continue
-		end
-		deco(paths, "Cobble", Vector3.new(4, 0.2, 3), CFrame.new((k % 2 == 0) and -2.5 or 2.5, 0.2, z), STONE_DARK, Enum.Material.Cobblestone)
-	end
-	-- meio-fio de pedra ao longo da avenida central
-	for _, x in ipairs({ -7.5, 7.5 }) do
-		for _, seg in ipairs({ { PLAY_MIN_Z + 14, -165 }, { -151, -61 } }) do
-			rect(paths, "Curb", x - 0.5, x + 0.5, seg[1], seg[2], 0.45, 0.6, STONE, Enum.Material.Slate, { CanCollide = false, CanQuery = false })
-		end
-	end
 end
 
 ----------------------------------------------------------------------
--- Montanhas em degraus (anel em volta do mapa)
+-- Montanhas em degraus (em volta da praça e dos dois lados do corredor)
 ----------------------------------------------------------------------
 local ROCK_COLORS = {
 	Color3.fromRGB(215, 180, 130), -- areia
@@ -2915,39 +3324,76 @@ local function rock(parent, position, size, rng)
 	m.Parent = parent
 end
 
+-- limites do corredor (lidos do Config): meia-largura máxima e ponta norte
+local function corridorBounds()
+	local half, north = 0, PLAY_MIN_Z
+	for _, zone in ipairs(Config.Zones) do
+		half = math.max(half, math.abs(zone.center.X) + zone.size.X / 2)
+		north = math.min(north, zone.center.Z - zone.size.Z / 2)
+	end
+	return half, north
+end
+
+-- pontos igualmente espaçados em volta de um retângulo (cantos incluídos)
+local function ringSpots(minX, maxX, minZ, maxZ, step)
+	local spots = {}
+	local nx = math.ceil((maxX - minX) / step)
+	local nz = math.ceil((maxZ - minZ) / step)
+	for k = 0, nx do
+		local x = minX + k * (maxX - minX) / nx
+		table.insert(spots, Vector2.new(x, minZ))
+		table.insert(spots, Vector2.new(x, maxZ))
+	end
+	for k = 1, nz - 1 do
+		local z = minZ + k * (maxZ - minZ) / nz
+		table.insert(spots, Vector2.new(minX, z))
+		table.insert(spots, Vector2.new(maxX, z))
+	end
+	return spots
+end
+
 local function buildScenery(map)
 	local folder = Instance.new("Folder")
 	folder.Name = "Scenery"
 	folder.Parent = map
 	local rng = Random.new(7)
+	local half, north = corridorBounds()
+	local wallOuter = half + TIER_W * 3 -- onde terminam os penhascos do corredor
 
-	-- anel interno (montanhas médias) e externo (grandes, mais altas)
+	-- anéis em volta da praça/ninhos: o lado norte fica aberto para o corredor
 	local rings = {
-		{ minX = -165, maxX = 165, minZ = -325, maxZ = 160, step = 44, size = { 55, 75 }, levels = { 3, 5 } },
-		{ minX = -235, maxX = 235, minZ = -400, maxZ = 235, step = 60, size = { 80, 110 }, levels = { 5, 7 } },
+		{ minX = -165, maxX = 165, minZ = -110, maxZ = 160, step = 44, size = { 55, 75 }, levels = { 3, 5 }, gap = wallOuter + 18 },
+		{ minX = -235, maxX = 235, minZ = -170, maxZ = 235, step = 60, size = { 80, 110 }, levels = { 5, 7 }, gap = 145 },
 	}
 	for _, ring in ipairs(rings) do
-		local spots = {}
-		-- pontos igualmente espaçados em volta do retângulo (cantos incluídos)
-		local nx = math.ceil((ring.maxX - ring.minX) / ring.step)
-		local nz = math.ceil((ring.maxZ - ring.minZ) / ring.step)
-		for k = 0, nx do
-			local x = ring.minX + k * (ring.maxX - ring.minX) / nx
-			table.insert(spots, Vector2.new(x, ring.minZ))
-			table.insert(spots, Vector2.new(x, ring.maxZ))
-		end
-		for k = 1, nz - 1 do
-			local z = ring.minZ + k * (ring.maxZ - ring.minZ) / nz
-			table.insert(spots, Vector2.new(ring.minX, z))
-			table.insert(spots, Vector2.new(ring.maxX, z))
-		end
-		for _, spot in ipairs(spots) do
+		for _, spot in ipairs(ringSpots(ring.minX, ring.maxX, ring.minZ, ring.maxZ, ring.step)) do
+			if spot.Y == ring.minZ and math.abs(spot.X) < ring.gap then
+				continue
+			end
 			local w = rng:NextInteger(ring.size[1], ring.size[2])
 			local d = rng:NextInteger(ring.size[1], ring.size[2])
-			local jx = rng:NextNumber(-6, 6)
-			local jz = rng:NextNumber(-6, 6)
-			mountain(folder, spot.X + jx, spot.Y + jz, w, d, rng:NextInteger(ring.levels[1], ring.levels[2]), rng)
+			mountain(folder, spot.X + rng:NextNumber(-6, 6), spot.Y + rng:NextNumber(-6, 6), w, d, rng:NextInteger(ring.levels[1], ring.levels[2]), rng)
 		end
+	end
+
+	-- montanhas dos dois lados do corredor (encostadas nos penhascos)
+	for z = PLAY_MIN_Z - 34, north - 40, -44 do
+		for _, s in ipairs({ -1, 1 }) do
+			local w = rng:NextInteger(50, 66)
+			mountain(folder, s * (wallOuter + w / 2 - 8 + rng:NextNumber(0, 6)), z + rng:NextNumber(-6, 6), w, rng:NextInteger(50, 66), rng:NextInteger(4, 6), rng)
+		end
+	end
+	for z = PLAY_MIN_Z - 95, north - 60, -62 do
+		for _, s in ipairs({ -1, 1 }) do
+			mountain(folder, s * rng:NextNumber(150, 160), z + rng:NextNumber(-8, 8), rng:NextInteger(80, 110), rng:NextInteger(80, 110), rng:NextInteger(5, 7), rng)
+		end
+	end
+	-- fundo do corredor (norte)
+	for x = -132, 132, 44 do
+		mountain(folder, x + rng:NextNumber(-5, 5), north - 50 + rng:NextNumber(-6, 6), rng:NextInteger(55, 75), rng:NextInteger(55, 75), rng:NextInteger(4, 6), rng)
+	end
+	for x = -198, 198, 66 do
+		mountain(folder, x + rng:NextNumber(-6, 6), north - 125 + rng:NextNumber(-8, 8), rng:NextInteger(90, 115), rng:NextInteger(90, 115), rng:NextInteger(6, 7), rng)
 	end
 
 	-- pinheiros e pedras entre o caminho de borda e as montanhas
@@ -2963,6 +3409,10 @@ local function buildScenery(map)
 	end
 	for x = -100, 100, 25 do
 		for _, z in ipairs({ PLAY_MIN_Z - 5, PLAY_MAX_Z + 6 }) do
+			-- não planta nada na entrada do corredor
+			if z < 0 and math.abs(x) < wallOuter + 4 then
+				continue
+			end
 			if rng:NextNumber() < 0.7 then
 				pine(folder, Vector3.new(x + rng:NextNumber(-5, 5), 0, z), rng:NextNumber(1, 1.4))
 			else
@@ -3329,7 +3779,7 @@ return MapBuilder
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="16">
+      <Item class="ModuleScript" referent="17">
         <Properties>
           <string name="Name">PlotService</string>
           <string name="Source"><![CDATA[--!nocheck
@@ -3352,6 +3802,96 @@ local playerPlot = {} -- [Player] = plot
 local EGG_MIN = Vector3.new(4, 5, 4)
 local EGG_MAX = Vector3.new(8, 10, 8)
 local lastTouchFeed = {} -- [Player] = os.clock() (Touched dispara várias vezes por segundo)
+
+local trainingStumps = {} -- [Model] = plot
+
+-- Tronco de Treino: toco voxel com alvo + placa com "Melhorar treino".
+-- Fica no canto do terreno, longe do ninho (lado +X local, perto da entrada).
+local function buildTrainingStump(model, index, base)
+	local Block = S.Map.Block
+	local BARK = Color3.fromRGB(125, 82, 46)
+	local BARK_DARK = Color3.fromRGB(95, 60, 34)
+	local RINGS = Color3.fromRGB(225, 185, 120)
+	local RED = Color3.fromRGB(225, 45, 45)
+	local WHITE = Color3.fromRGB(250, 250, 250)
+
+	local stumpModel = Instance.new("Model")
+	stumpModel.Name = "TrainingStump"
+	stumpModel:SetAttribute("TrainingStump", true)
+	stumpModel:SetAttribute("PlotIndex", index)
+
+	-- o tronco (wobble) fica num sub-modelo; a placa não mexe
+	local log = Instance.new("Model")
+	log.Name = "Log"
+	log.Parent = stumpModel
+
+	local logCF = base * CFrame.new(15, 0.6, -6) -- base do toco, no chão do terreno
+	local H = 4.4
+	-- corpo: duas placas cruzadas (cantos chanfrados) = cilindro voxel
+	local stump = Block(log, "Stump", Vector3.new(5.6, H, 4.2), logCF * CFrame.new(0, H / 2, 0), BARK, Enum.Material.Wood)
+	Block(log, "StumpBody", Vector3.new(4.2, H, 5.6), logCF * CFrame.new(0, H / 2, 0), BARK, Enum.Material.Wood)
+	-- topo claro com anéis
+	Block(log, "TopRings", Vector3.new(5, 0.3, 3.6), logCF * CFrame.new(0, H + 0.15, 0), RINGS, Enum.Material.Wood, { CanCollide = false })
+	Block(log, "TopRings", Vector3.new(3.6, 0.3, 5), logCF * CFrame.new(0, H + 0.15, 0), RINGS, Enum.Material.Wood, { CanCollide = false })
+	Block(log, "TopCore", Vector3.new(1.4, 0.36, 1.4), logCF * CFrame.new(0, H + 0.2, 0), BARK_DARK, Enum.Material.Wood, { CanCollide = false })
+	-- raízes
+	for i = 0, 3 do
+		local a = math.rad(i * 90 + 45)
+		Block(log, "Root", Vector3.new(1.6, 1.3, 1.6), logCF * CFrame.new(math.cos(a) * 3, 0.65, math.sin(a) * 3), BARK_DARK, Enum.Material.Wood)
+	end
+	-- alvo pintado na face virada para a entrada (-Z local)
+	local face = logCF * CFrame.new(0, H * 0.55, -2.86)
+	Block(log, "TargetOuter", Vector3.new(3.4, 3.4, 0.12), face, RED, Enum.Material.SmoothPlastic, { CanCollide = false })
+	Block(log, "TargetMid", Vector3.new(2.4, 2.4, 0.12), face * CFrame.new(0, 0, -0.06), WHITE, Enum.Material.SmoothPlastic, { CanCollide = false })
+	Block(log, "TargetInner", Vector3.new(1.3, 1.3, 0.12), face * CFrame.new(0, 0, -0.12), RED, Enum.Material.SmoothPlastic, { CanCollide = false })
+	Block(log, "TargetDot", Vector3.new(0.5, 0.5, 0.12), face * CFrame.new(0, 0, -0.18), WHITE, Enum.Material.Neon, { CanCollide = false })
+	log.PrimaryPart = stump
+
+	-- lascas + som do golpe
+	local attachment = Instance.new("Attachment")
+	attachment.Name = "ChipsAttachment"
+	attachment.Position = Vector3.new(0, 0.5, -2.2)
+	attachment.Parent = stump
+	local chips = Instance.new("ParticleEmitter")
+	chips.Name = "Chips"
+	chips.Rate = 0
+	chips.Color = ColorSequence.new(RINGS)
+	chips.Size = NumberSequence.new(0.35)
+	chips.Lifetime = NumberRange.new(0.4, 0.8)
+	chips.Speed = NumberRange.new(8, 14)
+	chips.SpreadAngle = Vector2.new(60, 60)
+	chips.Acceleration = Vector3.new(0, -40, 0)
+	chips.Parent = attachment
+	local sound = Instance.new("Sound")
+	sound.Name = "HitSound"
+	sound.SoundId = "rbxasset://sounds/swordslash.wav"
+	sound.Volume = 0.5
+	sound.RollOffMaxDistance = 50
+	sound.Parent = stump
+
+	-- placa: dois postes + quadro, atrás do toco, virada para a entrada
+	local signCF = base * CFrame.new(15, 0.6, 1)
+	for _, sx in ipairs({ -1, 1 }) do
+		Block(stumpModel, "SignPost", Vector3.new(0.7, 6.4, 0.7), signCF * CFrame.new(sx * 3.2, 3.2, 0), BARK_DARK, Enum.Material.WoodPlanks)
+	end
+	local board = Block(stumpModel, "SignBoard", Vector3.new(7.6, 3.6, 0.5), signCF * CFrame.new(0, 5.2, 0), WHITE)
+	S.Map.SurfaceText(board, "🪓 Tronco de Treino", Color3.fromRGB(90, 90, 100))
+	Block(stumpModel, "SignRoof", Vector3.new(8.4, 0.5, 1.2), signCF * CFrame.new(0, 7.25, 0), Color3.fromRGB(255, 170, 40), Enum.Material.SmoothPlastic)
+
+	local upgrade = Instance.new("ProximityPrompt")
+	upgrade.Name = "UpgradePrompt"
+	upgrade.ActionText = "Melhorar treino"
+	upgrade.ObjectText = "Tronco de Treino"
+	upgrade.KeyboardKeyCode = Enum.KeyCode.F
+	upgrade.HoldDuration = 0.3
+	upgrade.MaxActivationDistance = 10
+	upgrade.RequiresLineOfSight = false
+	upgrade.Parent = board
+
+	stumpModel.PrimaryPart = stump
+	stumpModel.Parent = model
+	return stumpModel, board, upgrade
+end
 
 local function buildPlot(index, position)
 	local Block = S.Map.Block
@@ -3515,6 +4055,8 @@ local function buildPlot(index, position)
 	-- área do ninho (encostar com fruta = alimentar)
 	local feedZone = Block(model, "FeedZone", Vector3.new(14, 6, 14), nestCF * CFrame.new(0, 3, 0), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, { Transparency = 1, CanCollide = false })
 
+	local stumpModel, stumpBoard, upgradePrompt = buildTrainingStump(model, index, base)
+
 	model.PrimaryPart = pad
 	model.Parent = workspace:FindFirstChild("Plots")
 
@@ -3527,7 +4069,18 @@ local function buildPlot(index, position)
 		board = board,
 		spawnCF = base * CFrame.new(0, 4, -12) * CFrame.Angles(0, math.rad(180), 0),
 		owner = nil,
+		stump = stumpModel,
+		stumpBoard = stumpBoard,
 	}
+	trainingStumps[stumpModel] = plot
+
+	upgradePrompt.Triggered:Connect(function(player)
+		if plot.owner ~= player then
+			S.Game.Notify(player, "Esse tronco de treino não é seu!", Color3.fromRGB(255, 90, 90))
+			return
+		end
+		S.Game.RunAction(player, "UpgradeTraining")
+	end)
 
 	prompt.Triggered:Connect(function(player)
 		if plot.owner ~= player then
@@ -3557,6 +4110,39 @@ local function buildPlot(index, position)
 	return plot
 end
 
+local function setBoardText(board, text, color)
+	for _, gui in ipairs(board:GetChildren()) do
+		if gui:IsA("SurfaceGui") then
+			local label = gui:FindFirstChildOfClass("TextLabel")
+			label.Text = text
+			label.BackgroundColor3 = color
+		end
+	end
+end
+
+local function refreshStump(plot, data)
+	if not plot.stumpBoard then
+		return
+	end
+	if not plot.owner or not data then
+		setBoardText(plot.stumpBoard, "🪓 Tronco de Treino", Color3.fromRGB(90, 90, 100))
+		return
+	end
+	local gain = S.Game.TrainGain(data)
+	local cost = S.Game.TrainNextCost(data)
+	local text = ("🪓 Treino Nível %d\n+%s 💪 por golpe\n%s"):format(
+		data.TrainLevel,
+		Format.Short(gain),
+		cost and ("Melhorar: $" .. Format.Short(cost)) or "NÍVEL MÁXIMO!"
+	)
+	setBoardText(plot.stumpBoard, text, Color3.fromRGB(60, 140, 230))
+end
+
+-- O modelo é um Tronco de Treino real? Devolve o plot dele.
+function PlotService.StumpPlot(model)
+	return trainingStumps[model]
+end
+
 local function setSignText(plot, text, color)
 	for _, gui in ipairs(plot.board:GetChildren()) do
 		if gui:IsA("SurfaceGui") then
@@ -3579,6 +4165,7 @@ function PlotService.Assign(player)
 		if not plot.owner then
 			plot.owner = player
 			playerPlot[player] = plot
+			plot.stump:SetAttribute("Owner", player.UserId)
 			setSignText(plot, "Ninho de\n" .. player.DisplayName, Color3.fromRGB(255, 170, 40))
 			PlotService.Refresh(player)
 			return plot
@@ -3595,6 +4182,8 @@ function PlotService.Release(player)
 	playerPlot[player] = nil
 	lastTouchFeed[player] = nil
 	plot.owner = nil
+	plot.stump:SetAttribute("Owner", nil)
+	refreshStump(plot, nil)
 	setSignText(plot, "Ninho livre", Color3.fromRGB(90, 90, 100))
 	plot.billboard.Title.Text = "Ninho livre"
 	plot.billboard.Title.TextColor3 = Color3.new(1, 1, 1)
@@ -3645,6 +4234,7 @@ function PlotService.Refresh(player)
 	plot.billboard.Bar.Text.Text = ready and "Aperte para CHOCAR!" or (Format.Short(growth) .. " / " .. Format.Short(required))
 	plot.prompt.ActionText = ready and "CHOCAR!" or "Alimentar ovo"
 	plot.burst.Color = ColorSequence.new(egg.spots)
+	refreshStump(plot, data)
 end
 
 function PlotService.PlayHatch(player)
@@ -3684,7 +4274,154 @@ return PlotService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="17">
+      <Item class="ModuleScript" referent="18">
+        <Properties>
+          <string name="Name">TrainingService</string>
+          <string name="Source"><![CDATA[--!nocheck
+-- Treino de Força: golpear o Tronco de Treino do seu terreno dá 💪 Força.
+-- Reaproveita o remote Chop (o cliente manda o modelo do tronco no lugar de uma árvore).
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared.Config)
+local Remotes = require(Shared.Remotes)
+
+local TrainingService = {}
+local S
+
+local lastHit = {} -- [Player] = os.clock()
+local syncPending = {} -- [Player] = true (Sync completo agendado)
+local wobbling = {} -- [Model] = true
+
+-- aceita o modelo do tronco ou qualquer peça/sub-modelo dentro dele
+local function resolveStump(instance)
+	while instance and instance ~= workspace do
+		if instance:IsA("Model") and instance:GetAttribute("TrainingStump") then
+			return instance
+		end
+		instance = instance.Parent
+	end
+	return nil
+end
+
+local function wobble(stump)
+	local log = stump:FindFirstChild("Log")
+	if not log or wobbling[log] then
+		return
+	end
+	wobbling[log] = true
+	local home = log:GetPivot()
+	task.spawn(function()
+		for i = 1, 3 do
+			local a = math.rad((i % 2 == 0 and 1 or -1) * 3)
+			log:PivotTo(home * CFrame.Angles(a, 0, a * 0.5) + Vector3.new(0, 0.08, 0))
+			task.wait(0.04)
+		end
+		log:PivotTo(home)
+		wobbling[log] = nil
+	end)
+end
+
+-- Sync completo no máximo a cada 1.5 s enquanto treina (o resto é por atributo)
+local function scheduleSync(player)
+	if syncPending[player] then
+		return
+	end
+	syncPending[player] = true
+	task.delay(1.5, function()
+		syncPending[player] = nil
+		if player.Parent then
+			S.Game.Sync(player)
+		end
+	end)
+end
+
+function TrainingService.Hit(player, target)
+	if typeof(target) ~= "Instance" then
+		return false
+	end
+	local stump = resolveStump(target)
+	if not stump or not S.Plot.StumpPlot(stump) then
+		return false
+	end
+	if stump:GetAttribute("Owner") ~= player.UserId then
+		return true
+	end
+	local data = S.Data.Get(player)
+	if not data then
+		return true
+	end
+	local now = os.clock()
+	if lastHit[player] and now - lastHit[player] < Config.Training.cooldown * 0.8 then
+		return true
+	end
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not root or not humanoid or humanoid.Health <= 0 then
+		return true
+	end
+	if not character:FindFirstChild("Machado") then
+		return true
+	end
+	local stumpPart = stump.PrimaryPart
+	if not stumpPart then
+		return true
+	end
+	local p = stumpPart.Position
+	local flatDist = (Vector3.new(root.Position.X, 0, root.Position.Z) - Vector3.new(p.X, 0, p.Z)).Magnitude
+	if flatDist > (Config.Training.range or 14) then
+		return true
+	end
+	lastHit[player] = now
+
+	local gain = S.Game.TrainGain(data)
+	data.Strength += gain
+	S.Game.UpdateStrength(player, data)
+
+	-- novas zonas liberadas?
+	local unlocked = S.Game.SyncZones(data)
+	for _, zoneIndex in ipairs(unlocked) do
+		S.Game.Notify(player, ("🌲 %s liberada! Você já tem Força para cortar lá."):format(Config.Zones[zoneIndex].name), Color3.fromRGB(120, 255, 120))
+	end
+	if #unlocked > 0 then
+		S.Game.Sync(player)
+	else
+		scheduleSync(player)
+	end
+
+	local attachment = stumpPart:FindFirstChild("ChipsAttachment")
+	local chips = attachment and attachment:FindFirstChild("Chips")
+	if chips then
+		chips:Emit(6)
+	end
+	local sound = stumpPart:FindFirstChild("HitSound")
+	if sound then
+		sound.PlaybackSpeed = 0.9 + math.random() * 0.3
+		sound:Play()
+	end
+	wobble(stump)
+	Remotes.Effect:FireClient(player, "Strength", p + Vector3.new(0, 3.5, 0), gain)
+	return true
+end
+
+function TrainingService.Init(services)
+	S = services
+	Remotes.Chop.OnServerEvent:Connect(function(player, target)
+		TrainingService.Hit(player, target)
+	end)
+	Players.PlayerRemoving:Connect(function(player)
+		lastHit[player] = nil
+		syncPending[player] = nil
+	end)
+end
+
+return TrainingService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="19">
         <Properties>
           <string name="Name">TreeService</string>
           <string name="Source"><![CDATA[--!nocheck
@@ -4003,11 +4740,12 @@ function TreeService.Chop(player, tree)
 		return
 	end
 	local zoneIndex = tree:GetAttribute("Zone")
-	if not data.Zones[tostring(zoneIndex)] then
+	local need = S.Game.ZoneStrength(zoneIndex)
+	if (data.Strength or 0) < need then
 		-- evita spam de aviso enquanto o jogador segura o clique
 		if not lastLockedNotice[player] or now - lastLockedNotice[player] > 3 then
 			lastLockedNotice[player] = now
-			S.Game.Notify(player, "🔒 Desbloqueie " .. Config.Zones[zoneIndex].name .. " na Loja!", Color3.fromRGB(255, 90, 90))
+			S.Game.Notify(player, ("💪 Você precisa de %s de Força para cortar aqui! Treine na sua base."):format(Format.Short(need)), Color3.fromRGB(255, 90, 90))
 		end
 		return
 	end
@@ -4043,7 +4781,14 @@ function TreeService.Init(services)
 		for gx = -1, 1 do
 			for gz = -1, 1 do
 				local offset = Vector3.new(gx * 28 + rng:NextNumber(-4, 4), 0.4, gz * 28 + rng:NextNumber(-4, 4))
-				buildTree(zoneIndex, zone.center + offset, rng)
+				local tree = buildTree(zoneIndex, zone.center + offset, rng)
+				-- vida balanceada pela Força (Config.ZoneTreeHP), se existir
+				local hpOverride = Config.ZoneTreeHP and Config.ZoneTreeHP[zoneIndex]
+				if tree and hpOverride then
+					tree:SetAttribute("MaxHP", hpOverride)
+					tree:SetAttribute("HP", hpOverride)
+					updateBar(tree)
+				end
 			end
 		end
 	end
@@ -4063,29 +4808,313 @@ return TreeService
       </Item>
     </Item>
   </Item>
-  <Item class="StarterPlayer" referent="18">
+  <Item class="StarterPlayer" referent="20">
     <Properties>
       <string name="Name">StarterPlayer</string>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="19">
+    <Item class="StarterPlayerScripts" referent="21">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="20">
+      <Item class="Folder" referent="22">
         <Properties>
           <string name="Name">Client</string>
         </Properties>
-        <Item class="ModuleScript" referent="21">
+        <Item class="ModuleScript" referent="23">
+          <Properties>
+            <string name="Name">AnimationController</string>
+            <string name="Source"><![CDATA[--!nocheck
+-- Animações procedurais (sem IDs de animação): golpe de machado, pose de carregar a fruta
+-- e o "impacto" da câmera ao acertar.
+--
+-- Os ombros são girados mexendo no C0 dos Motor6D (no espaço do torso, em volta da junta)
+-- e o Transform que o script Animate escreve é misturado com a identidade, tudo em
+-- RunService.Stepped (que roda depois do passo de animação), então o Animate não sobrescreve.
+-- Quando a pose termina, o C0 original é restaurado exatamente.
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local player = Players.LocalPlayer
+
+local AnimationController = {}
+
+local SWING_TIME = 0.32
+local IDENTITY = CFrame.new()
+
+-- quadros-chave do golpe: t (segundos), pitch / roll do braço direito, inclinação / giro do tronco
+-- pitch: 0 = braço caído, pi/2 = para frente, ~pi = acima da cabeça (>pi = atrás da cabeça)
+local KEYS = {
+	{ t = 0.00, pitch = 1.55, roll = 0.00, lean = 0.00, yaw = 0.00 },
+	{ t = 0.13, pitch = 3.35, roll = 0.30, lean = 0.20, yaw = 0.18, ease = "out" }, -- preparo
+	{ t = 0.19, pitch = 0.45, roll = -0.05, lean = -0.32, yaw = -0.12, ease = "in" }, -- golpe
+	{ t = 0.24, pitch = 0.55, roll = 0.00, lean = -0.28, yaw = -0.10, ease = "linear" }, -- "segura" o impacto
+	{ t = SWING_TIME, pitch = 1.55, roll = 0.00, lean = 0.00, yaw = 0.00, ease = "out" }, -- volta
+}
+
+local CARRY_PITCH = 2.95
+local CARRY_ROLL = 0.38
+
+local swingStart = -math.huge
+local rigs = setmetatable({}, { __mode = "k" }) -- [Model] = rig
+
+-- shake / FOV
+local trauma = 0
+local fovPunch = 0
+local appliedFov = 0
+
+local function ease(kind, a)
+	if kind == "in" then
+		return a * a * a
+	elseif kind == "out" then
+		return 1 - (1 - a) * (1 - a)
+	end
+	return a
+end
+
+local function sampleSwing(t)
+	for i = 2, #KEYS do
+		local k1, k0 = KEYS[i], KEYS[i - 1]
+		if t <= k1.t then
+			local a = ease(k1.ease, math.clamp((t - k0.t) / (k1.t - k0.t), 0, 1))
+			return k0.pitch + (k1.pitch - k0.pitch) * a,
+				k0.roll + (k1.roll - k0.roll) * a,
+				k0.lean + (k1.lean - k0.lean) * a,
+				k0.yaw + (k1.yaw - k0.yaw) * a
+		end
+	end
+	local k = KEYS[#KEYS]
+	return k.pitch, k.roll, k.lean, k.yaw
+end
+
+-- gira a junta no espaço do Part0 (torso), em volta da posição da junta
+local function rotated(orig, rot)
+	return CFrame.new(orig.Position) * rot * orig.Rotation
+end
+
+local function findMotor(character, names)
+	for _, entry in ipairs(names) do
+		local part = character:FindFirstChild(entry[1])
+		local motor = part and part:FindFirstChild(entry[2])
+		if motor and motor:IsA("Motor6D") then
+			return motor
+		end
+	end
+	return nil
+end
+
+local function getRig(character)
+	local rig = rigs[character]
+	if rig and rig.right and rig.right.Parent and rig.left and rig.left.Parent then
+		return rig
+	end
+	local right = findMotor(character, { { "RightUpperArm", "RightShoulder" }, { "Torso", "Right Shoulder" } })
+	local left = findMotor(character, { { "LeftUpperArm", "LeftShoulder" }, { "Torso", "Left Shoulder" } })
+	if not right or not left then
+		return nil
+	end
+	-- se trocou de motores (respawn/reconstrução) começa do zero
+	rig = {
+		right = right,
+		left = left,
+		-- R15: Waist; R6: RootJoint (meia intensidade)
+		waist = findMotor(character, { { "UpperTorso", "Waist" } }) or findMotor(character, { { "HumanoidRootPart", "RootJoint" } }),
+		r6 = right.Name == "Right Shoulder",
+		orig = {},
+		active = {},
+		carryW = 0,
+	}
+	for _, m in ipairs({ rig.right, rig.left, rig.waist }) do
+		if m then
+			rig.orig[m] = m.C0
+		end
+	end
+	rigs[character] = rig
+	return rig
+end
+
+local function armTarget(orig, pitch, roll)
+	return rotated(orig, CFrame.Angles(0, 0, roll) * CFrame.Angles(pitch, 0, 0))
+end
+
+-- aplica (ou restaura) um motor de braço com as camadas carregar + golpe
+local function applyArm(rig, m, carryW, carryRoll, swingW, swingPitch, swingRoll)
+	local orig = rig.orig[m]
+	if not orig then
+		return
+	end
+	if carryW <= 0.001 and swingW <= 0.001 then
+		if rig.active[m] then
+			m.C0 = orig
+			rig.active[m] = nil
+		end
+		return
+	end
+	local c0 = orig
+	local tr = m.Transform
+	if carryW > 0.001 then
+		c0 = c0:Lerp(armTarget(orig, CARRY_PITCH, carryRoll), carryW)
+		tr = tr:Lerp(IDENTITY, carryW)
+	end
+	if swingW > 0.001 then
+		c0 = c0:Lerp(armTarget(orig, swingPitch, swingRoll), swingW)
+		tr = tr:Lerp(IDENTITY, swingW)
+	end
+	m.C0 = c0
+	m.Transform = tr
+	rig.active[m] = true
+end
+
+local function restoreRig(rig)
+	for m, orig in pairs(rig.orig) do
+		if rig.active[m] and m.Parent then
+			m.C0 = orig
+		end
+	end
+	rig.active = {}
+end
+
+local function stepCharacter(character, dt, isLocal, now)
+	local rig = getRig(character)
+	if not rig then
+		return
+	end
+	local owner = Players:GetPlayerFromCharacter(character)
+	local carrying = owner and owner:GetAttribute("Carrying") ~= nil
+	local target = carrying and 1 or 0
+	rig.carryW += (target - rig.carryW) * math.min(1, dt * 9)
+	if math.abs(target - rig.carryW) < 0.002 then
+		rig.carryW = target
+	end
+	-- leve balanço da fruta no alto
+	local carryRoll = CARRY_ROLL + math.sin(now * 3) * 0.04 * rig.carryW
+
+	local swingW, sp, sr, lean, yaw = 0, 0, 0, 0, 0
+	if isLocal then
+		local t = now - swingStart
+		if t >= 0 and t <= SWING_TIME then
+			sp, sr, lean, yaw = sampleSwing(t)
+			swingW = math.clamp(t / 0.03, 0, 1) * math.clamp((SWING_TIME - t) / 0.08, 0, 1)
+		end
+	end
+
+	applyArm(rig, rig.right, rig.carryW, carryRoll, swingW, sp, sr)
+	-- braço esquerdo acompanha o golpe (pegada com as duas mãos), um pouco menos
+	applyArm(rig, rig.left, rig.carryW, -carryRoll, swingW * 0.85, sp * 0.9, -sr)
+
+	local waist = rig.waist
+	if waist and rig.orig[waist] then
+		if swingW > 0.001 then
+			local k = rig.r6 and 0.5 or 1
+			waist.C0 = rotated(rig.orig[waist], CFrame.Angles(lean * swingW * k, yaw * swingW * k, 0))
+			rig.active[waist] = true
+		elseif rig.active[waist] then
+			waist.C0 = rig.orig[waist]
+			rig.active[waist] = nil
+		end
+	end
+end
+
+local function onStepped(_, dt)
+	local now = os.clock()
+	for _, plr in ipairs(Players:GetPlayers()) do
+		local character = plr.Character
+		if character and character.Parent then
+			local ok, err = pcall(stepCharacter, character, dt, plr == player, now)
+			if not ok then
+				warn("[AnimationController]", err)
+			end
+		end
+	end
+end
+
+----------------------------------------------------------------------
+-- Câmera: tremida + "soco" de FOV
+----------------------------------------------------------------------
+local function onRender(dt)
+	local camera = Workspace.CurrentCamera
+	if not camera then
+		return
+	end
+	if camera.CameraType == Enum.CameraType.Scriptable then
+		-- outra coisa controla a câmera (ex.: chocar ovo): tira nosso offset e espera
+		if appliedFov ~= 0 then
+			camera.FieldOfView -= appliedFov
+			appliedFov = 0
+		end
+		trauma, fovPunch = 0, 0
+		return
+	end
+	if trauma > 0 then
+		local now = os.clock()
+		local s = trauma * trauma
+		local rx = math.noise(now * 25, 1.3) * 0.022 * s
+		local ry = math.noise(now * 25, 7.1) * 0.022 * s
+		local rz = math.noise(now * 25, 13.7) * 0.03 * s
+		camera.CFrame = camera.CFrame * CFrame.Angles(rx, ry, rz)
+		trauma = math.max(0, trauma - dt * 3.2)
+	end
+	fovPunch *= math.exp(-dt * 14)
+	if math.abs(fovPunch) < 0.01 then
+		fovPunch = 0
+	end
+	if fovPunch ~= appliedFov then
+		camera.FieldOfView += fovPunch - appliedFov
+		appliedFov = fovPunch
+	end
+end
+
+----------------------------------------------------------------------
+-- API
+----------------------------------------------------------------------
+function AnimationController.Swing()
+	local now = os.clock()
+	-- não reinicia no meio do golpe forte (evita "teleporte" do braço)
+	if now - swingStart < 0.2 then
+		return
+	end
+	swingStart = now
+end
+
+function AnimationController.IsSwinging()
+	return os.clock() - swingStart <= SWING_TIME
+end
+
+-- chamado quando o golpe do jogador local acerta algo
+function AnimationController.HitFeedback(intensity)
+	intensity = intensity or 1
+	trauma = math.min(1, trauma + 0.45 * intensity)
+	fovPunch = math.min(fovPunch + 1.6 * intensity, 4)
+end
+
+function AnimationController.Init()
+	RunService.Stepped:Connect(onStepped)
+	RunService:BindToRenderStep("MachadoCameraPunch", Enum.RenderPriority.Camera.Value + 1, onRender)
+	local function onChar(character)
+		local old = rigs[character]
+		if old then
+			restoreRig(old)
+		end
+	end
+	player.CharacterRemoving:Connect(onChar)
+end
+
+return AnimationController
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="24">
           <Properties>
             <string name="Name">AxeController</string>
             <string name="Source"><![CDATA[--!nocheck
--- Controla o machado: clique (ou segure) para cortar a árvore mirada ou a mais próxima.
+-- Controla o machado: clique (ou segure) para cortar a árvore / tronco de treino mirado ou o mais próximo.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Remotes = require(Shared.Remotes)
+local AnimationController = require(script.Parent.AnimationController)
 
 local player = Players.LocalPlayer
 local mouse = player:GetMouse()
@@ -4097,9 +5126,21 @@ local loopRunning = false
 local lastSwing = 0
 local hooked = setmetatable({}, { __mode = "k" })
 
-local function findTree(part)
+local STUMP_RANGE = 14
+local STUMP_SCAN_INTERVAL = 1.5
+
+local function isTree(model)
+	return model:GetAttribute("TreeId") ~= nil
+end
+
+local function isMyStump(model)
+	return model:GetAttribute("TrainingStump") == true and model:GetAttribute("Owner") == player.UserId
+end
+
+-- sobe na hierarquia até achar a árvore ou o tronco de treino
+local function findTarget(part)
 	while part and part ~= workspace do
-		if part:IsA("Model") and part:GetAttribute("TreeId") then
+		if part:IsA("Model") and (isTree(part) or part:GetAttribute("TrainingStump") == true) then
 			return part
 		end
 		part = part.Parent
@@ -4107,39 +5148,88 @@ local function findTree(part)
 	return nil
 end
 
--- zonas ainda bloqueadas têm paredes locais em workspace.ZoneLocks (ver ZoneWalls)
+-- zona bloqueada por força: precisa de Strength >= Config.ZoneStrength[zona]
 local function isLocked(tree)
-	local locks = workspace:FindFirstChild("ZoneLocks")
-	return locks ~= nil and locks:FindFirstChild("Lock" .. tostring(tree:GetAttribute("Zone"))) ~= nil
+	local zone = tree:GetAttribute("Zone")
+	local req = Config.ZoneStrength and (Config.ZoneStrength[zone] or Config.ZoneStrength[tonumber(zone)])
+	if not req then
+		return false
+	end
+	return (player:GetAttribute("Strength") or 0) < req
 end
 
-local function targetTree()
+local function flatDist(model, root)
+	local p = model.WorldPivot.Position
+	return (Vector3.new(p.X, 0, p.Z) - Vector3.new(root.Position.X, 0, root.Position.Z)).Magnitude
+end
+
+-- valida um alvo e devolve a distância (ou nil se não serve)
+local function validDist(model, root)
+	if not model or not model.Parent then
+		return nil
+	end
+	if isTree(model) then
+		if not model:GetAttribute("Alive") or isLocked(model) then
+			return nil
+		end
+		local d = flatDist(model, root)
+		return d <= Config.ChopRange and d or nil
+	elseif isMyStump(model) then
+		if model:GetAttribute("Alive") == false then
+			return nil
+		end
+		local d = flatDist(model, root)
+		return d <= STUMP_RANGE and d or nil
+	end
+	return nil
+end
+
+-- cache dos troncos de treino do jogador (ficam dentro do terreno dele)
+local stumps = {}
+local lastScan = -math.huge
+local function myStumps()
+	local now = os.clock()
+	if now - lastScan < STUMP_SCAN_INTERVAL then
+		return stumps
+	end
+	lastScan = now
+	stumps = {}
+	for _, container in ipairs({ workspace:FindFirstChild("Plots"), workspace:FindFirstChild("TrainingStumps") }) do
+		for _, d in ipairs(container and container:GetDescendants() or {}) do
+			if d:IsA("Model") and isMyStump(d) then
+				table.insert(stumps, d)
+			end
+		end
+	end
+	return stumps
+end
+
+local function targetModel()
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	if not root then
 		return nil
 	end
-	local function inRange(tree)
-		local p = tree.WorldPivot.Position
-		local d = (Vector3.new(p.X, 0, p.Z) - Vector3.new(root.Position.X, 0, root.Position.Z)).Magnitude
-		return d <= Config.ChopRange
-	end
-	local aimed = findTree(mouse.Target)
-	if aimed and aimed:GetAttribute("Alive") and not isLocked(aimed) and inRange(aimed) then
+	-- 1) o que está sob o mouse
+	local aimed = findTarget(mouse.Target)
+	if aimed and validDist(aimed, root) then
 		return aimed
 	end
-	local trees = workspace:FindFirstChild("Trees")
-	if not trees then
-		return nil
-	end
+	-- 2) o mais próximo no alcance (árvores e o próprio tronco de treino)
 	local best, bestDist = nil, math.huge
-	for _, tree in ipairs(trees:GetChildren()) do
-		if tree:GetAttribute("Alive") and not isLocked(tree) then
-			local p = tree.WorldPivot.Position
-			local d = (Vector3.new(p.X, 0, p.Z) - Vector3.new(root.Position.X, 0, root.Position.Z)).Magnitude
-			if d <= Config.ChopRange and d < bestDist then
+	local trees = workspace:FindFirstChild("Trees")
+	if trees then
+		for _, tree in ipairs(trees:GetChildren()) do
+			local d = validDist(tree, root)
+			if d and d < bestDist then
 				best, bestDist = tree, d
 			end
+		end
+	end
+	for _, stump in ipairs(myStumps()) do
+		local d = validDist(stump, root)
+		if d and d < bestDist then
+			best, bestDist = stump, d
 		end
 	end
 	return best
@@ -4151,15 +5241,11 @@ local function swing(tool)
 		return
 	end
 	lastSwing = now
-	-- usa a animação padrão de "golpe" de ferramenta do Roblox
-	local anim = Instance.new("StringValue")
-	anim.Name = "toolanim"
-	anim.Value = "Slash"
-	anim.Parent = tool
-	game:GetService("Debris"):AddItem(anim, 1)
-	local tree = targetTree()
-	if tree then
-		Remotes.Chop:FireServer(tree)
+	-- golpe procedural (sem IDs de animação) — ver AnimationController
+	AnimationController.Swing()
+	local target = targetModel()
+	if target then
+		Remotes.Chop:FireServer(target)
 	end
 end
 
@@ -4211,7 +5297,7 @@ return AxeController
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="22">
+        <Item class="ModuleScript" referent="25">
           <Properties>
             <string name="Name">BossClient</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -4382,32 +5468,49 @@ return BossClient
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="23">
+        <Item class="ModuleScript" referent="26">
           <Properties>
             <string name="Name">Effects</string>
             <string name="Source"><![CDATA[--!nocheck
--- Efeitos visuais locais: números de dano, crescimento do ovo e moedas.
+-- Efeitos visuais locais: números de dano, crescimento do ovo, força e moedas.
 local TweenService = game:GetService("TweenService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Format = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Format"))
+local AnimationController = require(script.Parent.AnimationController)
 
 local Effects = {}
 
-local function floatingText(position, text, color)
+local function makeAnchor(position)
 	local anchor = Instance.new("Part")
+	anchor.Name = "FxAnchor"
 	anchor.Anchored = true
 	anchor.CanCollide = false
 	anchor.CanQuery = false
 	anchor.CanTouch = false
+	anchor.CastShadow = false
 	anchor.Transparency = 1
 	anchor.Size = Vector3.new(0.2, 0.2, 0.2)
-	anchor.CFrame = CFrame.new(position + Vector3.new(math.random(-15, 15) / 10, 0, math.random(-15, 15) / 10))
+	anchor.CFrame = CFrame.new(position)
 	anchor.Parent = workspace
+	return anchor
+end
+
+-- texto flutuante com "pop" de escala e arco aleatório
+-- opts: size (px), rise, life, pop (escala inicial), hold (hit-stop em s), bounce (bool), spread
+local function floatingText(position, text, color, opts)
+	opts = opts or {}
+	local spread = opts.spread or 1.5
+	local start = position + Vector3.new(math.random(-10, 10) / 10 * spread * 0.5, 0, math.random(-10, 10) / 10 * spread * 0.5)
+	local anchor = makeAnchor(start)
+
+	local w = opts.size or 160
 	local gui = Instance.new("BillboardGui")
-	gui.Size = UDim2.fromOffset(160, 50)
+	gui.Size = UDim2.fromOffset(w, w * 0.32)
 	gui.AlwaysOnTop = true
 	gui.LightInfluence = 0
+	gui.MaxDistance = 150
 	gui.Parent = anchor
 	local label = Instance.new("TextLabel")
 	label.Size = UDim2.fromScale(1, 1)
@@ -4416,36 +5519,123 @@ local function floatingText(position, text, color)
 	label.TextScaled = true
 	label.TextColor3 = color
 	label.Text = text
+	label.Rotation = math.random(-8, 8)
 	label.Parent = gui
 	local stroke = Instance.new("UIStroke")
-	stroke.Thickness = 2.5
+	stroke.Thickness = opts.stroke or 2.5
+	stroke.Color = color:Lerp(Color3.new(0, 0, 0), 0.75)
 	stroke.Parent = label
-	TweenService:Create(anchor, TweenInfo.new(0.9, Enum.EasingStyle.Quad), { CFrame = anchor.CFrame + Vector3.new(0, 4, 0) }):Play()
-	local fade = TweenService:Create(label, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { TextTransparency = 1 })
-	fade:Play()
-	TweenService:Create(stroke, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Transparency = 1 }):Play()
-	fade.Completed:Connect(function()
+	local scale = Instance.new("UIScale")
+	scale.Scale = opts.pop or 1.8
+	scale.Parent = label
+
+	local life = opts.life or 0.9
+	local hold = opts.hold or 0.06
+	local rise = opts.rise or 4
+	-- arco: sobe e desliza para o lado
+	local side = (math.random() < 0.5 and -1 or 1) * (0.6 + math.random() * 0.9) * spread
+	local cam = workspace.CurrentCamera
+	local rightVec = cam and cam.CFrame.RightVector or Vector3.new(1, 0, 0)
+
+	-- pop-in (o "hit-stop": fica grande por um instante e encolhe com overshoot)
+	task.delay(hold, function()
+		if scale.Parent then
+			TweenService:Create(scale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+		end
+	end)
+
+	local t0 = os.clock()
+	local conn
+	conn = RunService.RenderStepped:Connect(function()
+		local t = os.clock() - t0
+		if t >= life or not anchor.Parent then
+			conn:Disconnect()
+			anchor:Destroy()
+			return
+		end
+		local a = t / life
+		local y
+		if opts.bounce then
+			-- sobe rápido, quica uma vez e fica
+			local b = math.abs(math.sin(math.min(a * 1.6, 1) * math.pi * 1.5)) * (1 - math.min(a * 1.6, 1) * 0.6)
+			y = rise * (1 - (1 - math.min(a * 2, 1)) ^ 2) * 0.7 + b * rise * 0.3
+		else
+			y = rise * (1 - (1 - a) ^ 2)
+		end
+		local x = side * math.sin(a * math.pi * 0.5)
+		anchor.CFrame = CFrame.new(start + Vector3.new(0, y, 0) + rightVec * x)
+		local fadeA = math.clamp((a - 0.6) / 0.4, 0, 1)
+		label.TextTransparency = fadeA
+		stroke.Transparency = fadeA
+	end)
+end
+
+-- explosãozinha de partículas temporária
+local function burst(position, color, count)
+	local anchor = makeAnchor(position)
+	local att = Instance.new("Attachment")
+	att.Parent = anchor
+	local pe = Instance.new("ParticleEmitter")
+	pe.Enabled = false
+	pe.Color = ColorSequence.new(color, color:Lerp(Color3.new(1, 1, 1), 0.5))
+	pe.LightEmission = 0.8
+	pe.LightInfluence = 0
+	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.55), NumberSequenceKeypoint.new(1, 0) })
+	pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 0.6) })
+	pe.Lifetime = NumberRange.new(0.4, 0.8)
+	pe.Speed = NumberRange.new(10, 18)
+	pe.SpreadAngle = Vector2.new(180, 180)
+	pe.Acceleration = Vector3.new(0, -25, 0)
+	pe.Drag = 3
+	pe.Rotation = NumberRange.new(0, 360)
+	pe.RotSpeed = NumberRange.new(-200, 200)
+	pe.Parent = att
+	pe:Emit(count or 18)
+	task.delay(1.2, function()
 		anchor:Destroy()
 	end)
 end
 
-local coinSound
-local function playCoin()
-	if not coinSound then
-		coinSound = Instance.new("Sound")
-		coinSound.SoundId = "rbxasset://sounds/electronicpingshort.wav"
-		coinSound.Volume = 0.4
-		coinSound.Parent = workspace
+local sounds = {}
+local function play(name, id, volume, pitch)
+	local s = sounds[name]
+	if not s then
+		s = Instance.new("Sound")
+		s.Name = "Fx" .. name
+		s.SoundId = id
+		s.Volume = volume
+		s.Parent = workspace
+		sounds[name] = s
 	end
-	coinSound:Play()
+	s.PlaybackSpeed = pitch or 1
+	s:Play()
+end
+
+local function playCoin()
+	play("Coin", "rbxasset://sounds/electronicpingshort.wav", 0.4)
 end
 
 function Effects.Handle(kind, position, amount, ui)
 	if kind == "Damage" and position then
-		floatingText(position, "-" .. Format.Short(amount), Color3.fromRGB(255, 240, 120))
+		floatingText(position, "-" .. Format.Short(amount), Color3.fromRGB(255, 240, 120), { pop = 2, hold = 0.07, size = 150 })
+		AnimationController.HitFeedback(1)
 	elseif kind == "Growth" and position then
-		floatingText(position, "+" .. Format.Short(amount) .. " 🥚", Color3.fromRGB(140, 255, 140))
+		floatingText(position, "+" .. Format.Short(amount) .. " 🥚", Color3.fromRGB(140, 255, 140), { pop = 1.6, hold = 0.03, size = 170 })
 		playCoin()
+	elseif kind == "Strength" and position then
+		floatingText(position, "+" .. Format.Short(amount) .. " 💪", Color3.fromRGB(255, 150, 30), {
+			pop = 2.4,
+			hold = 0.08,
+			size = 230,
+			rise = 5,
+			life = 1.2,
+			bounce = true,
+			stroke = 3.5,
+			spread = 1,
+		})
+		burst(position, Color3.fromRGB(255, 150, 30), 20)
+		AnimationController.HitFeedback(0.7)
+		play("Strength", "rbxasset://sounds/electronicpingshort.wav", 0.35, 0.7 + math.random() * 0.1)
 	elseif kind == "Coins" then
 		ui.CoinPopup(amount)
 		playCoin()
@@ -4456,7 +5646,7 @@ return Effects
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="24">
+        <Item class="LocalScript" referent="27">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -4473,8 +5663,10 @@ local AxeController = require(Client.AxeController)
 local Effects = require(Client.Effects)
 local ZoneWalls = require(Client.ZoneWalls)
 local BossClient = require(Client.BossClient)
+local AnimationController = require(Client.AnimationController)
 
 UI.Init()
+AnimationController.Init()
 PetFollow.Init()
 AxeController.Init()
 BossClient.Init()
@@ -4507,7 +5699,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="25">
+        <Item class="ModuleScript" referent="28">
           <Properties>
             <string name="Name">PetFollow</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -4617,7 +5809,147 @@ return PetFollow
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="26">
+        <Item class="ModuleScript" referent="29">
+          <Properties>
+            <string name="Name">Sprint</string>
+            <string name="Source"><![CDATA[--!nocheck
+-- Correr segurando Shift (no celular: botão "Correr"). Usa fôlego que gasta enquanto corre
+-- e recarrega parado/andando, para os bosses continuarem sendo um desafio.
+local ContextActionService = game:GetService("ContextActionService")
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local player = Players.LocalPlayer
+
+local Sprint = {}
+
+local WALK_SPEED = 16
+local RUN_SPEED = 26
+local MAX_STAMINA = 4 -- segundos de corrida contínua
+local REGEN_PER_SEC = 1 -- recarga por segundo
+local REGEN_DELAY = 0.8 -- espera após parar de correr
+local FOV_RUN = 80
+
+local wantRun = false
+local stamina = MAX_STAMINA
+local lastRun = 0
+local baseFov = nil
+
+local gui, fill, frame
+
+local function buildGui()
+	gui = Instance.new("ScreenGui")
+	gui.Name = "SprintUI"
+	gui.ResetOnSpawn = false
+	gui.Parent = player:WaitForChild("PlayerGui")
+
+	frame = Instance.new("Frame")
+	frame.Size = UDim2.fromOffset(200, 16)
+	frame.Position = UDim2.new(0.5, 0, 1, -150)
+	frame.AnchorPoint = Vector2.new(0.5, 1)
+	frame.BackgroundColor3 = Color3.fromRGB(35, 35, 50)
+	frame.Visible = false
+	frame.Parent = gui
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(1, 0)
+	corner.Parent = frame
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = 3
+	stroke.Color = Color3.fromRGB(25, 25, 35)
+	stroke.Parent = frame
+
+	fill = Instance.new("Frame")
+	fill.Size = UDim2.fromScale(1, 1)
+	fill.BackgroundColor3 = Color3.fromRGB(90, 220, 255)
+	fill.Parent = frame
+	local fc = Instance.new("UICorner")
+	fc.CornerRadius = UDim.new(1, 0)
+	fc.Parent = fill
+
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.new(1, 0, 0, 22)
+	label.Position = UDim2.fromOffset(0, -24)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.FredokaOne
+	label.TextScaled = true
+	label.TextColor3 = Color3.new(1, 1, 1)
+	label.Text = "⚡ Fôlego"
+	label.Parent = frame
+	local ls = Instance.new("UIStroke")
+	ls.Thickness = 2
+	ls.Parent = label
+end
+
+local function humanoid()
+	local character = player.Character
+	return character and character:FindFirstChildOfClass("Humanoid")
+end
+
+local function onAction(_, state)
+	if state == Enum.UserInputState.Begin then
+		wantRun = true
+	elseif state == Enum.UserInputState.End or state == Enum.UserInputState.Cancel then
+		wantRun = false
+	end
+	return Enum.ContextActionResult.Pass
+end
+
+function Sprint.Init()
+	buildGui()
+	ContextActionService:BindAction("Correr", onAction, true, Enum.KeyCode.LeftShift, Enum.KeyCode.RightShift, Enum.KeyCode.ButtonL3)
+	ContextActionService:SetTitle("Correr", "Correr")
+	ContextActionService:SetPosition("Correr", UDim2.new(1, -170, 1, -170))
+
+	RunService.RenderStepped:Connect(function(dt)
+		local hum = humanoid()
+		if not hum or hum.Health <= 0 then
+			return
+		end
+		local camera = Workspace.CurrentCamera
+		if camera and not baseFov then
+			baseFov = camera.FieldOfView
+		end
+		local moving = hum.MoveDirection.Magnitude > 0.1
+		local running = wantRun and moving and stamina > 0
+		if running then
+			stamina = math.max(0, stamina - dt)
+			lastRun = os.clock()
+			if stamina <= 0 then
+				wantRun = false -- precisa soltar e apertar de novo
+			end
+		elseif os.clock() - lastRun > REGEN_DELAY then
+			stamina = math.min(MAX_STAMINA, stamina + REGEN_PER_SEC * dt)
+		end
+
+		-- só mexe na velocidade se nenhum outro sistema mudou o valor base
+		local target = running and RUN_SPEED or WALK_SPEED
+		if hum.WalkSpeed == WALK_SPEED or hum.WalkSpeed == RUN_SPEED or (hum.WalkSpeed > WALK_SPEED and hum.WalkSpeed < RUN_SPEED) then
+			hum.WalkSpeed = hum.WalkSpeed + (target - hum.WalkSpeed) * math.min(1, dt * 10)
+			if math.abs(hum.WalkSpeed - target) < 0.2 then
+				hum.WalkSpeed = target
+			end
+		end
+
+		if camera and baseFov then
+			local fovTarget = running and FOV_RUN or baseFov
+			camera.FieldOfView = camera.FieldOfView + (fovTarget - camera.FieldOfView) * math.min(1, dt * 6)
+		end
+
+		local ratio = stamina / MAX_STAMINA
+		fill.Size = UDim2.fromScale(ratio, 1)
+		fill.BackgroundColor3 = ratio < 0.25 and Color3.fromRGB(255, 90, 90) or Color3.fromRGB(90, 220, 255)
+		frame.Visible = ratio < 0.999
+	end)
+end
+
+return Sprint
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="30">
           <Properties>
             <string name="Name">UI</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -4669,6 +6001,96 @@ local panels = {}
 local shopTab = "Axes"
 local deleteMode = false
 local giftReadyAt = 0
+local isTouch = UserInputService.TouchEnabled and not UserInputService.MouseEnabled
+local inBase = false -- dentro do próprio terreno
+
+----------------------------------------------------------------------
+-- Força e treino (tudo protegido contra nil: funciona antes/depois do servidor novo)
+----------------------------------------------------------------------
+local function getStrength()
+	return player:GetAttribute("Strength") or (data and data.Strength) or 0
+end
+
+local function trainLevels()
+	return Config.Training and Config.Training.levels
+end
+
+local function getTrainLevel()
+	return player:GetAttribute("TrainLevel") or (data and data.TrainLevel) or 1
+end
+
+local function levelGain(lvl)
+	if type(lvl) == "number" then
+		return lvl
+	end
+	return type(lvl) == "table" and (lvl.gain or lvl.strength or lvl[1]) or nil
+end
+
+local function levelPrice(lvl)
+	return type(lvl) == "table" and (lvl.cost or lvl.price or lvl[2]) or nil
+end
+
+-- Força por golpe: o servidor já manda com machado/renascimento/pets aplicados.
+local function trainGain()
+	if data and data.TrainGain then
+		return data.TrainGain
+	end
+	local levels = trainLevels()
+	return levels and levelGain(levels[getTrainLevel()]) or nil
+end
+
+-- Preço do próximo nível (nil = nível máximo ou desconhecido).
+local function trainNextCost()
+	local level = getTrainLevel()
+	if data and data.TrainLevel ~= nil and data.TrainLevel == level then
+		return data.TrainNextCost
+	end
+	local levels = trainLevels()
+	return levels and levelPrice(levels[level + 1]) or nil
+end
+
+local function zoneStrength(i)
+	local list = (data and data.ZoneStrength) or Config.ZoneStrength
+	if list and list[i] then
+		return list[i]
+	end
+	local zone = Config.Zones[i]
+	return zone and zone.strength or nil
+end
+
+local function hasZoneStrength()
+	return zoneStrength(1) ~= nil
+end
+
+local function zoneUnlocked(i, strength)
+	local req = zoneStrength(i)
+	if req then
+		return (strength or getStrength()) >= req
+	end
+	return data ~= nil and data.Zones ~= nil and data.Zones[tostring(i)] == true
+end
+
+-- Primeira zona ainda trancada pela Força (índice, força pedida) ou nil.
+local function nextLockedZone(strength)
+	strength = strength or getStrength()
+	for i in ipairs(Config.Zones) do
+		local req = zoneStrength(i)
+		if req and strength < req then
+			return i, req
+		end
+	end
+	return nil
+end
+
+local function unlockedCount(strength)
+	local n = 0
+	for i in ipairs(Config.Zones) do
+		if zoneUnlocked(i, strength) then
+			n += 1
+		end
+	end
+	return n
+end
 
 ----------------------------------------------------------------------
 -- Ações
@@ -4867,7 +6289,8 @@ end
 ----------------------------------------------------------------------
 -- Loja
 ----------------------------------------------------------------------
-local function shopRow(list, order, swatch, title, subtitle, buttonText, buttonColor, onClick)
+-- isInfo = true: no lugar do botão aparece só uma etiqueta (sem clique).
+local function shopRow(list, order, swatch, title, subtitle, buttonText, buttonColor, onClick, isInfo)
 	local row = new("Frame", {
 		Size = UDim2.new(1, -14, 0, 84),
 		BackgroundColor3 = Color3.new(1, 1, 1),
@@ -4903,6 +6326,10 @@ local function shopRow(list, order, swatch, title, subtitle, buttonText, buttonC
 		StrokeThickness = 2.5,
 		Parent = row,
 	})
+	if isInfo then
+		local pill = Widgets.pill({ Text = buttonText, Color = buttonColor, Size = UDim2.fromOffset(172, 52), Position = UDim2.new(1, -12, 0.5, 0), AnchorPoint = Vector2.new(1, 0.5), Parent = row })
+		return row, pill
+	end
 	local b = button({ Text = buttonText, Color = buttonColor, Size = UDim2.fromOffset(172, 58), Position = UDim2.new(1, -12, 0.5, 0), AnchorPoint = Vector2.new(1, 0.5), Parent = row })
 	if onClick then
 		b.MouseButton1Click:Connect(onClick)
@@ -4938,7 +6365,12 @@ local function buildShop()
 			else
 				text, color = "🔒", GRAY
 			end
-			local _, b = shopRow(list, i, { color = axe.color, emoji = "🪓" }, axe.name, "Dano: " .. Format.Short(axe.damage) .. " por golpe", text, color, click)
+			local subtitle = "Dano: " .. Format.Short(axe.damage) .. " por golpe"
+			local trainMult = Config.AxeTrainMult and Config.AxeTrainMult[i]
+			if trainMult then
+				subtitle ..= " • Treino x" .. tostring(trainMult)
+			end
+			local _, b = shopRow(list, i, { color = axe.color, emoji = "🪓" }, axe.name, subtitle, text, color, click)
 			if i == data.Axe + 1 then
 				table.insert(panel.prices, { button = b, price = axe.price })
 			end
@@ -4976,27 +6408,57 @@ local function buildShop()
 				table.insert(panel.prices, { button = b, price = egg.price })
 			end
 		end
-	else
-		for i, zone in ipairs(Config.Zones) do
-			local key = tostring(i)
+	elseif shopTab == "Train" then
+		local levels = trainLevels()
+		if not levels then
+			label({ Size = UDim2.new(1, -20, 0, 40), Text = "Treino em breve! 🪓", TextColor3 = GOLD, StrokeThickness = 3, Parent = list })
+			return
+		end
+		local level = getTrainLevel()
+		local axeMult = (Config.AxeTrainMult and Config.AxeTrainMult[data.Axe]) or 1
+		for i, lvl in ipairs(levels) do
 			local text, color, click
-			local buyable = false
-			if data.Zones[key] then
-				text, color = "✔ Liberada", GRAY
-			elseif data.Zones[tostring(i - 1)] then
-				buyable = true
-				text = "$" .. Format.Short(zone.price)
-				color = coins >= zone.price and GREEN or RED
+			local price = levelPrice(lvl) or 0
+			if i < level then
+				text, color = "✔ Tem", GRAY
+			elseif i == level then
+				text, color = "Atual", BLUE
+			elseif i == level + 1 then
+				text = "$" .. Format.Short(price)
+				color = coins >= price and GREEN or RED
 				click = function()
-					action("BuyZone", i)
+					action("UpgradeTraining")
 				end
 			else
 				text, color = "🔒", GRAY
 			end
-			local _, b = shopRow(list, i, { color = zone.ground, emoji = "🌲" }, zone.name, ("%s: +%s • Vida da árvore: %s"):format(zone.fruit, Format.Short(zone.fruitValue), Format.Short(zone.treeHP)), text, color, click)
-			if buyable then
-				table.insert(panel.prices, { button = b, price = zone.price })
+			local gain = levelGain(lvl) or 0
+			local subtitle = ("+%s Força por golpe"):format(Format.Short(gain))
+			if axeMult ~= 1 then
+				subtitle ..= (" • com seu machado: +%s"):format(Format.Short(gain * axeMult))
 			end
+			local _, b = shopRow(list, i, { color = Color3.fromRGB(255, 190, 110), emoji = "💪" }, "Treino Nível " .. i, subtitle, text, color, click)
+			if i == level + 1 then
+				table.insert(panel.prices, { button = b, price = price })
+			end
+		end
+	else
+		-- Zonas: liberadas pela Força (só informação, sem compra)
+		local strength = getStrength()
+		panel.zoneCount = unlockedCount(strength)
+		for i, zone in ipairs(Config.Zones) do
+			local req = zoneStrength(i)
+			local unlocked = zoneUnlocked(i, strength)
+			local text, color
+			if unlocked then
+				text, color = "✔ Liberada", GREEN
+			else
+				text, color = "🔒 Trancada", GRAY
+			end
+			local hp = (Config.ZoneTreeHP and Config.ZoneTreeHP[i]) or zone.treeHP
+			local info = ("%s +%s • Vida: %s"):format(zone.fruit, Format.Short(zone.fruitValue), Format.Short(hp))
+			local subtitle = req and (("💪 %s de Força • %s"):format(Format.Short(req), info)) or info
+			shopRow(list, i, { color = zone.ground, emoji = "🌲" }, zone.name, subtitle, text, color, nil, true)
 		end
 	end
 end
@@ -5017,9 +6479,9 @@ end
 local function createShop()
 	local panel = makePanel("Shop", "🛒 Loja", GREEN)
 	local tabs = {}
-	local tabDefs = { { "Axes", "Machados", "🪓" }, { "Eggs", "Ovos", "🥚" }, { "Zones", "Zonas", "🌲" } }
+	local tabDefs = { { "Axes", "Machados", "🪓" }, { "Eggs", "Ovos", "🥚" }, { "Train", "Treino", "💪" }, { "Zones", "Zonas", "🌲" } }
 	for i, def in ipairs(tabDefs) do
-		local tab = button({ Text = def[2], Icon = def[3], Color = GRAY, Size = UDim2.fromOffset(180, 46), Position = UDim2.fromOffset(8 + (i - 1) * 194, 0), Parent = panel.body })
+		local tab = button({ Text = def[2], Icon = def[3], Color = GRAY, Size = UDim2.fromOffset(152, 46), Position = UDim2.fromOffset(4 + (i - 1) * 162, 0), Parent = panel.body })
 		tab.MouseButton1Click:Connect(function()
 			shopTab = def[1]
 			buildShop()
@@ -5230,8 +6692,9 @@ local function createRebirth()
 	panel.count = label({ Size = UDim2.new(1, -20, 0, 30), Position = UDim2.fromOffset(10, 8), Text = "", StrokeThickness = 3, Parent = card })
 	panel.mult = label({ Size = UDim2.new(1, -20, 0, 56), Position = UDim2.fromOffset(10, 44), Text = "", TextColor3 = GOLD, StrokeThickness = 3.5, Parent = card })
 	label({ Size = UDim2.new(1, -20, 0, 18), Position = UDim2.fromOffset(10, 100), Text = "bônus de moedas, dano e crescimento", TextColor3 = Color3.fromRGB(200, 170, 255), StrokeThickness = 2, Parent = card })
-	label({ Size = UDim2.new(1, -20, 0, 30), Position = UDim2.fromOffset(10, 134), Text = "❌ Você PERDE: moedas, machado e zonas", TextColor3 = Color3.fromRGB(255, 120, 120), StrokeThickness = 3, Parent = panel.body })
+	label({ Size = UDim2.new(1, -20, 0, 30), Position = UDim2.fromOffset(10, 134), Text = "❌ Você PERDE: moedas, machado, 💪 Força e 🪓 Treino", TextColor3 = Color3.fromRGB(255, 120, 120), StrokeThickness = 3, Parent = panel.body })
 	label({ Size = UDim2.new(1, -20, 0, 30), Position = UDim2.fromOffset(10, 170), Text = "✅ Você MANTÉM: pets, ovos e índice", TextColor3 = MONEY_GREEN, StrokeThickness = 3, Parent = panel.body })
+	label({ Size = UDim2.new(1, -20, 0, 24), Position = UDim2.fromOffset(10, 208), Text = "As zonas trancam de novo até você treinar a Força.", TextColor3 = Color3.fromRGB(255, 200, 140), StrokeThickness = 2.5, Parent = panel.body })
 	panel.confirm = button({ Text = "RENASCER", Icon = "♻️", Color = PURPLE, Size = UDim2.fromOffset(300, 66), Position = UDim2.new(0.5, 0, 1, -6), AnchorPoint = Vector2.new(0.5, 1), Parent = panel.body })
 	panel.confirm.MouseButton1Click:Connect(function()
 		action("Rebirth")
@@ -5378,7 +6841,7 @@ local function createHud()
 	-- Dinheiro (canto inferior esquerdo)
 	local money = new("Frame", {
 		Name = "Money",
-		Size = UDim2.fromOffset(360, 128),
+		Size = UDim2.fromOffset(360, 170),
 		Position = UDim2.new(0, 16, 1, -12),
 		AnchorPoint = Vector2.new(0, 1),
 		BackgroundTransparency = 1,
@@ -5411,10 +6874,47 @@ local function createHud()
 		StrokeThickness = 3,
 		Parent = money,
 	})
-	label({ Size = UDim2.fromOffset(34, 34), Position = UDim2.fromOffset(16, 92), Text = "🪓", StrokeThickness = 0, Parent = money })
+	-- Força: número laranja grande + "+X/golpe" logo ao lado
+	local strengthRow = new("Frame", {
+		Name = "StrengthRow",
+		Size = UDim2.fromOffset(360, 46),
+		Position = UDim2.fromOffset(0, 88),
+		BackgroundTransparency = 1,
+		Parent = money,
+	}, {
+		new("UIScale", { Name = "Bounce" }),
+		new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }),
+	})
+	refs.strengthRow = strengthRow
+	label({ Size = UDim2.fromOffset(48, 46), Text = "💪", Rotation = -8, StrokeThickness = 0, LayoutOrder = 1, Parent = strengthRow })
+	refs.strength = label({
+		Size = UDim2.fromOffset(0, 44),
+		AutomaticSize = Enum.AutomaticSize.X,
+		TextScaled = false,
+		TextSize = 40,
+		Text = "0",
+		TextColor3 = Color3.fromRGB(255, 165, 40),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		StrokeThickness = 3.5,
+		LayoutOrder = 2,
+		Parent = strengthRow,
+	})
+	refs.strengthGain = label({
+		Size = UDim2.fromOffset(0, 26),
+		AutomaticSize = Enum.AutomaticSize.X,
+		TextScaled = false,
+		TextSize = 22,
+		Text = "",
+		TextColor3 = Color3.fromRGB(255, 215, 150),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		StrokeThickness = 2.5,
+		LayoutOrder = 3,
+		Parent = strengthRow,
+	})
+	label({ Size = UDim2.fromOffset(34, 34), Position = UDim2.fromOffset(16, 134), Text = "🪓", StrokeThickness = 0, Parent = money })
 	refs.stats = label({
 		Size = UDim2.fromOffset(310, 26),
-		Position = UDim2.fromOffset(54, 96),
+		Position = UDim2.fromOffset(54, 138),
 		Text = "",
 		TextXAlignment = Enum.TextXAlignment.Left,
 		StrokeThickness = 3,
@@ -5539,6 +7039,50 @@ local function createHud()
 	refs.eggGradient = new("UIGradient", { Color = Widgets.shade(Color3.fromRGB(255, 195, 40)), Rotation = 90, Parent = refs.eggFill })
 	refs.eggText = label({ Size = UDim2.new(1, -90, 0, 30), Position = UDim2.new(0.5, 20, 0.5, 0), AnchorPoint = Vector2.new(0.5, 0.5), Text = "", StrokeThickness = 3, ZIndex = 2, Parent = bar })
 	refs.eggIcon = label({ Size = UDim2.fromOffset(70, 70), Position = UDim2.new(0, -22, 0.5, 0), AnchorPoint = Vector2.new(0, 0.5), Text = "🥚", Rotation = -10, StrokeThickness = 0, ZIndex = 3, Parent = egg })
+
+	-- Cartão do treino (aparece perto do seu tronco de treino)
+	local card = new("Frame", {
+		Name = "TrainCard",
+		Size = UDim2.fromOffset(340, 196),
+		Position = UDim2.new(1, -16, 1, -16),
+		AnchorPoint = Vector2.new(1, 1),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		Visible = false,
+		Parent = gui,
+	}, {
+		corner(20),
+		border(4.5),
+		Widgets.gradient(Color3.fromRGB(255, 246, 228), Color3.fromRGB(255, 205, 150)),
+		new("UIScale", { Name = "Pop" }),
+	})
+	refs.trainCard = card
+	-- faixa do título
+	local head = new("Frame", {
+		Name = "Head",
+		Size = UDim2.new(1, -16, 0, 40),
+		Position = UDim2.fromOffset(8, 8),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		Parent = card,
+	}, { corner(14), border(3), new("UIGradient", { Color = Widgets.shade(ORANGE), Rotation = 90 }) })
+	refs.trainTitle = label({ Size = UDim2.new(1, -16, 0, 30), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), Text = "🪓 Treino Nível 1", StrokeThickness = 3, Parent = head })
+	local trainBar, setBar = Widgets.progressBar({ Size = UDim2.new(1, -24, 0, 32), Position = UDim2.fromOffset(12, 56), Color = ORANGE, Parent = card })
+	refs.trainBar = trainBar
+	refs.setTrainBar = setBar
+	refs.trainNext = label({ Size = UDim2.new(1, -24, 0, 22), Position = UDim2.fromOffset(12, 92), Text = "", TextColor3 = GOLD, StrokeThickness = 2.5, Parent = card })
+	refs.trainGain = label({ Size = UDim2.new(1, -24, 0, 22), Position = UDim2.fromOffset(12, 116), Text = "", TextColor3 = Color3.fromRGB(255, 225, 190), StrokeThickness = 2.5, Parent = card })
+	local upgrade = button({ Name = "Upgrade", Text = "Melhorar treino", Icon = "⬆️", Color = GREEN, Size = UDim2.new(1, -24, 0, 46), Position = UDim2.new(0.5, 0, 1, -8), AnchorPoint = Vector2.new(0.5, 1), Parent = card })
+	upgrade.MouseButton1Click:Connect(function()
+		local cost = trainNextCost()
+		local coins = player:GetAttribute("Coins") or (data and data.Coins) or 0
+		if cost and coins < cost then
+			UI.Toast(("Faltam $%s para melhorar o treino!"):format(Format.Short(cost - coins)), Color3.fromRGB(255, 140, 120))
+			return
+		end
+		action("UpgradeTraining")
+	end)
+	refs.trainUpgrade = upgrade
+	refs.trainMax = Widgets.pill({ Text = "⭐ TREINO NO MÁXIMO!", Color = GOLD, Size = UDim2.new(1, -24, 0, 46), Position = UDim2.new(0.5, 0, 1, -8), AnchorPoint = Vector2.new(0.5, 1), Parent = card })
+	refs.trainMax.Visible = false
 end
 
 ----------------------------------------------------------------------
@@ -5633,7 +7177,112 @@ local function refreshCoins()
 	refs.cps.Text = "+$" .. Format.Short(cps) .. "/s"
 end
 
-local isTouch = UserInputService.TouchEnabled and not UserInputService.MouseEnabled
+local lastStrength = nil
+local function refreshStrength()
+	if not refs.strength then
+		return
+	end
+	local strength = getStrength()
+	refs.strength.Text = Format.Short(strength)
+	local gain = trainGain()
+	refs.strengthGain.Text = gain and ("+%s/golpe"):format(Format.Short(gain)) or ""
+	-- "pulo" quando a Força aumenta
+	if lastStrength and strength > lastStrength then
+		local scale = refs.strengthRow:FindFirstChild("Bounce")
+		if scale then
+			scale.Scale = 1.12
+			TweenService:Create(scale, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+		end
+	end
+	lastStrength = strength
+end
+
+local function refreshTrainCard()
+	local card = refs.trainCard
+	if not card or not card.Visible then
+		return
+	end
+	local strength = getStrength()
+	local level = getTrainLevel()
+	refs.trainTitle.Text = ("🪓 Treino Nível %d"):format(level)
+	local zoneIndex, req = nextLockedZone(strength)
+	if zoneIndex then
+		local prev = zoneIndex > 1 and (zoneStrength(zoneIndex - 1) or 0) or 0
+		local ratio = (req > prev) and (strength - prev) / (req - prev) or 1
+		refs.setTrainBar(ratio, ("💪 %s / %s"):format(Format.Short(strength), Format.Short(req)), ORANGE)
+		refs.trainNext.Text = ("Próxima zona: %s 💪 %s"):format(Config.Zones[zoneIndex].name, Format.Short(req))
+	else
+		refs.setTrainBar(1, "💪 " .. Format.Short(strength), GREEN)
+		refs.trainNext.Text = hasZoneStrength() and "Todas as zonas liberadas! 🌲" or ""
+	end
+	local gain = trainGain()
+	refs.trainGain.Text = gain and ("+%s Força por golpe no tronco"):format(Format.Short(gain)) or "Golpeie o tronco para ganhar Força!"
+	local cost = trainNextCost()
+	local maxed = cost == nil
+	refs.trainUpgrade.Visible = not maxed
+	refs.trainMax.Visible = maxed and (data ~= nil and (data.TrainLevel ~= nil or trainLevels() ~= nil))
+	if cost then
+		local coins = player:GetAttribute("Coins") or (data and data.Coins) or 0
+		refs.trainUpgrade.Label.Text = "Melhorar treino $" .. Format.Short(cost)
+		Widgets.setButtonColor(refs.trainUpgrade, coins >= cost and GREEN or RED)
+	end
+end
+
+local function showTrainCard(visible)
+	local card = refs.trainCard
+	if not card or card.Visible == visible then
+		return
+	end
+	card.Visible = visible
+	if visible then
+		local pop = card:FindFirstChild("Pop")
+		if pop then
+			pop.Scale = 0.6
+			TweenService:Create(pop, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+		end
+		refreshTrainCard()
+	end
+end
+
+-- Tronco de treino do jogador: Model em workspace.Plots com TrainingStump == true e Owner == UserId.
+local trainStump = nil
+local lastStumpSearch = 0
+local function isMine(inst)
+	local owner = inst:GetAttribute("Owner")
+	return owner == player.UserId or owner == tostring(player.UserId)
+end
+
+local function findTrainStump()
+	if trainStump and trainStump:IsDescendantOf(Workspace) and isMine(trainStump) then
+		return trainStump
+	end
+	trainStump = nil
+	if os.clock() - lastStumpSearch < 1.5 then
+		return nil
+	end
+	lastStumpSearch = os.clock()
+	local folder = Workspace:FindFirstChild("Plots")
+	if not folder then
+		return nil
+	end
+	for _, d in ipairs(folder:GetDescendants()) do
+		if d:IsA("Model") and d:GetAttribute("TrainingStump") == true and isMine(d) then
+			trainStump = d
+			return d
+		end
+	end
+	return nil
+end
+
+-- Terreno (filho direto de workspace.Plots) que contém o tronco
+local function stumpPlot(stump)
+	local folder = Workspace:FindFirstChild("Plots")
+	local node = stump
+	while node and node.Parent and node.Parent ~= folder do
+		node = node.Parent
+	end
+	return (node and node.Parent == folder) and node or nil
+end
 
 -- Instrução do topo: muda conforme o que o jogador deve fazer agora.
 local function refreshBanner()
@@ -5653,8 +7302,14 @@ local function refreshBanner()
 		text, color = "LEVE A FRUTA ATÉ O SEU NINHO!", Color3.new(1, 1, 1)
 		sub = ("🍎 %s  (+%s)"):format(name or carrying, value or "?")
 	else
-		text = isTouch and "TOQUE E SEGURE PARA CORTAR A ÁRVORE!" or "SEGURE O CLIQUE PARA CORTAR A ÁRVORE!"
-		color = Color3.new(1, 1, 1)
+		local zoneIndex, req = nextLockedZone()
+		if zoneIndex and inBase then
+			text, color = "TREINE SUA FORÇA NO TRONCO!", Color3.fromRGB(255, 175, 60)
+			sub = ("💪 %s / %s para liberar %s"):format(Format.Short(getStrength()), Format.Short(req), Config.Zones[zoneIndex].name)
+		else
+			text = isTouch and "TOQUE E SEGURE PARA CORTAR A ÁRVORE!" or "SEGURE O CLIQUE PARA CORTAR A ÁRVORE!"
+			color = Color3.new(1, 1, 1)
+		end
 	end
 	-- durante a perseguição do chefe o aviso dele (BossClient) ocupa o topo
 	local chased = player:GetAttribute("ChasedBy") ~= nil
@@ -5677,6 +7332,8 @@ function UI.Update(newData)
 	refs.eggText.Text = ratio >= 1 and "PRONTO! Volte ao ninho!" or (("%s  %s / %s"):format(egg.name, Format.Short(data.Growth), Format.Short(data.EggRequired)))
 	refs.stats.Text = ("%s  •  ⚔ %s  •  x%s"):format(Config.Axes[data.Axe].name, Format.Short(data.Damage), tostring(data.Mult))
 	refreshCoins()
+	refreshStrength()
+	refreshTrainCard()
 	refreshBanner()
 	if currentPanel and panels[currentPanel] then
 		panels[currentPanel].build()
@@ -5704,8 +7361,19 @@ function UI.Init()
 			uiScale.Scale = math.clamp(math.min(size.X / 1100, size.Y / 720), 0.55, 1.15)
 		end
 		-- a barra do ovo fica sempre ~76px reais acima da barra de itens do Roblox (que não escala)
+		local eggOffset = math.max(86, 78 / uiScale.Scale)
 		if refs.egg then
-			refs.egg.Position = UDim2.new(0.5, 0, 1, -math.max(86, 78 / uiScale.Scale))
+			refs.egg.Position = UDim2.new(0.5, 0, 1, -eggOffset)
+		end
+		-- no celular o canto direito tem o botão de pular: o cartão fica acima da barra do ovo
+		if refs.trainCard then
+			if isTouch then
+				refs.trainCard.AnchorPoint = Vector2.new(0.5, 1)
+				refs.trainCard.Position = UDim2.new(0.5, 0, 1, -(eggOffset + 62))
+			else
+				refs.trainCard.AnchorPoint = Vector2.new(1, 1)
+				refs.trainCard.Position = UDim2.new(1, -16, 1, -16)
+			end
 		end
 	end
 
@@ -5728,12 +7396,60 @@ function UI.Init()
 		elseif currentPanel == "Rebirth" then
 			buildRebirth()
 		end
+		refreshTrainCard()
+	end)
+	player:GetAttributeChangedSignal("Strength"):Connect(function()
+		refreshStrength()
+		refreshTrainCard()
+		refreshBanner()
+		-- a lista de zonas só é refeita quando alguma zona libera/tranca
+		local shop = panels.Shop
+		if currentPanel == "Shop" and shopTab == "Zones" and shop and shop.zoneCount ~= unlockedCount() then
+			buildShop()
+		end
+	end)
+	player:GetAttributeChangedSignal("TrainLevel"):Connect(function()
+		refreshStrength()
+		refreshTrainCard()
+		if currentPanel == "Shop" and shopTab == "Train" then
+			buildShop()
+		end
 	end)
 	player:GetAttributeChangedSignal("CPS"):Connect(refreshCoins)
 	player:GetAttributeChangedSignal("Carrying"):Connect(refreshBanner)
 	player:GetAttributeChangedSignal("ChasedBy"):Connect(refreshBanner)
 	refreshCoins()
+	refreshStrength()
 	refreshBanner()
+
+	-- perto do tronco de treino? dentro do terreno? (a cada 0,25 s)
+	task.spawn(function()
+		local range = (Config.Training and Config.Training.range) or 14
+		while gui.Parent do
+			local near, base = false, false
+			local character = player.Character
+			local root = character and character:FindFirstChild("HumanoidRootPart")
+			if root then
+				local stump = findTrainStump()
+				if stump then
+					local pivot = stump:GetPivot().Position
+					near = (root.Position - pivot).Magnitude <= range + 2
+				end
+				local plot = (stump and stumpPlot(stump)) or findHomePlot()
+				local pad = plot and plotPad(plot)
+				if pad then
+					local offset = pad.CFrame:PointToObjectSpace(root.Position)
+					base = math.abs(offset.X) <= pad.Size.X / 2 + 4 and math.abs(offset.Z) <= pad.Size.Z / 2 + 4 and math.abs(offset.Y) < 30
+				end
+			end
+			showTrainCard(near and data ~= nil)
+			if base ~= inBase then
+				inBase = base
+				refreshBanner()
+			end
+			task.wait(0.25)
+		end
+	end)
 
 	-- lembra em qual ninho o personagem nasce (para o botão 🏠 Base)
 	if player.Character then
@@ -5768,7 +7484,7 @@ return UI
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="27">
+        <Item class="ModuleScript" referent="31">
           <Properties>
             <string name="Name">Widgets</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -5953,6 +7669,104 @@ function Widgets.setButtonColor(button, color)
 	end
 end
 
+-- "Etiqueta" colorida (não clicável) no mesmo estilo dos botões: degradê, borda grossa e brilho.
+function Widgets.pill(props)
+	local color = props.Color or Color3.fromRGB(150, 155, 170)
+	local radius = props.Radius or 12
+	local pill = new("Frame", {
+		Name = props.Name or "Pill",
+		Size = props.Size or UDim2.fromOffset(140, 44),
+		Position = props.Position or UDim2.new(),
+		AnchorPoint = props.AnchorPoint or Vector2.zero,
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		LayoutOrder = props.LayoutOrder or 0,
+		ZIndex = props.ZIndex or 1,
+		Parent = props.Parent,
+	}, {
+		Widgets.corner(radius),
+		Widgets.border(props.BorderThickness or 3.5),
+		new("UIGradient", { Name = "Gradient", Color = Widgets.shade(color), Rotation = 90 }),
+	})
+	new("Frame", {
+		Name = "Shine",
+		Size = UDim2.new(1, -8, 0.42, 0),
+		Position = UDim2.fromOffset(4, 3),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BackgroundTransparency = 0.72,
+		BorderSizePixel = 0,
+		ZIndex = pill.ZIndex,
+		Parent = pill,
+	}, { Widgets.corner(math.max(4, radius - 3)) })
+	Widgets.label({
+		Name = "Label",
+		Size = UDim2.new(1, -14, 0.66, 0),
+		Position = UDim2.fromScale(0.5, 0.5),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Text = props.Text or "",
+		ZIndex = pill.ZIndex + 1,
+		StrokeThickness = props.StrokeThickness or 3,
+		Parent = pill,
+	})
+	return pill
+end
+
+-- Barra de progresso "gordinha": fundo escuro, preenchimento com degradê e texto por cima.
+-- Retorna o quadro e uma função set(ratio, texto, cor).
+function Widgets.progressBar(props)
+	local radius = props.Radius or 14
+	local bar = new("Frame", {
+		Name = props.Name or "ProgressBar",
+		Size = props.Size or UDim2.fromOffset(300, 32),
+		Position = props.Position or UDim2.new(),
+		AnchorPoint = props.AnchorPoint or Vector2.zero,
+		BackgroundColor3 = Color3.fromRGB(45, 45, 70),
+		Parent = props.Parent,
+	}, { Widgets.corner(radius), Widgets.border(props.BorderThickness or 3.5) })
+	local fill = new("Frame", {
+		Name = "Fill",
+		Size = UDim2.fromScale(0, 1),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		Parent = bar,
+	}, { Widgets.corner(radius) })
+	local gradient = new("UIGradient", { Color = Widgets.shade(props.Color or Color3.fromRGB(255, 150, 30)), Rotation = 90, Parent = fill })
+	new("Frame", {
+		Name = "Shine",
+		Size = UDim2.new(1, -8, 0.38, 0),
+		Position = UDim2.fromOffset(4, 3),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BackgroundTransparency = 0.75,
+		BorderSizePixel = 0,
+		Parent = fill,
+	}, { Widgets.corner(math.max(4, radius - 4)) })
+	local text = Widgets.label({
+		Name = "Text",
+		Size = UDim2.new(1, -16, 0.72, 0),
+		Position = UDim2.fromScale(0.5, 0.5),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Text = "",
+		ZIndex = 2,
+		StrokeThickness = 2.5,
+		Parent = bar,
+	})
+	local last = -1
+	local function set(ratio, label, color)
+		ratio = math.clamp(ratio or 0, 0, 1)
+		-- abaixo de ~5% o canto arredondado deforma; esconde o preenchimento
+		fill.Visible = ratio > 0.04
+		if math.abs(ratio - last) > 0.001 then
+			last = ratio
+			TweenService:Create(fill, TweenInfo.new(0.25, Enum.EasingStyle.Quad), { Size = UDim2.fromScale(ratio, 1) }):Play()
+		end
+		if label then
+			text.Text = label
+		end
+		if color then
+			gradient.Color = Widgets.shade(color)
+		end
+	end
+	return bar, set
+end
+
 -- ViewportFrame mostrando um pet (ou um ovo).
 function Widgets.petViewport(def, props)
 	local vf = new("ViewportFrame", {
@@ -6032,7 +7846,7 @@ return Widgets
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="28">
+        <Item class="ModuleScript" referent="32">
           <Properties>
             <string name="Name">ZoneWalls</string>
             <string name="Source"><![CDATA[--!nocheck

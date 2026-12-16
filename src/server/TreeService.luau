@@ -314,11 +314,12 @@ function TreeService.Chop(player, tree)
 		return
 	end
 	local zoneIndex = tree:GetAttribute("Zone")
-	if not data.Zones[tostring(zoneIndex)] then
+	local need = S.Game.ZoneStrength(zoneIndex)
+	if (data.Strength or 0) < need then
 		-- evita spam de aviso enquanto o jogador segura o clique
 		if not lastLockedNotice[player] or now - lastLockedNotice[player] > 3 then
 			lastLockedNotice[player] = now
-			S.Game.Notify(player, "🔒 Desbloqueie " .. Config.Zones[zoneIndex].name .. " na Loja!", Color3.fromRGB(255, 90, 90))
+			S.Game.Notify(player, ("💪 Você precisa de %s de Força para cortar aqui! Treine na sua base."):format(Format.Short(need)), Color3.fromRGB(255, 90, 90))
 		end
 		return
 	end
@@ -354,7 +355,14 @@ function TreeService.Init(services)
 		for gx = -1, 1 do
 			for gz = -1, 1 do
 				local offset = Vector3.new(gx * 28 + rng:NextNumber(-4, 4), 0.4, gz * 28 + rng:NextNumber(-4, 4))
-				buildTree(zoneIndex, zone.center + offset, rng)
+				local tree = buildTree(zoneIndex, zone.center + offset, rng)
+				-- vida balanceada pela Força (Config.ZoneTreeHP), se existir
+				local hpOverride = Config.ZoneTreeHP and Config.ZoneTreeHP[zoneIndex]
+				if tree and hpOverride then
+					tree:SetAttribute("MaxHP", hpOverride)
+					tree:SetAttribute("HP", hpOverride)
+					updateBar(tree)
+				end
 			end
 		end
 	end

@@ -34,10 +34,23 @@ local function defaultData()
 		NextUid = 1,
 		TotalChopped = 0,
 		TotalHatched = 0,
+		Strength = 0, -- 💪 Força (libera zonas e aumenta o dano)
+		TrainLevel = 1, -- nível do Tronco de Treino
 	}
 end
 
 local function reconcile(data, template)
+	-- saves antigos (zonas compradas com moedas): ganham a Força da maior zona que já tinham
+	local legacy = data.Strength == nil and type(data.Zones) == "table"
+	if legacy and Config.ZoneStrength then
+		local best = 0
+		for i, need in ipairs(Config.ZoneStrength) do
+			if data.Zones[tostring(i)] then
+				best = math.max(best, need)
+			end
+		end
+		data.Strength = best
+	end
 	for key, value in pairs(template) do
 		if data[key] == nil then
 			if type(value) == "table" then
@@ -82,6 +95,22 @@ local function reconcile(data, template)
 		end
 	end
 	data.Equipped = equipped
+	if type(data.Strength) ~= "number" or data.Strength ~= data.Strength or data.Strength < 0 then
+		data.Strength = 0
+	end
+	local maxTrain = Config.Training and #Config.Training.levels or 1
+	if type(data.TrainLevel) ~= "number" then
+		data.TrainLevel = 1
+	end
+	data.TrainLevel = math.clamp(math.floor(data.TrainLevel), 1, maxTrain)
+	-- zonas acompanham a Força (o cliente ainda lê data.Zones)
+	if Config.ZoneStrength then
+		for i, need in ipairs(Config.ZoneStrength) do
+			if data.Strength >= need then
+				data.Zones[tostring(i)] = true
+			end
+		end
+	end
 	data.Zones["1"] = true
 	data.Eggs["1"] = true
 	if not data.Eggs[tostring(data.Egg)] then

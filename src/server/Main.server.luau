@@ -15,6 +15,7 @@ local FruitService = require(Server.FruitService)
 local PlotService = require(Server.PlotService)
 local GameService = require(Server.GameService)
 local BossService = require(Server.BossService)
+local TrainingService = require(Server.TrainingService)
 
 local services = {
 	Data = DataService,
@@ -24,6 +25,7 @@ local services = {
 	Plot = PlotService,
 	Game = GameService,
 	Boss = BossService,
+	Training = TrainingService,
 }
 
 services.MapRefs = MapBuilder.Build()
@@ -32,10 +34,15 @@ PlotService.Init(services)
 TreeService.Init(services)
 BossService.Init(services)
 GameService.Init(services)
+TrainingService.Init(services)
 
 local function setupLeaderstats(player)
 	local stats = Instance.new("Folder")
 	stats.Name = "leaderstats"
+	local strength = Instance.new("StringValue")
+	strength.Name = "💪 Força"
+	strength.Value = "0"
+	strength.Parent = stats
 	local coins = Instance.new("StringValue")
 	coins.Name = "💰 Moedas"
 	coins.Value = "0"
@@ -89,7 +96,7 @@ local function onPlayerAdded(player)
 		end)
 	end
 	task.delay(2, function()
-		GameService.Notify(player, "🪓 Corte árvores, leve a fruta ao seu ninho e choque pets!", Color3.fromRGB(255, 255, 255))
+		GameService.Notify(player, "🪓 Treine no Tronco de Treino para ganhar 💪 Força, corte árvores e choque pets!", Color3.fromRGB(255, 255, 255))
 	end)
 end
 

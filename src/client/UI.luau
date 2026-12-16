@@ -47,6 +47,96 @@ local panels = {}
 local shopTab = "Axes"
 local deleteMode = false
 local giftReadyAt = 0
+local isTouch = UserInputService.TouchEnabled and not UserInputService.MouseEnabled
+local inBase = false -- dentro do próprio terreno
+
+----------------------------------------------------------------------
+-- Força e treino (tudo protegido contra nil: funciona antes/depois do servidor novo)
+----------------------------------------------------------------------
+local function getStrength()
+	return player:GetAttribute("Strength") or (data and data.Strength) or 0
+end
+
+local function trainLevels()
+	return Config.Training and Config.Training.levels
+end
+
+local function getTrainLevel()
+	return player:GetAttribute("TrainLevel") or (data and data.TrainLevel) or 1
+end
+
+local function levelGain(lvl)
+	if type(lvl) == "number" then
+		return lvl
+	end
+	return type(lvl) == "table" and (lvl.gain or lvl.strength or lvl[1]) or nil
+end
+
+local function levelPrice(lvl)
+	return type(lvl) == "table" and (lvl.cost or lvl.price or lvl[2]) or nil
+end
+
+-- Força por golpe: o servidor já manda com machado/renascimento/pets aplicados.
+local function trainGain()
+	if data and data.TrainGain then
+		return data.TrainGain
+	end
+	local levels = trainLevels()
+	return levels and levelGain(levels[getTrainLevel()]) or nil
+end
+
+-- Preço do próximo nível (nil = nível máximo ou desconhecido).
+local function trainNextCost()
+	local level = getTrainLevel()
+	if data and data.TrainLevel ~= nil and data.TrainLevel == level then
+		return data.TrainNextCost
+	end
+	local levels = trainLevels()
+	return levels and levelPrice(levels[level + 1]) or nil
+end
+
+local function zoneStrength(i)
+	local list = (data and data.ZoneStrength) or Config.ZoneStrength
+	if list and list[i] then
+		return list[i]
+	end
+	local zone = Config.Zones[i]
+	return zone and zone.strength or nil
+end
+
+local function hasZoneStrength()
+	return zoneStrength(1) ~= nil
+end
+
+local function zoneUnlocked(i, strength)
+	local req = zoneStrength(i)
+	if req then
+		return (strength or getStrength()) >= req
+	end
+	return data ~= nil and data.Zones ~= nil and data.Zones[tostring(i)] == true
+end
+
+-- Primeira zona ainda trancada pela Força (índice, força pedida) ou nil.
+local function nextLockedZone(strength)
+	strength = strength or getStrength()
+	for i in ipairs(Config.Zones) do
+		local req = zoneStrength(i)
+		if req and strength < req then
+			return i, req
+		end
+	end
+	return nil
+end
+
+local function unlockedCount(strength)
+	local n = 0
+	for i in ipairs(Config.Zones) do
+		if zoneUnlocked(i, strength) then
+			n += 1
+		end
+	end
+	return n
+end
 
 ----------------------------------------------------------------------
 -- Ações
@@ -245,7 +335,8 @@ end
 ----------------------------------------------------------------------
 -- Loja
 ----------------------------------------------------------------------
-local function shopRow(list, order, swatch, title, subtitle, buttonText, buttonColor, onClick)
+-- isInfo = true: no lugar do botão aparece só uma etiqueta (sem clique).
+local function shopRow(list, order, swatch, title, subtitle, buttonText, buttonColor, onClick, isInfo)
 	local row = new("Frame", {
 		Size = UDim2.new(1, -14, 0, 84),
 		BackgroundColor3 = Color3.new(1, 1, 1),
@@ -281,6 +372,10 @@ local function shopRow(list, order, swatch, title, subtitle, buttonText, buttonC
 		StrokeThickness = 2.5,
 		Parent = row,
 	})
+	if isInfo then
+		local pill = Widgets.pill({ Text = buttonText, Color = buttonColor, Size = UDim2.fromOffset(172, 52), Position = UDim2.new(1, -12, 0.5, 0), AnchorPoint = Vector2.new(1, 0.5), Parent = row })
+		return row, pill
+	end
 	local b = button({ Text = buttonText, Color = buttonColor, Size = UDim2.fromOffset(172, 58), Position = UDim2.new(1, -12, 0.5, 0), AnchorPoint = Vector2.new(1, 0.5), Parent = row })
 	if onClick then
 		b.MouseButton1Click:Connect(onClick)
@@ -316,7 +411,12 @@ local function buildShop()
 			else
 				text, color = "🔒", GRAY
 			end
-			local _, b = shopRow(list, i, { color = axe.color, emoji = "🪓" }, axe.name, "Dano: " .. Format.Short(axe.damage) .. " por golpe", text, color, click)
+			local subtitle = "Dano: " .. Format.Short(axe.damage) .. " por golpe"
+			local trainMult = Config.AxeTrainMult and Config.AxeTrainMult[i]
+			if trainMult then
+				subtitle ..= " • Treino x" .. tostring(trainMult)
+			end
+			local _, b = shopRow(list, i, { color = axe.color, emoji = "🪓" }, axe.name, subtitle, text, color, click)
 			if i == data.Axe + 1 then
 				table.insert(panel.prices, { button = b, price = axe.price })
 			end
@@ -354,27 +454,57 @@ local function buildShop()
 				table.insert(panel.prices, { button = b, price = egg.price })
 			end
 		end
-	else
-		for i, zone in ipairs(Config.Zones) do
-			local key = tostring(i)
+	elseif shopTab == "Train" then
+		local levels = trainLevels()
+		if not levels then
+			label({ Size = UDim2.new(1, -20, 0, 40), Text = "Treino em breve! 🪓", TextColor3 = GOLD, StrokeThickness = 3, Parent = list })
+			return
+		end
+		local level = getTrainLevel()
+		local axeMult = (Config.AxeTrainMult and Config.AxeTrainMult[data.Axe]) or 1
+		for i, lvl in ipairs(levels) do
 			local text, color, click
-			local buyable = false
-			if data.Zones[key] then
-				text, color = "✔ Liberada", GRAY
-			elseif data.Zones[tostring(i - 1)] then
-				buyable = true
-				text = "$" .. Format.Short(zone.price)
-				color = coins >= zone.price and GREEN or RED
+			local price = levelPrice(lvl) or 0
+			if i < level then
+				text, color = "✔ Tem", GRAY
+			elseif i == level then
+				text, color = "Atual", BLUE
+			elseif i == level + 1 then
+				text = "$" .. Format.Short(price)
+				color = coins >= price and GREEN or RED
 				click = function()
-					action("BuyZone", i)
+					action("UpgradeTraining")
 				end
 			else
 				text, color = "🔒", GRAY
 			end
-			local _, b = shopRow(list, i, { color = zone.ground, emoji = "🌲" }, zone.name, ("%s: +%s • Vida da árvore: %s"):format(zone.fruit, Format.Short(zone.fruitValue), Format.Short(zone.treeHP)), text, color, click)
-			if buyable then
-				table.insert(panel.prices, { button = b, price = zone.price })
+			local gain = levelGain(lvl) or 0
+			local subtitle = ("+%s Força por golpe"):format(Format.Short(gain))
+			if axeMult ~= 1 then
+				subtitle ..= (" • com seu machado: +%s"):format(Format.Short(gain * axeMult))
 			end
+			local _, b = shopRow(list, i, { color = Color3.fromRGB(255, 190, 110), emoji = "💪" }, "Treino Nível " .. i, subtitle, text, color, click)
+			if i == level + 1 then
+				table.insert(panel.prices, { button = b, price = price })
+			end
+		end
+	else
+		-- Zonas: liberadas pela Força (só informação, sem compra)
+		local strength = getStrength()
+		panel.zoneCount = unlockedCount(strength)
+		for i, zone in ipairs(Config.Zones) do
+			local req = zoneStrength(i)
+			local unlocked = zoneUnlocked(i, strength)
+			local text, color
+			if unlocked then
+				text, color = "✔ Liberada", GREEN
+			else
+				text, color = "🔒 Trancada", GRAY
+			end
+			local hp = (Config.ZoneTreeHP and Config.ZoneTreeHP[i]) or zone.treeHP
+			local info = ("%s +%s • Vida: %s"):format(zone.fruit, Format.Short(zone.fruitValue), Format.Short(hp))
+			local subtitle = req and (("💪 %s de Força • %s"):format(Format.Short(req), info)) or info
+			shopRow(list, i, { color = zone.ground, emoji = "🌲" }, zone.name, subtitle, text, color, nil, true)
 		end
 	end
 end
@@ -395,9 +525,9 @@ end
 local function createShop()
 	local panel = makePanel("Shop", "🛒 Loja", GREEN)
 	local tabs = {}
-	local tabDefs = { { "Axes", "Machados", "🪓" }, { "Eggs", "Ovos", "🥚" }, { "Zones", "Zonas", "🌲" } }
+	local tabDefs = { { "Axes", "Machados", "🪓" }, { "Eggs", "Ovos", "🥚" }, { "Train", "Treino", "💪" }, { "Zones", "Zonas", "🌲" } }
 	for i, def in ipairs(tabDefs) do
-		local tab = button({ Text = def[2], Icon = def[3], Color = GRAY, Size = UDim2.fromOffset(180, 46), Position = UDim2.fromOffset(8 + (i - 1) * 194, 0), Parent = panel.body })
+		local tab = button({ Text = def[2], Icon = def[3], Color = GRAY, Size = UDim2.fromOffset(152, 46), Position = UDim2.fromOffset(4 + (i - 1) * 162, 0), Parent = panel.body })
 		tab.MouseButton1Click:Connect(function()
 			shopTab = def[1]
 			buildShop()
@@ -608,8 +738,9 @@ local function createRebirth()
 	panel.count = label({ Size = UDim2.new(1, -20, 0, 30), Position = UDim2.fromOffset(10, 8), Text = "", StrokeThickness = 3, Parent = card })
 	panel.mult = label({ Size = UDim2.new(1, -20, 0, 56), Position = UDim2.fromOffset(10, 44), Text = "", TextColor3 = GOLD, StrokeThickness = 3.5, Parent = card })
 	label({ Size = UDim2.new(1, -20, 0, 18), Position = UDim2.fromOffset(10, 100), Text = "bônus de moedas, dano e crescimento", TextColor3 = Color3.fromRGB(200, 170, 255), StrokeThickness = 2, Parent = card })
-	label({ Size = UDim2.new(1, -20, 0, 30), Position = UDim2.fromOffset(10, 134), Text = "❌ Você PERDE: moedas, machado e zonas", TextColor3 = Color3.fromRGB(255, 120, 120), StrokeThickness = 3, Parent = panel.body })
+	label({ Size = UDim2.new(1, -20, 0, 30), Position = UDim2.fromOffset(10, 134), Text = "❌ Você PERDE: moedas, machado, 💪 Força e 🪓 Treino", TextColor3 = Color3.fromRGB(255, 120, 120), StrokeThickness = 3, Parent = panel.body })
 	label({ Size = UDim2.new(1, -20, 0, 30), Position = UDim2.fromOffset(10, 170), Text = "✅ Você MANTÉM: pets, ovos e índice", TextColor3 = MONEY_GREEN, StrokeThickness = 3, Parent = panel.body })
+	label({ Size = UDim2.new(1, -20, 0, 24), Position = UDim2.fromOffset(10, 208), Text = "As zonas trancam de novo até você treinar a Força.", TextColor3 = Color3.fromRGB(255, 200, 140), StrokeThickness = 2.5, Parent = panel.body })
 	panel.confirm = button({ Text = "RENASCER", Icon = "♻️", Color = PURPLE, Size = UDim2.fromOffset(300, 66), Position = UDim2.new(0.5, 0, 1, -6), AnchorPoint = Vector2.new(0.5, 1), Parent = panel.body })
 	panel.confirm.MouseButton1Click:Connect(function()
 		action("Rebirth")
@@ -756,7 +887,7 @@ local function createHud()
 	-- Dinheiro (canto inferior esquerdo)
 	local money = new("Frame", {
 		Name = "Money",
-		Size = UDim2.fromOffset(360, 128),
+		Size = UDim2.fromOffset(360, 170),
 		Position = UDim2.new(0, 16, 1, -12),
 		AnchorPoint = Vector2.new(0, 1),
 		BackgroundTransparency = 1,
@@ -789,10 +920,47 @@ local function createHud()
 		StrokeThickness = 3,
 		Parent = money,
 	})
-	label({ Size = UDim2.fromOffset(34, 34), Position = UDim2.fromOffset(16, 92), Text = "🪓", StrokeThickness = 0, Parent = money })
+	-- Força: número laranja grande + "+X/golpe" logo ao lado
+	local strengthRow = new("Frame", {
+		Name = "StrengthRow",
+		Size = UDim2.fromOffset(360, 46),
+		Position = UDim2.fromOffset(0, 88),
+		BackgroundTransparency = 1,
+		Parent = money,
+	}, {
+		new("UIScale", { Name = "Bounce" }),
+		new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }),
+	})
+	refs.strengthRow = strengthRow
+	label({ Size = UDim2.fromOffset(48, 46), Text = "💪", Rotation = -8, StrokeThickness = 0, LayoutOrder = 1, Parent = strengthRow })
+	refs.strength = label({
+		Size = UDim2.fromOffset(0, 44),
+		AutomaticSize = Enum.AutomaticSize.X,
+		TextScaled = false,
+		TextSize = 40,
+		Text = "0",
+		TextColor3 = Color3.fromRGB(255, 165, 40),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		StrokeThickness = 3.5,
+		LayoutOrder = 2,
+		Parent = strengthRow,
+	})
+	refs.strengthGain = label({
+		Size = UDim2.fromOffset(0, 26),
+		AutomaticSize = Enum.AutomaticSize.X,
+		TextScaled = false,
+		TextSize = 22,
+		Text = "",
+		TextColor3 = Color3.fromRGB(255, 215, 150),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		StrokeThickness = 2.5,
+		LayoutOrder = 3,
+		Parent = strengthRow,
+	})
+	label({ Size = UDim2.fromOffset(34, 34), Position = UDim2.fromOffset(16, 134), Text = "🪓", StrokeThickness = 0, Parent = money })
 	refs.stats = label({
 		Size = UDim2.fromOffset(310, 26),
-		Position = UDim2.fromOffset(54, 96),
+		Position = UDim2.fromOffset(54, 138),
 		Text = "",
 		TextXAlignment = Enum.TextXAlignment.Left,
 		StrokeThickness = 3,
@@ -917,6 +1085,50 @@ local function createHud()
 	refs.eggGradient = new("UIGradient", { Color = Widgets.shade(Color3.fromRGB(255, 195, 40)), Rotation = 90, Parent = refs.eggFill })
 	refs.eggText = label({ Size = UDim2.new(1, -90, 0, 30), Position = UDim2.new(0.5, 20, 0.5, 0), AnchorPoint = Vector2.new(0.5, 0.5), Text = "", StrokeThickness = 3, ZIndex = 2, Parent = bar })
 	refs.eggIcon = label({ Size = UDim2.fromOffset(70, 70), Position = UDim2.new(0, -22, 0.5, 0), AnchorPoint = Vector2.new(0, 0.5), Text = "🥚", Rotation = -10, StrokeThickness = 0, ZIndex = 3, Parent = egg })
+
+	-- Cartão do treino (aparece perto do seu tronco de treino)
+	local card = new("Frame", {
+		Name = "TrainCard",
+		Size = UDim2.fromOffset(340, 196),
+		Position = UDim2.new(1, -16, 1, -16),
+		AnchorPoint = Vector2.new(1, 1),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		Visible = false,
+		Parent = gui,
+	}, {
+		corner(20),
+		border(4.5),
+		Widgets.gradient(Color3.fromRGB(255, 246, 228), Color3.fromRGB(255, 205, 150)),
+		new("UIScale", { Name = "Pop" }),
+	})
+	refs.trainCard = card
+	-- faixa do título
+	local head = new("Frame", {
+		Name = "Head",
+		Size = UDim2.new(1, -16, 0, 40),
+		Position = UDim2.fromOffset(8, 8),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		Parent = card,
+	}, { corner(14), border(3), new("UIGradient", { Color = Widgets.shade(ORANGE), Rotation = 90 }) })
+	refs.trainTitle = label({ Size = UDim2.new(1, -16, 0, 30), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), Text = "🪓 Treino Nível 1", StrokeThickness = 3, Parent = head })
+	local trainBar, setBar = Widgets.progressBar({ Size = UDim2.new(1, -24, 0, 32), Position = UDim2.fromOffset(12, 56), Color = ORANGE, Parent = card })
+	refs.trainBar = trainBar
+	refs.setTrainBar = setBar
+	refs.trainNext = label({ Size = UDim2.new(1, -24, 0, 22), Position = UDim2.fromOffset(12, 92), Text = "", TextColor3 = GOLD, StrokeThickness = 2.5, Parent = card })
+	refs.trainGain = label({ Size = UDim2.new(1, -24, 0, 22), Position = UDim2.fromOffset(12, 116), Text = "", TextColor3 = Color3.fromRGB(255, 225, 190), StrokeThickness = 2.5, Parent = card })
+	local upgrade = button({ Name = "Upgrade", Text = "Melhorar treino", Icon = "⬆️", Color = GREEN, Size = UDim2.new(1, -24, 0, 46), Position = UDim2.new(0.5, 0, 1, -8), AnchorPoint = Vector2.new(0.5, 1), Parent = card })
+	upgrade.MouseButton1Click:Connect(function()
+		local cost = trainNextCost()
+		local coins = player:GetAttribute("Coins") or (data and data.Coins) or 0
+		if cost and coins < cost then
+			UI.Toast(("Faltam $%s para melhorar o treino!"):format(Format.Short(cost - coins)), Color3.fromRGB(255, 140, 120))
+			return
+		end
+		action("UpgradeTraining")
+	end)
+	refs.trainUpgrade = upgrade
+	refs.trainMax = Widgets.pill({ Text = "⭐ TREINO NO MÁXIMO!", Color = GOLD, Size = UDim2.new(1, -24, 0, 46), Position = UDim2.new(0.5, 0, 1, -8), AnchorPoint = Vector2.new(0.5, 1), Parent = card })
+	refs.trainMax.Visible = false
 end
 
 ----------------------------------------------------------------------
@@ -1011,7 +1223,112 @@ local function refreshCoins()
 	refs.cps.Text = "+$" .. Format.Short(cps) .. "/s"
 end
 
-local isTouch = UserInputService.TouchEnabled and not UserInputService.MouseEnabled
+local lastStrength = nil
+local function refreshStrength()
+	if not refs.strength then
+		return
+	end
+	local strength = getStrength()
+	refs.strength.Text = Format.Short(strength)
+	local gain = trainGain()
+	refs.strengthGain.Text = gain and ("+%s/golpe"):format(Format.Short(gain)) or ""
+	-- "pulo" quando a Força aumenta
+	if lastStrength and strength > lastStrength then
+		local scale = refs.strengthRow:FindFirstChild("Bounce")
+		if scale then
+			scale.Scale = 1.12
+			TweenService:Create(scale, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+		end
+	end
+	lastStrength = strength
+end
+
+local function refreshTrainCard()
+	local card = refs.trainCard
+	if not card or not card.Visible then
+		return
+	end
+	local strength = getStrength()
+	local level = getTrainLevel()
+	refs.trainTitle.Text = ("🪓 Treino Nível %d"):format(level)
+	local zoneIndex, req = nextLockedZone(strength)
+	if zoneIndex then
+		local prev = zoneIndex > 1 and (zoneStrength(zoneIndex - 1) or 0) or 0
+		local ratio = (req > prev) and (strength - prev) / (req - prev) or 1
+		refs.setTrainBar(ratio, ("💪 %s / %s"):format(Format.Short(strength), Format.Short(req)), ORANGE)
+		refs.trainNext.Text = ("Próxima zona: %s 💪 %s"):format(Config.Zones[zoneIndex].name, Format.Short(req))
+	else
+		refs.setTrainBar(1, "💪 " .. Format.Short(strength), GREEN)
+		refs.trainNext.Text = hasZoneStrength() and "Todas as zonas liberadas! 🌲" or ""
+	end
+	local gain = trainGain()
+	refs.trainGain.Text = gain and ("+%s Força por golpe no tronco"):format(Format.Short(gain)) or "Golpeie o tronco para ganhar Força!"
+	local cost = trainNextCost()
+	local maxed = cost == nil
+	refs.trainUpgrade.Visible = not maxed
+	refs.trainMax.Visible = maxed and (data ~= nil and (data.TrainLevel ~= nil or trainLevels() ~= nil))
+	if cost then
+		local coins = player:GetAttribute("Coins") or (data and data.Coins) or 0
+		refs.trainUpgrade.Label.Text = "Melhorar treino $" .. Format.Short(cost)
+		Widgets.setButtonColor(refs.trainUpgrade, coins >= cost and GREEN or RED)
+	end
+end
+
+local function showTrainCard(visible)
+	local card = refs.trainCard
+	if not card or card.Visible == visible then
+		return
+	end
+	card.Visible = visible
+	if visible then
+		local pop = card:FindFirstChild("Pop")
+		if pop then
+			pop.Scale = 0.6
+			TweenService:Create(pop, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+		end
+		refreshTrainCard()
+	end
+end
+
+-- Tronco de treino do jogador: Model em workspace.Plots com TrainingStump == true e Owner == UserId.
+local trainStump = nil
+local lastStumpSearch = 0
+local function isMine(inst)
+	local owner = inst:GetAttribute("Owner")
+	return owner == player.UserId or owner == tostring(player.UserId)
+end
+
+local function findTrainStump()
+	if trainStump and trainStump:IsDescendantOf(Workspace) and isMine(trainStump) then
+		return trainStump
+	end
+	trainStump = nil
+	if os.clock() - lastStumpSearch < 1.5 then
+		return nil
+	end
+	lastStumpSearch = os.clock()
+	local folder = Workspace:FindFirstChild("Plots")
+	if not folder then
+		return nil
+	end
+	for _, d in ipairs(folder:GetDescendants()) do
+		if d:IsA("Model") and d:GetAttribute("TrainingStump") == true and isMine(d) then
+			trainStump = d
+			return d
+		end
+	end
+	return nil
+end
+
+-- Terreno (filho direto de workspace.Plots) que contém o tronco
+local function stumpPlot(stump)
+	local folder = Workspace:FindFirstChild("Plots")
+	local node = stump
+	while node and node.Parent and node.Parent ~= folder do
+		node = node.Parent
+	end
+	return (node and node.Parent == folder) and node or nil
+end
 
 -- Instrução do topo: muda conforme o que o jogador deve fazer agora.
 local function refreshBanner()
@@ -1031,8 +1348,14 @@ local function refreshBanner()
 		text, color = "LEVE A FRUTA ATÉ O SEU NINHO!", Color3.new(1, 1, 1)
 		sub = ("🍎 %s  (+%s)"):format(name or carrying, value or "?")
 	else
-		text = isTouch and "TOQUE E SEGURE PARA CORTAR A ÁRVORE!" or "SEGURE O CLIQUE PARA CORTAR A ÁRVORE!"
-		color = Color3.new(1, 1, 1)
+		local zoneIndex, req = nextLockedZone()
+		if zoneIndex and inBase then
+			text, color = "TREINE SUA FORÇA NO TRONCO!", Color3.fromRGB(255, 175, 60)
+			sub = ("💪 %s / %s para liberar %s"):format(Format.Short(getStrength()), Format.Short(req), Config.Zones[zoneIndex].name)
+		else
+			text = isTouch and "TOQUE E SEGURE PARA CORTAR A ÁRVORE!" or "SEGURE O CLIQUE PARA CORTAR A ÁRVORE!"
+			color = Color3.new(1, 1, 1)
+		end
 	end
 	-- durante a perseguição do chefe o aviso dele (BossClient) ocupa o topo
 	local chased = player:GetAttribute("ChasedBy") ~= nil
@@ -1055,6 +1378,8 @@ function UI.Update(newData)
 	refs.eggText.Text = ratio >= 1 and "PRONTO! Volte ao ninho!" or (("%s  %s / %s"):format(egg.name, Format.Short(data.Growth), Format.Short(data.EggRequired)))
 	refs.stats.Text = ("%s  •  ⚔ %s  •  x%s"):format(Config.Axes[data.Axe].name, Format.Short(data.Damage), tostring(data.Mult))
 	refreshCoins()
+	refreshStrength()
+	refreshTrainCard()
 	refreshBanner()
 	if currentPanel and panels[currentPanel] then
 		panels[currentPanel].build()
@@ -1082,8 +1407,19 @@ function UI.Init()
 			uiScale.Scale = math.clamp(math.min(size.X / 1100, size.Y / 720), 0.55, 1.15)
 		end
 		-- a barra do ovo fica sempre ~76px reais acima da barra de itens do Roblox (que não escala)
+		local eggOffset = math.max(86, 78 / uiScale.Scale)
 		if refs.egg then
-			refs.egg.Position = UDim2.new(0.5, 0, 1, -math.max(86, 78 / uiScale.Scale))
+			refs.egg.Position = UDim2.new(0.5, 0, 1, -eggOffset)
+		end
+		-- no celular o canto direito tem o botão de pular: o cartão fica acima da barra do ovo
+		if refs.trainCard then
+			if isTouch then
+				refs.trainCard.AnchorPoint = Vector2.new(0.5, 1)
+				refs.trainCard.Position = UDim2.new(0.5, 0, 1, -(eggOffset + 62))
+			else
+				refs.trainCard.AnchorPoint = Vector2.new(1, 1)
+				refs.trainCard.Position = UDim2.new(1, -16, 1, -16)
+			end
 		end
 	end
 
@@ -1106,12 +1442,60 @@ function UI.Init()
 		elseif currentPanel == "Rebirth" then
 			buildRebirth()
 		end
+		refreshTrainCard()
+	end)
+	player:GetAttributeChangedSignal("Strength"):Connect(function()
+		refreshStrength()
+		refreshTrainCard()
+		refreshBanner()
+		-- a lista de zonas só é refeita quando alguma zona libera/tranca
+		local shop = panels.Shop
+		if currentPanel == "Shop" and shopTab == "Zones" and shop and shop.zoneCount ~= unlockedCount() then
+			buildShop()
+		end
+	end)
+	player:GetAttributeChangedSignal("TrainLevel"):Connect(function()
+		refreshStrength()
+		refreshTrainCard()
+		if currentPanel == "Shop" and shopTab == "Train" then
+			buildShop()
+		end
 	end)
 	player:GetAttributeChangedSignal("CPS"):Connect(refreshCoins)
 	player:GetAttributeChangedSignal("Carrying"):Connect(refreshBanner)
 	player:GetAttributeChangedSignal("ChasedBy"):Connect(refreshBanner)
 	refreshCoins()
+	refreshStrength()
 	refreshBanner()
+
+	-- perto do tronco de treino? dentro do terreno? (a cada 0,25 s)
+	task.spawn(function()
+		local range = (Config.Training and Config.Training.range) or 14
+		while gui.Parent do
+			local near, base = false, false
+			local character = player.Character
+			local root = character and character:FindFirstChild("HumanoidRootPart")
+			if root then
+				local stump = findTrainStump()
+				if stump then
+					local pivot = stump:GetPivot().Position
+					near = (root.Position - pivot).Magnitude <= range + 2
+				end
+				local plot = (stump and stumpPlot(stump)) or findHomePlot()
+				local pad = plot and plotPad(plot)
+				if pad then
+					local offset = pad.CFrame:PointToObjectSpace(root.Position)
+					base = math.abs(offset.X) <= pad.Size.X / 2 + 4 and math.abs(offset.Z) <= pad.Size.Z / 2 + 4 and math.abs(offset.Y) < 30
+				end
+			end
+			showTrainCard(near and data ~= nil)
+			if base ~= inBase then
+				inBase = base
+				refreshBanner()
+			end
+			task.wait(0.25)
+		end
+	end)
 
 	-- lembra em qual ninho o personagem nasce (para o botão 🏠 Base)
 	if player.Character then

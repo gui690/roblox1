@@ -59,8 +59,48 @@ function GameService.PetPower(data)
 	return total
 end
 
+function GameService.StrengthMult(data)
+	return 1 + (data.Strength or 0) / (Config.StrengthDamageDiv or 50)
+end
+
 function GameService.Damage(data)
-	return Config.Axes[data.Axe].damage * GameService.Mult(data) * (1 + GameService.PetPower(data))
+	return Config.Axes[data.Axe].damage * GameService.StrengthMult(data) * GameService.Mult(data) * (1 + GameService.PetPower(data))
+end
+
+----------------------------------------------------------------------
+-- Força e treino
+----------------------------------------------------------------------
+function GameService.ZoneStrength(zoneIndex)
+	return (Config.ZoneStrength and Config.ZoneStrength[zoneIndex]) or 0
+end
+
+-- Força ganha por golpe no Tronco de Treino (com todos os bônus)
+function GameService.TrainGain(data)
+	local level = Config.Training.levels[data.TrainLevel] or Config.Training.levels[1]
+	local axeMult = (Config.AxeTrainMult and Config.AxeTrainMult[data.Axe]) or 1
+	return level.gain * axeMult * GameService.Mult(data) * (1 + GameService.PetPower(data))
+end
+
+function GameService.TrainNextCost(data)
+	local nextLevel = Config.Training.levels[data.TrainLevel + 1]
+	return nextLevel and nextLevel.cost or nil
+end
+
+-- Recalcula data.Zones a partir da Força. Devolve a lista de zonas recém-liberadas.
+function GameService.SyncZones(data)
+	local unlocked = {}
+	local zones = { ["1"] = true }
+	for i in ipairs(Config.Zones) do
+		local key = tostring(i)
+		if (data.Strength or 0) >= GameService.ZoneStrength(i) then
+			zones[key] = true
+			if not data.Zones[key] then
+				table.insert(unlocked, i)
+			end
+		end
+	end
+	data.Zones = zones
+	return unlocked
 end
 
 function GameService.Growth(data)
@@ -93,6 +133,21 @@ local function updateLeaderstats(player, data)
 	stats["💰 Moedas"].Value = Format.Short(data.Coins)
 	stats["🐾 Pets"].Value = #data.Pets
 	stats["♻️ Renasc."].Value = data.Rebirths
+	local strength = stats:FindFirstChild("💪 Força")
+	if strength then
+		strength.Value = Format.Short(data.Strength or 0)
+	end
+end
+
+-- Atualização leve da Força (a cada golpe no tronco): atributos + leaderstats
+function GameService.UpdateStrength(player, data)
+	player:SetAttribute("Strength", data.Strength)
+	player:SetAttribute("TrainLevel", data.TrainLevel)
+	local stats = player:FindFirstChild("leaderstats")
+	local strength = stats and stats:FindFirstChild("💪 Força")
+	if strength then
+		strength.Value = Format.Short(data.Strength)
+	end
 end
 
 local function updateEquippedAttribute(player, data)
@@ -111,8 +166,11 @@ function GameService.Sync(player)
 	if not data then
 		return
 	end
+	GameService.SyncZones(data)
 	player:SetAttribute("Coins", data.Coins)
 	player:SetAttribute("CPS", GameService.CPS(data))
+	player:SetAttribute("Strength", data.Strength)
+	player:SetAttribute("TrainLevel", data.TrainLevel)
 	updateLeaderstats(player, data)
 	updateEquippedAttribute(player, data)
 	S.Plot.Refresh(player)
@@ -136,6 +194,12 @@ function GameService.Sync(player)
 		PetPower = GameService.PetPower(data),
 		TotalChopped = data.TotalChopped,
 		TotalHatched = data.TotalHatched,
+		Strength = data.Strength,
+		TrainLevel = data.TrainLevel,
+		TrainMaxLevel = #Config.Training.levels,
+		TrainGain = GameService.TrainGain(data),
+		TrainNextCost = GameService.TrainNextCost(data),
+		ZoneStrength = Config.ZoneStrength,
 	})
 end
 
@@ -199,6 +263,34 @@ function GameService.GiveAxe(player)
 	handle.Massless = true
 	handle.Parent = tool
 
+	local okModels, AxeModels = pcall(require, Shared:FindFirstChild("AxeModels"))
+	local decorated = false
+	if okModels and type(AxeModels) == "table" and AxeModels.Decorate then
+		decorated = pcall(AxeModels.Decorate, tool, axeDef, data.Axe)
+		if not decorated then
+			-- limpa o que tiver sobrado de uma decoração que falhou
+			for _, child in ipairs(tool:GetChildren()) do
+				if child ~= handle then
+					child:Destroy()
+				end
+			end
+		end
+	end
+	if not decorated then
+		GameService.SimpleAxeHead(tool, handle, axeDef)
+	end
+
+	tool.Parent = player:FindFirstChild("Backpack") or player:WaitForChild("Backpack", 5)
+	-- equipa automaticamente
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid:EquipTool(tool)
+	end
+end
+
+-- cabeça simples (usada se AxeModels não existir ou falhar)
+function GameService.SimpleAxeHead(tool, handle, axeDef)
 	local head = Instance.new("Part")
 	head.Name = "Head"
 	head.Size = Vector3.new(0.3, 1.9, 1.4)
@@ -226,14 +318,6 @@ function GameService.GiveAxe(player)
 	weld2.Part0 = handle
 	weld2.Part1 = back
 	weld2.Parent = back
-
-	tool.Parent = player:FindFirstChild("Backpack") or player:WaitForChild("Backpack", 5)
-	-- equipa automaticamente
-	local character = player.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	if humanoid then
-		humanoid:EquipTool(tool)
-	end
 end
 
 ----------------------------------------------------------------------
@@ -368,22 +452,29 @@ function Actions.BuyAxe(player, data, index)
 	return true, "🪓 Comprou " .. axe.name .. "!"
 end
 
+-- Zonas não são mais compradas: liberam sozinhas com a Força.
 function Actions.BuyZone(player, data, index)
 	local zone = Config.Zones[index]
 	if not zone then
 		return false
 	end
-	if data.Zones[tostring(index)] then
-		return false, "Você já tem essa zona."
+	local need = GameService.ZoneStrength(index)
+	if (data.Strength or 0) >= need then
+		return true, "🌲 " .. zone.name .. " já está liberada!"
 	end
-	if not data.Zones[tostring(index - 1)] then
-		return false, "Desbloqueie a zona anterior primeiro."
+	return false, ("💪 %s libera com %s de Força! Treine no Tronco de Treino da sua base."):format(zone.name, Format.Short(need))
+end
+
+function Actions.UpgradeTraining(player, data)
+	local nextLevel = Config.Training.levels[data.TrainLevel + 1]
+	if not nextLevel then
+		return false, "🪓 Seu treino já está no nível máximo!"
 	end
-	if not spend(player, data, zone.price) then
+	if not spend(player, data, nextLevel.cost) then
 		return false
 	end
-	data.Zones[tostring(index)] = true
-	return true, "🌲 " .. zone.name .. " desbloqueada!"
+	data.TrainLevel += 1
+	return true, ("🪓 Treino nível %d! Agora +%s 💪 por golpe."):format(data.TrainLevel, Format.Short(GameService.TrainGain(data)))
 end
 
 function Actions.BuyEgg(player, data, index)
@@ -483,10 +574,27 @@ function Actions.Rebirth(player, data)
 	data.Coins = 0
 	data.Axe = 1
 	data.Zones = { ["1"] = true }
+	data.Strength = 0
+	data.TrainLevel = 1
 	S.Fruit.Drop(player)
 	GameService.GiveAxe(player)
 	S.Plot.TeleportHome(player)
-	return true, ("♻️ Renasceu! Bônus agora x%s"):format(tostring(GameService.Mult(data)))
+	return true, ("♻️ Renasceu! Bônus agora x%s (Força e treino zerados, pets mantidos)"):format(tostring(GameService.Mult(data)))
+end
+
+-- Executa uma ação (como se viesse da interface): avisa o resultado e sincroniza.
+function GameService.RunAction(player, action, arg)
+	local handler = Actions[action]
+	local data = S.Data.Get(player)
+	if not handler or not data then
+		return false
+	end
+	local ok, message = handler(player, data, arg)
+	if message then
+		GameService.Notify(player, message, ok and Color3.fromRGB(120, 255, 120) or Color3.fromRGB(255, 120, 120))
+	end
+	GameService.Sync(player)
+	return ok
 end
 
 function GameService.Init(services)

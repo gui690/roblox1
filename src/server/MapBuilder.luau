@@ -1,20 +1,27 @@
 --!nocheck
 -- Monta o mapa inteiro por código: chão quadriculado, caminhos de terra, praça
--- central com barracas, zonas de árvores, montanhas em volta e decoração.
+-- central com barracas, corredor de zonas de árvores, montanhas em volta e decoração.
 -- Assim o jogo funciona direto a partir do código, sem precisar de modelos externos.
 --
 -- Layout (vista de cima, -Z = norte):
---   zonas 3 | 4        (z ≈ -255 .. -165)
---   ---- caminho ----
---   zonas 1 | 2        (z ≈ -151 .. -61)
---   ---- caminho ----
+--        [ fim do corredor ]
+--   Zona 4 - Jardim Cósmico   (z ≈ -490 .. -390)
+--   ==== portal 4 ====
+--   Zona 3 - Vulcão           (z ≈ -380 .. -280)
+--   ==== portal 3 ====
+--   Zona 2 - Bosque Nevado    (z ≈ -270 .. -170)
+--   ==== portal 2 ====
+--   Zona 1 - Floresta Verde   (z ≈ -160 .. -60)
+--   ==== portal 1 ====
 --   ninhos | PRAÇA | ninhos   (praça 96x96 no centro, ninhos em x = ±76)
---   ---- caminho ----
--- e um anel de montanhas em volta de tudo.
+-- O corredor tem paredes de penhasco em degraus dos dois lados; tudo é lido de
+-- Config.Zones (center/size), então mudar o Config move o corredor junto.
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Format = require(Shared:WaitForChild("Format"))
 
 local MapBuilder = {}
 
@@ -29,9 +36,15 @@ local WOOD_DARK = Color3.fromRGB(110, 72, 42)
 local ROOF_RED = Color3.fromRGB(215, 55, 50)
 local SNOW = Color3.fromRGB(250, 252, 255)
 
--- Área jogável (os caminhos de borda terminam aqui)
+-- Área da praça/ninhos (os caminhos de borda terminam aqui). O corredor das
+-- zonas sai da borda norte (z = PLAY_MIN_Z) e segue para o norte.
 local PLAY_MIN_X, PLAY_MAX_X = -111, 111
-local PLAY_MIN_Z, PLAY_MAX_Z = -269, 106
+local PLAY_MIN_Z, PLAY_MAX_Z = -61, 106
+
+-- Corredor das zonas
+local GATE_DEPTH = 10 -- faixa do portal entre uma zona e outra
+local TIER_W = 5 -- largura de cada degrau do penhasco
+local TIER_H = { 11, 19, 28 } -- altura base de cada degrau (o 1º não dá para pular)
 
 local function block(parent, name, size, cf, color, material, props)
 	local p = Instance.new("Part")
@@ -195,7 +208,7 @@ local function setupLighting()
 end
 
 local function snowfall(parent)
-	local cloud = block(parent, "SnowCloud", Vector3.new(420, 1, 520), CFrame.new(0, 130, -80), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, {
+	local cloud = block(parent, "SnowCloud", Vector3.new(460, 1, 760), CFrame.new(0, 130, -200), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, {
 		Transparency = 1,
 		CanCollide = false,
 		CanQuery = false,
@@ -205,7 +218,7 @@ local function snowfall(parent)
 	local snow = Instance.new("ParticleEmitter")
 	snow.Name = "Snow"
 	snow.EmissionDirection = Enum.NormalId.Bottom
-	snow.Rate = 160
+	snow.Rate = 220
 	snow.Lifetime = NumberRange.new(14, 18)
 	snow.Speed = NumberRange.new(7, 10)
 	snow.SpreadAngle = Vector2.new(12, 12)
@@ -231,13 +244,13 @@ local function buildGround(map)
 	ground.Name = "Ground"
 	ground.Parent = map
 
-	-- base enorme por baixo (vai até as montanhas e além)
-	studBlock(ground, "BaseGround", Vector3.new(900, 2, 900), CFrame.new(0, -1.05, -80), GRASS_A)
+	-- base enorme por baixo (vai até as montanhas e além, inclusive o corredor)
+	studBlock(ground, "BaseGround", Vector3.new(1000, 2, 1100), CFrame.new(0, -1.05, -230), GRASS_A)
 
-	-- quadrados alternando dois tons de verde na área jogável
-	local x0, z0 = -120, -276
+	-- quadrados alternando dois tons de verde na área da praça/ninhos
+	local x0, z0 = -120, -84
 	for ix = 0, 9 do
-		for iz = 0, 16 do
+		for iz = 0, 7 do
 			local color = ((ix + iz) % 2 == 0) and GRASS_A or GRASS_B
 			studBlock(ground, "Tile", Vector3.new(TILE, 1, TILE), CFrame.new(x0 + ix * TILE + TILE / 2, -0.5, z0 + iz * TILE + TILE / 2), color)
 		end
@@ -252,11 +265,8 @@ local function buildGround(map)
 		p.TopSurface = Enum.SurfaceType.Studs
 		return p
 	end
-	path(-7, 7, PLAY_MIN_Z, -48) -- avenida central (praça -> zonas)
 	path(-7, 7, 48, PLAY_MAX_Z) -- avenida sul
-	path(PLAY_MIN_X, PLAY_MAX_X, -61, -48) -- entre praça/ninhos e as zonas
-	path(PLAY_MIN_X, PLAY_MAX_X, -165, -151) -- entre as duas fileiras de zonas
-	path(PLAY_MIN_X, PLAY_MAX_X, PLAY_MIN_Z, -255) -- borda norte
+	path(PLAY_MIN_X, PLAY_MAX_X, PLAY_MIN_Z, -48) -- entre praça/ninhos e a entrada do corredor
 	path(PLAY_MIN_X, PLAY_MAX_X, 92, PLAY_MAX_Z) -- borda sul
 	path(PLAY_MIN_X, -97, PLAY_MIN_Z, PLAY_MAX_Z) -- borda oeste
 	path(97, PLAY_MAX_X, PLAY_MIN_Z, PLAY_MAX_Z) -- borda leste
@@ -268,25 +278,10 @@ local function buildGround(map)
 		path(s * 56, s * 97, 44, 52)
 		path(s * 56, s * 97, -48, -44)
 	end
-
-	-- pedrinhas de calçamento na avenida central (detalhe)
-	for k = 0, 15 do
-		local z = -250 + k * 12
-		if z > -165 and z < -151 then
-			continue
-		end
-		deco(paths, "Cobble", Vector3.new(4, 0.2, 3), CFrame.new((k % 2 == 0) and -2.5 or 2.5, 0.2, z), STONE_DARK, Enum.Material.Cobblestone)
-	end
-	-- meio-fio de pedra ao longo da avenida central
-	for _, x in ipairs({ -7.5, 7.5 }) do
-		for _, seg in ipairs({ { PLAY_MIN_Z + 14, -165 }, { -151, -61 } }) do
-			rect(paths, "Curb", x - 0.5, x + 0.5, seg[1], seg[2], 0.45, 0.6, STONE, Enum.Material.Slate, { CanCollide = false, CanQuery = false })
-		end
-	end
 end
 
 ----------------------------------------------------------------------
--- Montanhas em degraus (anel em volta do mapa)
+-- Montanhas em degraus (em volta da praça e dos dois lados do corredor)
 ----------------------------------------------------------------------
 local ROCK_COLORS = {
 	Color3.fromRGB(215, 180, 130), -- areia
@@ -345,39 +340,76 @@ local function rock(parent, position, size, rng)
 	m.Parent = parent
 end
 
+-- limites do corredor (lidos do Config): meia-largura máxima e ponta norte
+local function corridorBounds()
+	local half, north = 0, PLAY_MIN_Z
+	for _, zone in ipairs(Config.Zones) do
+		half = math.max(half, math.abs(zone.center.X) + zone.size.X / 2)
+		north = math.min(north, zone.center.Z - zone.size.Z / 2)
+	end
+	return half, north
+end
+
+-- pontos igualmente espaçados em volta de um retângulo (cantos incluídos)
+local function ringSpots(minX, maxX, minZ, maxZ, step)
+	local spots = {}
+	local nx = math.ceil((maxX - minX) / step)
+	local nz = math.ceil((maxZ - minZ) / step)
+	for k = 0, nx do
+		local x = minX + k * (maxX - minX) / nx
+		table.insert(spots, Vector2.new(x, minZ))
+		table.insert(spots, Vector2.new(x, maxZ))
+	end
+	for k = 1, nz - 1 do
+		local z = minZ + k * (maxZ - minZ) / nz
+		table.insert(spots, Vector2.new(minX, z))
+		table.insert(spots, Vector2.new(maxX, z))
+	end
+	return spots
+end
+
 local function buildScenery(map)
 	local folder = Instance.new("Folder")
 	folder.Name = "Scenery"
 	folder.Parent = map
 	local rng = Random.new(7)
+	local half, north = corridorBounds()
+	local wallOuter = half + TIER_W * 3 -- onde terminam os penhascos do corredor
 
-	-- anel interno (montanhas médias) e externo (grandes, mais altas)
+	-- anéis em volta da praça/ninhos: o lado norte fica aberto para o corredor
 	local rings = {
-		{ minX = -165, maxX = 165, minZ = -325, maxZ = 160, step = 44, size = { 55, 75 }, levels = { 3, 5 } },
-		{ minX = -235, maxX = 235, minZ = -400, maxZ = 235, step = 60, size = { 80, 110 }, levels = { 5, 7 } },
+		{ minX = -165, maxX = 165, minZ = -110, maxZ = 160, step = 44, size = { 55, 75 }, levels = { 3, 5 }, gap = wallOuter + 18 },
+		{ minX = -235, maxX = 235, minZ = -170, maxZ = 235, step = 60, size = { 80, 110 }, levels = { 5, 7 }, gap = 145 },
 	}
 	for _, ring in ipairs(rings) do
-		local spots = {}
-		-- pontos igualmente espaçados em volta do retângulo (cantos incluídos)
-		local nx = math.ceil((ring.maxX - ring.minX) / ring.step)
-		local nz = math.ceil((ring.maxZ - ring.minZ) / ring.step)
-		for k = 0, nx do
-			local x = ring.minX + k * (ring.maxX - ring.minX) / nx
-			table.insert(spots, Vector2.new(x, ring.minZ))
-			table.insert(spots, Vector2.new(x, ring.maxZ))
-		end
-		for k = 1, nz - 1 do
-			local z = ring.minZ + k * (ring.maxZ - ring.minZ) / nz
-			table.insert(spots, Vector2.new(ring.minX, z))
-			table.insert(spots, Vector2.new(ring.maxX, z))
-		end
-		for _, spot in ipairs(spots) do
+		for _, spot in ipairs(ringSpots(ring.minX, ring.maxX, ring.minZ, ring.maxZ, ring.step)) do
+			if spot.Y == ring.minZ and math.abs(spot.X) < ring.gap then
+				continue
+			end
 			local w = rng:NextInteger(ring.size[1], ring.size[2])
 			local d = rng:NextInteger(ring.size[1], ring.size[2])
-			local jx = rng:NextNumber(-6, 6)
-			local jz = rng:NextNumber(-6, 6)
-			mountain(folder, spot.X + jx, spot.Y + jz, w, d, rng:NextInteger(ring.levels[1], ring.levels[2]), rng)
+			mountain(folder, spot.X + rng:NextNumber(-6, 6), spot.Y + rng:NextNumber(-6, 6), w, d, rng:NextInteger(ring.levels[1], ring.levels[2]), rng)
 		end
+	end
+
+	-- montanhas dos dois lados do corredor (encostadas nos penhascos)
+	for z = PLAY_MIN_Z - 34, north - 40, -44 do
+		for _, s in ipairs({ -1, 1 }) do
+			local w = rng:NextInteger(50, 66)
+			mountain(folder, s * (wallOuter + w / 2 - 8 + rng:NextNumber(0, 6)), z + rng:NextNumber(-6, 6), w, rng:NextInteger(50, 66), rng:NextInteger(4, 6), rng)
+		end
+	end
+	for z = PLAY_MIN_Z - 95, north - 60, -62 do
+		for _, s in ipairs({ -1, 1 }) do
+			mountain(folder, s * rng:NextNumber(150, 160), z + rng:NextNumber(-8, 8), rng:NextInteger(80, 110), rng:NextInteger(80, 110), rng:NextInteger(5, 7), rng)
+		end
+	end
+	-- fundo do corredor (norte)
+	for x = -132, 132, 44 do
+		mountain(folder, x + rng:NextNumber(-5, 5), north - 50 + rng:NextNumber(-6, 6), rng:NextInteger(55, 75), rng:NextInteger(55, 75), rng:NextInteger(4, 6), rng)
+	end
+	for x = -198, 198, 66 do
+		mountain(folder, x + rng:NextNumber(-6, 6), north - 125 + rng:NextNumber(-8, 8), rng:NextInteger(90, 115), rng:NextInteger(90, 115), rng:NextInteger(6, 7), rng)
 	end
 
 	-- pinheiros e pedras entre o caminho de borda e as montanhas
@@ -393,6 +425,10 @@ local function buildScenery(map)
 	end
 	for x = -100, 100, 25 do
 		for _, z in ipairs({ PLAY_MIN_Z - 5, PLAY_MAX_Z + 6 }) do
+			-- não planta nada na entrada do corredor
+			if z < 0 and math.abs(x) < wallOuter + 4 then
+				continue
+			end
 			if rng:NextNumber() < 0.7 then
 				pine(folder, Vector3.new(x + rng:NextNumber(-5, 5), 0, z), rng:NextNumber(1, 1.4))
 			else

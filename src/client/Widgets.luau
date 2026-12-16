@@ -180,6 +180,104 @@ function Widgets.setButtonColor(button, color)
 	end
 end
 
+-- "Etiqueta" colorida (não clicável) no mesmo estilo dos botões: degradê, borda grossa e brilho.
+function Widgets.pill(props)
+	local color = props.Color or Color3.fromRGB(150, 155, 170)
+	local radius = props.Radius or 12
+	local pill = new("Frame", {
+		Name = props.Name or "Pill",
+		Size = props.Size or UDim2.fromOffset(140, 44),
+		Position = props.Position or UDim2.new(),
+		AnchorPoint = props.AnchorPoint or Vector2.zero,
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		LayoutOrder = props.LayoutOrder or 0,
+		ZIndex = props.ZIndex or 1,
+		Parent = props.Parent,
+	}, {
+		Widgets.corner(radius),
+		Widgets.border(props.BorderThickness or 3.5),
+		new("UIGradient", { Name = "Gradient", Color = Widgets.shade(color), Rotation = 90 }),
+	})
+	new("Frame", {
+		Name = "Shine",
+		Size = UDim2.new(1, -8, 0.42, 0),
+		Position = UDim2.fromOffset(4, 3),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BackgroundTransparency = 0.72,
+		BorderSizePixel = 0,
+		ZIndex = pill.ZIndex,
+		Parent = pill,
+	}, { Widgets.corner(math.max(4, radius - 3)) })
+	Widgets.label({
+		Name = "Label",
+		Size = UDim2.new(1, -14, 0.66, 0),
+		Position = UDim2.fromScale(0.5, 0.5),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Text = props.Text or "",
+		ZIndex = pill.ZIndex + 1,
+		StrokeThickness = props.StrokeThickness or 3,
+		Parent = pill,
+	})
+	return pill
+end
+
+-- Barra de progresso "gordinha": fundo escuro, preenchimento com degradê e texto por cima.
+-- Retorna o quadro e uma função set(ratio, texto, cor).
+function Widgets.progressBar(props)
+	local radius = props.Radius or 14
+	local bar = new("Frame", {
+		Name = props.Name or "ProgressBar",
+		Size = props.Size or UDim2.fromOffset(300, 32),
+		Position = props.Position or UDim2.new(),
+		AnchorPoint = props.AnchorPoint or Vector2.zero,
+		BackgroundColor3 = Color3.fromRGB(45, 45, 70),
+		Parent = props.Parent,
+	}, { Widgets.corner(radius), Widgets.border(props.BorderThickness or 3.5) })
+	local fill = new("Frame", {
+		Name = "Fill",
+		Size = UDim2.fromScale(0, 1),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		Parent = bar,
+	}, { Widgets.corner(radius) })
+	local gradient = new("UIGradient", { Color = Widgets.shade(props.Color or Color3.fromRGB(255, 150, 30)), Rotation = 90, Parent = fill })
+	new("Frame", {
+		Name = "Shine",
+		Size = UDim2.new(1, -8, 0.38, 0),
+		Position = UDim2.fromOffset(4, 3),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BackgroundTransparency = 0.75,
+		BorderSizePixel = 0,
+		Parent = fill,
+	}, { Widgets.corner(math.max(4, radius - 4)) })
+	local text = Widgets.label({
+		Name = "Text",
+		Size = UDim2.new(1, -16, 0.72, 0),
+		Position = UDim2.fromScale(0.5, 0.5),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Text = "",
+		ZIndex = 2,
+		StrokeThickness = 2.5,
+		Parent = bar,
+	})
+	local last = -1
+	local function set(ratio, label, color)
+		ratio = math.clamp(ratio or 0, 0, 1)
+		-- abaixo de ~5% o canto arredondado deforma; esconde o preenchimento
+		fill.Visible = ratio > 0.04
+		if math.abs(ratio - last) > 0.001 then
+			last = ratio
+			TweenService:Create(fill, TweenInfo.new(0.25, Enum.EasingStyle.Quad), { Size = UDim2.fromScale(ratio, 1) }):Play()
+		end
+		if label then
+			text.Text = label
+		end
+		if color then
+			gradient.Color = Widgets.shade(color)
+		end
+	end
+	return bar, set
+end
+
 -- ViewportFrame mostrando um pet (ou um ovo).
 function Widgets.petViewport(def, props)
 	local vf = new("ViewportFrame", {

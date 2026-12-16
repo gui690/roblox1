@@ -19,6 +19,96 @@ local EGG_MIN = Vector3.new(4, 5, 4)
 local EGG_MAX = Vector3.new(8, 10, 8)
 local lastTouchFeed = {} -- [Player] = os.clock() (Touched dispara várias vezes por segundo)
 
+local trainingStumps = {} -- [Model] = plot
+
+-- Tronco de Treino: toco voxel com alvo + placa com "Melhorar treino".
+-- Fica no canto do terreno, longe do ninho (lado +X local, perto da entrada).
+local function buildTrainingStump(model, index, base)
+	local Block = S.Map.Block
+	local BARK = Color3.fromRGB(125, 82, 46)
+	local BARK_DARK = Color3.fromRGB(95, 60, 34)
+	local RINGS = Color3.fromRGB(225, 185, 120)
+	local RED = Color3.fromRGB(225, 45, 45)
+	local WHITE = Color3.fromRGB(250, 250, 250)
+
+	local stumpModel = Instance.new("Model")
+	stumpModel.Name = "TrainingStump"
+	stumpModel:SetAttribute("TrainingStump", true)
+	stumpModel:SetAttribute("PlotIndex", index)
+
+	-- o tronco (wobble) fica num sub-modelo; a placa não mexe
+	local log = Instance.new("Model")
+	log.Name = "Log"
+	log.Parent = stumpModel
+
+	local logCF = base * CFrame.new(15, 0.6, -6) -- base do toco, no chão do terreno
+	local H = 4.4
+	-- corpo: duas placas cruzadas (cantos chanfrados) = cilindro voxel
+	local stump = Block(log, "Stump", Vector3.new(5.6, H, 4.2), logCF * CFrame.new(0, H / 2, 0), BARK, Enum.Material.Wood)
+	Block(log, "StumpBody", Vector3.new(4.2, H, 5.6), logCF * CFrame.new(0, H / 2, 0), BARK, Enum.Material.Wood)
+	-- topo claro com anéis
+	Block(log, "TopRings", Vector3.new(5, 0.3, 3.6), logCF * CFrame.new(0, H + 0.15, 0), RINGS, Enum.Material.Wood, { CanCollide = false })
+	Block(log, "TopRings", Vector3.new(3.6, 0.3, 5), logCF * CFrame.new(0, H + 0.15, 0), RINGS, Enum.Material.Wood, { CanCollide = false })
+	Block(log, "TopCore", Vector3.new(1.4, 0.36, 1.4), logCF * CFrame.new(0, H + 0.2, 0), BARK_DARK, Enum.Material.Wood, { CanCollide = false })
+	-- raízes
+	for i = 0, 3 do
+		local a = math.rad(i * 90 + 45)
+		Block(log, "Root", Vector3.new(1.6, 1.3, 1.6), logCF * CFrame.new(math.cos(a) * 3, 0.65, math.sin(a) * 3), BARK_DARK, Enum.Material.Wood)
+	end
+	-- alvo pintado na face virada para a entrada (-Z local)
+	local face = logCF * CFrame.new(0, H * 0.55, -2.86)
+	Block(log, "TargetOuter", Vector3.new(3.4, 3.4, 0.12), face, RED, Enum.Material.SmoothPlastic, { CanCollide = false })
+	Block(log, "TargetMid", Vector3.new(2.4, 2.4, 0.12), face * CFrame.new(0, 0, -0.06), WHITE, Enum.Material.SmoothPlastic, { CanCollide = false })
+	Block(log, "TargetInner", Vector3.new(1.3, 1.3, 0.12), face * CFrame.new(0, 0, -0.12), RED, Enum.Material.SmoothPlastic, { CanCollide = false })
+	Block(log, "TargetDot", Vector3.new(0.5, 0.5, 0.12), face * CFrame.new(0, 0, -0.18), WHITE, Enum.Material.Neon, { CanCollide = false })
+	log.PrimaryPart = stump
+
+	-- lascas + som do golpe
+	local attachment = Instance.new("Attachment")
+	attachment.Name = "ChipsAttachment"
+	attachment.Position = Vector3.new(0, 0.5, -2.2)
+	attachment.Parent = stump
+	local chips = Instance.new("ParticleEmitter")
+	chips.Name = "Chips"
+	chips.Rate = 0
+	chips.Color = ColorSequence.new(RINGS)
+	chips.Size = NumberSequence.new(0.35)
+	chips.Lifetime = NumberRange.new(0.4, 0.8)
+	chips.Speed = NumberRange.new(8, 14)
+	chips.SpreadAngle = Vector2.new(60, 60)
+	chips.Acceleration = Vector3.new(0, -40, 0)
+	chips.Parent = attachment
+	local sound = Instance.new("Sound")
+	sound.Name = "HitSound"
+	sound.SoundId = "rbxasset://sounds/swordslash.wav"
+	sound.Volume = 0.5
+	sound.RollOffMaxDistance = 50
+	sound.Parent = stump
+
+	-- placa: dois postes + quadro, atrás do toco, virada para a entrada
+	local signCF = base * CFrame.new(15, 0.6, 1)
+	for _, sx in ipairs({ -1, 1 }) do
+		Block(stumpModel, "SignPost", Vector3.new(0.7, 6.4, 0.7), signCF * CFrame.new(sx * 3.2, 3.2, 0), BARK_DARK, Enum.Material.WoodPlanks)
+	end
+	local board = Block(stumpModel, "SignBoard", Vector3.new(7.6, 3.6, 0.5), signCF * CFrame.new(0, 5.2, 0), WHITE)
+	S.Map.SurfaceText(board, "🪓 Tronco de Treino", Color3.fromRGB(90, 90, 100))
+	Block(stumpModel, "SignRoof", Vector3.new(8.4, 0.5, 1.2), signCF * CFrame.new(0, 7.25, 0), Color3.fromRGB(255, 170, 40), Enum.Material.SmoothPlastic)
+
+	local upgrade = Instance.new("ProximityPrompt")
+	upgrade.Name = "UpgradePrompt"
+	upgrade.ActionText = "Melhorar treino"
+	upgrade.ObjectText = "Tronco de Treino"
+	upgrade.KeyboardKeyCode = Enum.KeyCode.F
+	upgrade.HoldDuration = 0.3
+	upgrade.MaxActivationDistance = 10
+	upgrade.RequiresLineOfSight = false
+	upgrade.Parent = board
+
+	stumpModel.PrimaryPart = stump
+	stumpModel.Parent = model
+	return stumpModel, board, upgrade
+end
+
 local function buildPlot(index, position)
 	local Block = S.Map.Block
 	local model = Instance.new("Model")
@@ -181,6 +271,8 @@ local function buildPlot(index, position)
 	-- área do ninho (encostar com fruta = alimentar)
 	local feedZone = Block(model, "FeedZone", Vector3.new(14, 6, 14), nestCF * CFrame.new(0, 3, 0), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, { Transparency = 1, CanCollide = false })
 
+	local stumpModel, stumpBoard, upgradePrompt = buildTrainingStump(model, index, base)
+
 	model.PrimaryPart = pad
 	model.Parent = workspace:FindFirstChild("Plots")
 
@@ -193,7 +285,18 @@ local function buildPlot(index, position)
 		board = board,
 		spawnCF = base * CFrame.new(0, 4, -12) * CFrame.Angles(0, math.rad(180), 0),
 		owner = nil,
+		stump = stumpModel,
+		stumpBoard = stumpBoard,
 	}
+	trainingStumps[stumpModel] = plot
+
+	upgradePrompt.Triggered:Connect(function(player)
+		if plot.owner ~= player then
+			S.Game.Notify(player, "Esse tronco de treino não é seu!", Color3.fromRGB(255, 90, 90))
+			return
+		end
+		S.Game.RunAction(player, "UpgradeTraining")
+	end)
 
 	prompt.Triggered:Connect(function(player)
 		if plot.owner ~= player then
@@ -223,6 +326,39 @@ local function buildPlot(index, position)
 	return plot
 end
 
+local function setBoardText(board, text, color)
+	for _, gui in ipairs(board:GetChildren()) do
+		if gui:IsA("SurfaceGui") then
+			local label = gui:FindFirstChildOfClass("TextLabel")
+			label.Text = text
+			label.BackgroundColor3 = color
+		end
+	end
+end
+
+local function refreshStump(plot, data)
+	if not plot.stumpBoard then
+		return
+	end
+	if not plot.owner or not data then
+		setBoardText(plot.stumpBoard, "🪓 Tronco de Treino", Color3.fromRGB(90, 90, 100))
+		return
+	end
+	local gain = S.Game.TrainGain(data)
+	local cost = S.Game.TrainNextCost(data)
+	local text = ("🪓 Treino Nível %d\n+%s 💪 por golpe\n%s"):format(
+		data.TrainLevel,
+		Format.Short(gain),
+		cost and ("Melhorar: $" .. Format.Short(cost)) or "NÍVEL MÁXIMO!"
+	)
+	setBoardText(plot.stumpBoard, text, Color3.fromRGB(60, 140, 230))
+end
+
+-- O modelo é um Tronco de Treino real? Devolve o plot dele.
+function PlotService.StumpPlot(model)
+	return trainingStumps[model]
+end
+
 local function setSignText(plot, text, color)
 	for _, gui in ipairs(plot.board:GetChildren()) do
 		if gui:IsA("SurfaceGui") then
@@ -245,6 +381,7 @@ function PlotService.Assign(player)
 		if not plot.owner then
 			plot.owner = player
 			playerPlot[player] = plot
+			plot.stump:SetAttribute("Owner", player.UserId)
 			setSignText(plot, "Ninho de\n" .. player.DisplayName, Color3.fromRGB(255, 170, 40))
 			PlotService.Refresh(player)
 			return plot
@@ -261,6 +398,8 @@ function PlotService.Release(player)
 	playerPlot[player] = nil
 	lastTouchFeed[player] = nil
 	plot.owner = nil
+	plot.stump:SetAttribute("Owner", nil)
+	refreshStump(plot, nil)
 	setSignText(plot, "Ninho livre", Color3.fromRGB(90, 90, 100))
 	plot.billboard.Title.Text = "Ninho livre"
 	plot.billboard.Title.TextColor3 = Color3.new(1, 1, 1)
@@ -311,6 +450,7 @@ function PlotService.Refresh(player)
 	plot.billboard.Bar.Text.Text = ready and "Aperte para CHOCAR!" or (Format.Short(growth) .. " / " .. Format.Short(required))
 	plot.prompt.ActionText = ready and "CHOCAR!" or "Alimentar ovo"
 	plot.burst.Color = ColorSequence.new(egg.spots)
+	refreshStump(plot, data)
 end
 
 function PlotService.PlayHatch(player)

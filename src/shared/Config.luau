@@ -236,4 +236,42 @@ Config.PlotPositions = {
 }
 Config.PlotSize = 40
 
+----------------------------------------------------------------------
+-- Força e Treino
+-- As zonas são liberadas pela Força (não mais por moedas). A Força sobe
+-- golpeando o Tronco de Treino dentro do seu terreno.
+-- Dano na árvore = machado.damage * (1 + Força / StrengthDamageDiv) * renasc. * (1 + poder dos pets)
+----------------------------------------------------------------------
+Config.StrengthDamageDiv = 50
+-- Força mínima para cortar em cada zona (mesma ordem de Config.Zones)
+Config.ZoneStrength = { 0, 1000, 15000, 200000 }
+-- Vida das árvores com a Força (substitui Zones[i].treeHP). Pensado para
+-- 8 a 15 golpes ao chegar na Força pedida com o machado "da época":
+--   zona 1: Madeira, Força 0      -> 1 dano      -> 10 golpes
+--   zona 2: Pedra,   Força 1K     -> 63 dano     -> ~13 golpes
+--   zona 3: Ouro,    Força 15K    -> ~6.6K dano  -> ~9 golpes
+--   zona 4: Diamante, Força 200K  -> ~240K dano  -> ~10 golpes
+Config.ZoneTreeHP = { 10, 800, 60000, 2500000 }
+
+-- Multiplicador de treino de cada machado (mesma ordem de Config.Axes)
+Config.AxeTrainMult = { 1, 1.5, 2, 3, 5, 8, 12, 20 }
+
+-- Força por golpe no tronco = nível.gain * AxeTrainMult * renasc. * (1 + poder dos pets)
+Config.Training = {
+	cooldown = 0.35,
+	range = 14,
+	levels = {
+		{ gain = 1, cost = 0 },
+		{ gain = 2, cost = 100 },
+		{ gain = 4, cost = 400 },
+		{ gain = 7, cost = 1500 },
+		{ gain = 12, cost = 5000 },
+		{ gain = 20, cost = 15000 },
+		{ gain = 35, cost = 50000 },
+		{ gain = 60, cost = 150000 },
+		{ gain = 100, cost = 500000 },
+		{ gain = 170, cost = 1500000 },
+	},
+}
+
 return Config
