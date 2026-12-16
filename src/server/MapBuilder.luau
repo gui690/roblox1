@@ -22,7 +22,6 @@ local MapBuilder = {}
 local GRASS_A = Color3.fromRGB(95, 220, 70)
 local GRASS_B = Color3.fromRGB(120, 235, 90)
 local DIRT = Color3.fromRGB(205, 140, 105)
-local DIRT_DARK = Color3.fromRGB(180, 115, 85)
 local STONE = Color3.fromRGB(200, 200, 205)
 local STONE_DARK = Color3.fromRGB(165, 165, 172)
 local WOOD = Color3.fromRGB(150, 100, 60)
@@ -271,8 +270,12 @@ local function buildGround(map)
 	end
 
 	-- pedrinhas de calçamento na avenida central (detalhe)
-	for z = -250, -66, 12 do
-		deco(paths, "Cobble", Vector3.new(4, 0.2, 3), CFrame.new(((z / 12) % 2 == 0) and -2.5 or 2.5, 0.2, z), STONE_DARK, Enum.Material.Cobblestone)
+	for k = 0, 15 do
+		local z = -250 + k * 12
+		if z > -165 and z < -151 then
+			continue
+		end
+		deco(paths, "Cobble", Vector3.new(4, 0.2, 3), CFrame.new((k % 2 == 0) and -2.5 or 2.5, 0.2, z), STONE_DARK, Enum.Material.Cobblestone)
 	end
 	-- meio-fio de pedra ao longo da avenida central
 	for _, x in ipairs({ -7.5, 7.5 }) do

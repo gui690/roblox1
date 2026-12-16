@@ -44,8 +44,8 @@ local function build(index)
 	center.CFrame = CFrame.new(c + Vector3.new(0, HEIGHT + 4, sz / 2))
 	center.Parent = model
 	local gui = Instance.new("BillboardGui")
-	gui.Size = UDim2.fromOffset(320, 90)
-	gui.MaxDistance = 250
+	gui.Size = UDim2.fromOffset(220, 60)
+	gui.MaxDistance = 80
 	gui.LightInfluence = 0
 	gui.Parent = center
 	local label = Instance.new("TextLabel")

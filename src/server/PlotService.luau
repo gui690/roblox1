@@ -23,17 +23,71 @@ local function buildPlot(index, position)
 	local Block = S.Map.Block
 	local model = Instance.new("Model")
 	model.Name = "Plot" .. index
-	local base = CFrame.new(position)
+	-- a entrada do terreno (lado -Z local) fica virada para a praça (x = 0)
+	local toward = Vector3.new(-position.X, 0, 0)
+	if math.abs(position.X) < 1 then
+		toward = Vector3.new(0, 0, -1)
+	end
+	local base = CFrame.lookAt(position, position + toward.Unit)
 	local size = Config.PlotSize
+	local half = size / 2
 
-	local pad = Block(model, "Pad", Vector3.new(size, 0.6, size), base * CFrame.new(0, 0.3, 0), Color3.fromRGB(130, 210, 100), Enum.Material.Grass)
-	-- borda
-	for _, side in ipairs({ { 0, -size / 2 }, { 0, size / 2 } }) do
-		Block(model, "Border", Vector3.new(size, 1.2, 1), base * CFrame.new(side[1], 0.6, side[2]), Color3.fromRGB(150, 105, 60), Enum.Material.WoodPlanks)
+	local WOOD = Color3.fromRGB(150, 100, 60)
+	local WHITE = Color3.fromRGB(250, 250, 250)
+	local STONE_A = Color3.fromRGB(215, 215, 220)
+	local STONE_B = Color3.fromRGB(180, 180, 188)
+
+	-- grama do terreno (studs clássicos)
+	local pad = Block(model, "Pad", Vector3.new(size, 0.6, size), base * CFrame.new(0, 0.3, 0), Color3.fromRGB(105, 225, 80), Enum.Material.Plastic)
+	pad.TopSurface = Enum.SurfaceType.Studs
+
+	-- piso de pedra quadriculado em volta do ninho + caminho até a entrada
+	local T = 4
+	for ix = -3, 3 do
+		for iz = -2, 4 do
+			local color = ((ix + iz) % 2 == 0) and STONE_A or STONE_B
+			Block(model, "Floor", Vector3.new(T, 0.2, T), base * CFrame.new(ix * T, 0.7, iz * T), color, Enum.Material.Slate, { CanQuery = false })
+		end
 	end
-	for _, side in ipairs({ -size / 2, size / 2 }) do
-		Block(model, "Border", Vector3.new(1, 1.2, size), base * CFrame.new(side, 0.6, 0), Color3.fromRGB(150, 105, 60), Enum.Material.WoodPlanks)
+	for iz = -4, -3 do
+		for ix = -1, 0 do
+			local color = ((ix + iz) % 2 == 0) and STONE_A or STONE_B
+			Block(model, "Floor", Vector3.new(T, 0.2, T), base * CFrame.new(ix * T + T / 2, 0.7, iz * T), color, Enum.Material.Slate, { CanQuery = false })
+		end
 	end
+
+	-- cerca branca e de madeira (com abertura na entrada)
+	local GATE = 5 -- metade da largura da abertura
+	local function fenceRun(fromX, fromZ, toX, toZ)
+		local a = Vector3.new(fromX, 0, fromZ)
+		local b = Vector3.new(toX, 0, toZ)
+		local len = (b - a).Magnitude
+		local mid = (a + b) / 2
+		local along = CFrame.lookAt(mid, b)
+		for _, h in ipairs({ 1.6, 3 }) do
+			Block(model, "FenceRail", Vector3.new(0.4, 0.5, len), base * CFrame.new(mid.X, h, mid.Z) * (along - along.Position), WHITE, Enum.Material.SmoothPlastic)
+		end
+		local posts = math.max(1, math.floor(len / 5))
+		for k = 0, posts do
+			local p = a:Lerp(b, k / posts)
+			Block(model, "FencePost", Vector3.new(0.8, 4, 0.8), base * CFrame.new(p.X, 2, p.Z), WOOD, Enum.Material.WoodPlanks)
+			Block(model, "FenceCap", Vector3.new(1, 0.3, 1), base * CFrame.new(p.X, 4.15, p.Z), WHITE, Enum.Material.SmoothPlastic)
+		end
+	end
+	local e = half - 0.5
+	fenceRun(-e, e, e, e) -- fundo
+	fenceRun(-e, -e, -e, e) -- lados
+	fenceRun(e, -e, e, e)
+	fenceRun(-e, -e, -GATE - 1, -e) -- frente (dois pedaços)
+	fenceRun(GATE + 1, -e, e, -e)
+
+	-- arco de pedra clara na entrada, com a placa do dono em cima
+	for _, sx in ipairs({ -1, 1 }) do
+		Block(model, "ArchPillar", Vector3.new(2, 11, 2), base * CFrame.new(sx * (GATE + 0.5), 5.5, -e), STONE_A, Enum.Material.Slate)
+		Block(model, "ArchFoot", Vector3.new(2.6, 1.2, 2.6), base * CFrame.new(sx * (GATE + 0.5), 0.6, -e), STONE_B, Enum.Material.Slate)
+		Block(model, "ArchCap", Vector3.new(1.4, 1, 1.4), base * CFrame.new(sx * (GATE + 2.5), 16.5, -e), Color3.fromRGB(255, 200, 60), Enum.Material.SmoothPlastic)
+	end
+	Block(model, "ArchBeam", Vector3.new(GATE * 2 + 3, 1.4, 2), base * CFrame.new(0, 11.7, -e), STONE_A, Enum.Material.Slate)
 
 	-- ninho: palha + anel de galhos
 	local nestCF = base * CFrame.new(0, 0.6, 4)
@@ -53,9 +107,9 @@ local function buildPlot(index, position)
 
 	local bill = Instance.new("BillboardGui")
 	bill.Name = "EggGui"
-	bill.Size = UDim2.fromOffset(240, 80)
+	bill.Size = UDim2.fromOffset(170, 56)
 	bill.StudsOffsetWorldSpace = Vector3.new(0, 9, 0)
-	bill.MaxDistance = 120
+	bill.MaxDistance = 60
 	bill.LightInfluence = 0
 	bill.Parent = egg
 	local title = Instance.new("TextLabel")
@@ -120,9 +174,8 @@ local function buildPlot(index, position)
 	burst.SpreadAngle = Vector2.new(180, 180)
 	burst.Parent = egg
 
-	-- placa com o nome do dono
-	local post = Block(model, "SignPost", Vector3.new(0.8, 7, 0.8), base * CFrame.new(-14, 3.5, -size / 2 + 3), Color3.fromRGB(110, 75, 45), Enum.Material.Wood)
-	local board = Block(model, "Sign", Vector3.new(12, 3.4, 0.5), post.CFrame * CFrame.new(0, 3.6, 0), Color3.fromRGB(255, 255, 255))
+	-- placa grande do dono, em cima do arco da entrada
+	local board = Block(model, "Sign", Vector3.new(GATE * 2 + 6, 3.6, 0.6), base * CFrame.new(0, 14.2, -e), Color3.fromRGB(255, 255, 255))
 	S.Map.SurfaceText(board, "Ninho livre", Color3.fromRGB(90, 90, 100))
 
 	-- área do ninho (encostar com fruta = alimentar)
