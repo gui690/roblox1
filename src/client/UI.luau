@@ -73,9 +73,16 @@ function UI.Toast(text, color)
 	})
 	TweenService:Create(toast, TweenInfo.new(0.2), { TextTransparency = 0 }):Play()
 	task.delay(3.2, function()
+		-- o toast pode já ter sido removido (limite de 5 na tela)
+		if not toast.Parent then
+			return
+		end
 		local t = TweenService:Create(toast, TweenInfo.new(0.4), { TextTransparency = 1 })
 		t:Play()
-		toast.UIStroke.Transparency = 1
+		local stroke = toast:FindFirstChildOfClass("UIStroke")
+		if stroke then
+			stroke.Transparency = 1
+		end
 		t.Completed:Wait()
 		toast:Destroy()
 	end)
@@ -127,6 +134,7 @@ local function makePanel(name, title, color)
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		BackgroundColor3 = PANEL_BG,
 		Visible = false,
+		ZIndex = 5,
 		Parent = gui,
 	}, { corner(18), border(4) })
 	local header = new("Frame", {
@@ -228,13 +236,14 @@ local function shopRow(list, order, swatch, title, subtitle, buttonText, buttonC
 	else
 		b.AutoButtonColor = false
 	end
-	return row
+	return row, b
 end
 
 local function buildShop()
 	local panel = panels.Shop
 	local list = panel.list
 	clear(list)
+	panel.prices = {}
 	for name, tab in pairs(panel.tabs) do
 		Widgets.setButtonColor(tab, name == shopTab and ORANGE or GRAY)
 	end
@@ -256,12 +265,16 @@ local function buildShop()
 			else
 				text, color = "🔒", GRAY
 			end
-			shopRow(list, i, { color = axe.color, emoji = "🪓" }, axe.name, "Dano: " .. Format.Short(axe.damage) .. " por golpe", text, color, click)
+			local _, b = shopRow(list, i, { color = axe.color, emoji = "🪓" }, axe.name, "Dano: " .. Format.Short(axe.damage) .. " por golpe", text, color, click)
+			if i == data.Axe + 1 then
+				table.insert(panel.prices, { button = b, price = axe.price })
+			end
 		end
 	elseif shopTab == "Eggs" then
 		for i, egg in ipairs(Config.Eggs) do
 			local key = tostring(i)
 			local text, color, click
+			local buyable = false
 			if data.Eggs[key] then
 				if data.Egg == i then
 					text, color = "No ninho", GRAY
@@ -272,6 +285,7 @@ local function buildShop()
 					end
 				end
 			elseif data.Eggs[tostring(i - 1)] then
+				buyable = true
 				text = "$" .. Format.Short(egg.price)
 				color = coins >= egg.price and GREEN or RED
 				click = function()
@@ -284,15 +298,20 @@ local function buildShop()
 			for _, entry in ipairs(egg.pets) do
 				table.insert(names, Config.Pets[entry[1]].name)
 			end
-			shopRow(list, i, { egg = egg }, egg.name, "Comida: " .. Format.Short(egg.growth) .. " • " .. table.concat(names, ", "), text, color, click)
+			local _, b = shopRow(list, i, { egg = egg }, egg.name, "Comida: " .. Format.Short(egg.growth) .. " • " .. table.concat(names, ", "), text, color, click)
+			if buyable then
+				table.insert(panel.prices, { button = b, price = egg.price })
+			end
 		end
 	else
 		for i, zone in ipairs(Config.Zones) do
 			local key = tostring(i)
 			local text, color, click
+			local buyable = false
 			if data.Zones[key] then
 				text, color = "✔ Liberada", GRAY
 			elseif data.Zones[tostring(i - 1)] then
+				buyable = true
 				text = "$" .. Format.Short(zone.price)
 				color = coins >= zone.price and GREEN or RED
 				click = function()
@@ -301,8 +320,24 @@ local function buildShop()
 			else
 				text, color = "🔒", GRAY
 			end
-			shopRow(list, i, { color = zone.ground, emoji = "🌲" }, zone.name, ("%s: +%s • Vida da árvore: %s"):format(zone.fruit, Format.Short(zone.fruitValue), Format.Short(zone.treeHP)), text, color, click)
+			local _, b = shopRow(list, i, { color = zone.ground, emoji = "🌲" }, zone.name, ("%s: +%s • Vida da árvore: %s"):format(zone.fruit, Format.Short(zone.fruitValue), Format.Short(zone.treeHP)), text, color, click)
+			if buyable then
+				table.insert(panel.prices, { button = b, price = zone.price })
+			end
 		end
+	end
+end
+
+-- Só recolore os preços (verde/vermelho) quando as moedas mudam, sem recriar a lista
+-- (recriar a cada segundo refazia todos os ViewportFrames dos ovos).
+local function refreshShopPrices()
+	local panel = panels.Shop
+	if not panel or not panel.prices then
+		return
+	end
+	local coins = player:GetAttribute("Coins") or (data and data.Coins) or 0
+	for _, entry in ipairs(panel.prices) do
+		Widgets.setButtonColor(entry.button, coins >= entry.price and GREEN or RED)
 	end
 end
 
@@ -434,6 +469,8 @@ end
 ----------------------------------------------------------------------
 -- Índice
 ----------------------------------------------------------------------
+local INDEX_PER_ROW = 5
+
 local function buildIndex()
 	local panel = panels.Index
 	clear(panel.list)
@@ -449,23 +486,24 @@ local function buildIndex()
 	end
 	panel.header.Title.Text = ("📖 Índice (%d/%d)"):format(found, total)
 	for eggIndex, egg in ipairs(Config.Eggs) do
+		-- altura calculada (5 por linha) em vez de AutomaticSize aninhado com UIGridLayout,
+		-- que pode medir 0 no primeiro frame dentro do ScrollingFrame
+		local rows = math.max(1, math.ceil(#egg.pets / INDEX_PER_ROW))
+		local gridHeight = rows * 128 + (rows - 1) * 10
 		local section = new("Frame", {
-			Size = UDim2.new(1, -12, 0, 0),
-			AutomaticSize = Enum.AutomaticSize.Y,
+			Size = UDim2.new(1, -12, 0, 36 + gridHeight + 16),
 			BackgroundTransparency = 1,
 			LayoutOrder = eggIndex,
 			Parent = panel.list,
 		})
 		label({ Size = UDim2.new(1, 0, 0, 32), Text = egg.name, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = egg.spots:Lerp(Color3.new(1, 1, 1), 0.3), Parent = section })
 		local grid = new("Frame", {
-			Size = UDim2.new(1, 0, 0, 0),
+			Size = UDim2.new(1, 0, 0, gridHeight),
 			Position = UDim2.fromOffset(0, 36),
-			AutomaticSize = Enum.AutomaticSize.Y,
 			BackgroundTransparency = 1,
 			Parent = section,
 		})
-		new("UIGridLayout", { CellSize = UDim2.fromOffset(112, 128), CellPadding = UDim2.fromOffset(10, 10), SortOrder = Enum.SortOrder.LayoutOrder, Parent = grid })
-		new("UIPadding", { PaddingBottom = UDim.new(0, 40), Parent = grid })
+		new("UIGridLayout", { CellSize = UDim2.fromOffset(112, 128), CellPadding = UDim2.fromOffset(10, 10), FillDirectionMaxCells = INDEX_PER_ROW, SortOrder = Enum.SortOrder.LayoutOrder, Parent = grid })
 		for i, entry in ipairs(egg.pets) do
 			local def = Config.Pets[entry[1]]
 			local known = data.Index[entry[1]]
@@ -569,6 +607,7 @@ local function createHud()
 		Position = UDim2.new(0.5, 0, 0, 110),
 		AnchorPoint = Vector2.new(0.5, 0),
 		BackgroundTransparency = 1,
+		ZIndex = 10,
 		Parent = gui,
 	}, { new("UIListLayout", { Padding = UDim.new(0, 2), HorizontalAlignment = Enum.HorizontalAlignment.Center }) })
 
@@ -796,13 +835,11 @@ function UI.Init()
 
 	player:GetAttributeChangedSignal("Coins"):Connect(function()
 		refreshCoins()
-		if currentPanel == "Shop" or currentPanel == "Rebirth" then
-			-- atualiza cores dos preços sem reconstruir a cada segundo
-			local now = os.clock()
-			if not UI._lastShopRefresh or now - UI._lastShopRefresh > 1 then
-				UI._lastShopRefresh = now
-				panels[currentPanel].build()
-			end
+		-- atualiza só as cores dos preços (as moedas mudam todo segundo)
+		if currentPanel == "Shop" then
+			refreshShopPrices()
+		elseif currentPanel == "Rebirth" then
+			buildRebirth()
 		end
 	end)
 	player:GetAttributeChangedSignal("CPS"):Connect(refreshCoins)

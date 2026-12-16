@@ -39,8 +39,9 @@ local function rebuild(player)
 	for petKey in string.gmatch(key, "[^,]+") do
 		local def = Config.Pets[petKey]
 		if def then
+			-- só entra no workspace depois de posicionado (senão aparece na origem do mapa
+			-- enquanto o personagem do dono ainda não carregou)
 			local model = PetModels.Build(def)
-			model.Parent = folder
 			table.insert(entry.pets, { model = model, def = def, cf = nil, phase = math.random() * 6 })
 		end
 	end
@@ -91,6 +92,9 @@ function PetFollow.Init()
 					local goal = CFrame.new(target.Position.X, y, target.Position.Z) * flat.Rotation
 					pet.cf = pet.cf and pet.cf:Lerp(goal, alpha) or goal
 					pet.model:PivotTo(pet.cf)
+					if pet.model.Parent ~= folder then
+						pet.model.Parent = folder
+					end
 				end
 			end
 		end
