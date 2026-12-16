@@ -67,6 +67,10 @@ function FruitService.TryPickup(player, fruit)
 	if (root.Position - fruit.Position).Magnitude > 16 + fruit.Size.X then
 		return false
 	end
+	-- quem acabou de derrubar a fruta (boss) não pega de volta na mesma hora
+	if fruit:GetAttribute("BlockedUser") == player.UserId and os.clock() < (fruit:GetAttribute("BlockedUntil") or 0) then
+		return false
+	end
 	local owner = fruit:GetAttribute("Owner")
 	if owner ~= player.UserId and os.clock() - fruit:GetAttribute("Spawned") < Config.PickupLockSeconds then
 		return false
@@ -96,6 +100,9 @@ function FruitService.TryPickup(player, fruit)
 	fruit.Parent = character
 	carrying[player] = fruit
 	setCarryAttribute(player, fruit)
+	if S and S.Boss and S.Boss.OnPickup then
+		task.spawn(S.Boss.OnPickup, player, fruit)
+	end
 	return true
 end
 
@@ -239,6 +246,68 @@ function FruitService.Drop(player)
 	if fruit then
 		fruit:Destroy()
 	end
+end
+
+-- Derruba a fruta que o jogador carrega (ex.: pisão do boss). Ela cai no chão perto
+-- dele e qualquer um pode pegar de novo. direction (opcional) = para onde ela é jogada.
+function FruitService.KnockOff(player, direction)
+	local fruit = carrying[player]
+	carrying[player] = nil
+	setCarryAttribute(player, nil)
+	if not fruit or not fruit.Parent then
+		return nil
+	end
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local origin = root and root.Position or fruit.Position
+
+	-- solta da cabeça (a solda fica dentro da fruta; as do cabinho/folha ficam neles)
+	for _, child in ipairs(fruit:GetChildren()) do
+		if child:IsA("WeldConstraint") then
+			child:Destroy()
+		end
+	end
+	for _, d in ipairs(fruit:GetDescendants()) do
+		if d:IsA("BasePart") then
+			d.CanCollide = false
+			d.Massless = true
+		end
+	end
+	fruit.Massless = false
+	fruit.CanCollide = true
+	fruit.Anchored = false
+
+	local dir = direction and Vector3.new(direction.X, 0, direction.Z) or Vector3.zero
+	if dir.Magnitude < 0.1 then
+		local a = math.random() * math.pi * 2
+		dir = Vector3.new(math.cos(a), 0, math.sin(a))
+	end
+	dir = dir.Unit
+	fruit.CFrame = CFrame.new(origin + Vector3.new(0, 2, 0) + dir * 2)
+	fruit.Parent = fruitsFolder
+	pcall(fruit.SetNetworkOwner, fruit, nil)
+	fruit.AssemblyLinearVelocity = dir * 14 + Vector3.new(0, 22, 0)
+	fruit.AssemblyAngularVelocity = Vector3.zero
+
+	-- liberada para qualquer um (sem a trava do dono)
+	fruit:SetAttribute("Carried", nil)
+	fruit:SetAttribute("Spawned", os.clock() - Config.PickupLockSeconds - 1)
+	fruit:SetAttribute("BlockedUser", player.UserId)
+	fruit:SetAttribute("BlockedUntil", os.clock() + 1.2)
+	local prompt = fruit:FindFirstChild("PickupPrompt")
+	if prompt then
+		prompt.Enabled = true
+	end
+
+	-- some sozinha depois de um tempo, se ninguém pegar
+	local dropId = (fruit:GetAttribute("DropId") or 0) + 1
+	fruit:SetAttribute("DropId", dropId)
+	task.delay(Config.FruitDespawn, function()
+		if fruit.Parent == fruitsFolder and fruit:GetAttribute("DropId") == dropId then
+			fruit:Destroy()
+		end
+	end)
+	return fruit
 end
 
 function FruitService.Init(services)

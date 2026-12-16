@@ -11,10 +11,12 @@ local PetFollow = require(Client.PetFollow)
 local AxeController = require(Client.AxeController)
 local Effects = require(Client.Effects)
 local ZoneWalls = require(Client.ZoneWalls)
+local BossClient = require(Client.BossClient)
 
 UI.Init()
 PetFollow.Init()
 AxeController.Init()
+BossClient.Init()
 
 Remotes.Data.OnClientEvent:Connect(function(data)
 	UI.Update(data)

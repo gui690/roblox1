@@ -1,0 +1,801 @@
+--!nocheck
+-- Bosses das zonas de árvores.
+-- Cada zona tem um boss que fica cochilando perto do centro. Quando alguém pega
+-- uma fruta dentro da zona, ele acorda e persegue quem está carregando a fruta.
+-- Se alcançar, dá um pisão: o jogador toma dano, é arremessado e DERRUBA a fruta.
+-- Para escapar basta sair da zona (com uma pequena margem).
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared.Config)
+
+local BossService = {}
+local S
+
+----------------------------------------------------------------------
+-- Ajustes gerais
+----------------------------------------------------------------------
+local CHASE_MARGIN = 12 -- studs além da borda da zona em que a perseguição continua
+local BOSS_EDGE_PAD = 3 -- o boss nunca sai do retângulo da zona (menos este recuo)
+local HIT_RANGE = 5.5 -- distância (horizontal) para o pisão acertar
+local STUN_TIME = 2 -- pausa depois de acertar alguém
+local WAKE_TIME = 0.9 -- tempo do rugido antes de começar a correr
+local PATROL_RADIUS = 16
+local PATROL_SPEED = 4.5
+local RETURN_SPEED = 9
+local TURN_RATE = 8 -- rapidez com que vira para o alvo
+local KNOCK_SPEED = 70
+local KNOCK_UP = 38
+
+-- Definições dos bosses (uma por zona, na mesma ordem de Config.Zones)
+local BOSSES = {
+	{
+		name = "Golem de Madeira",
+		speed = 13,
+		damage = 25,
+		scale = 0.9,
+		nameColor = Color3.fromRGB(170, 230, 110),
+		body = Color3.fromRGB(115, 78, 45),
+		bodyMat = Enum.Material.Wood,
+		limb = Color3.fromRGB(96, 64, 36),
+		accent = Color3.fromRGB(80, 170, 60),
+		accentMat = Enum.Material.Grass,
+		eye = Color3.fromRGB(200, 255, 90),
+		style = "golem",
+	},
+	{
+		name = "Yeti Gigante",
+		speed = 14.5,
+		damage = 30,
+		scale = 1,
+		nameColor = Color3.fromRGB(170, 225, 255),
+		body = Color3.fromRGB(240, 245, 250),
+		bodyMat = Enum.Material.Fabric,
+		limb = Color3.fromRGB(225, 232, 240),
+		accent = Color3.fromRGB(140, 210, 255),
+		accentMat = Enum.Material.Ice,
+		eye = Color3.fromRGB(60, 220, 255),
+		face = Color3.fromRGB(120, 140, 170),
+		style = "yeti",
+	},
+	{
+		name = "Demônio de Magma",
+		speed = 15.5,
+		damage = 40,
+		scale = 1.05,
+		nameColor = Color3.fromRGB(255, 140, 40),
+		body = Color3.fromRGB(45, 35, 35),
+		bodyMat = Enum.Material.Basalt,
+		limb = Color3.fromRGB(35, 28, 28),
+		accent = Color3.fromRGB(255, 110, 10),
+		accentMat = Enum.Material.Neon,
+		eye = Color3.fromRGB(255, 230, 60),
+		light = Color3.fromRGB(255, 120, 30),
+		style = "magma",
+	},
+	{
+		name = "Guardião Cósmico",
+		speed = 16.5,
+		damage = 50,
+		scale = 1.1,
+		nameColor = Color3.fromRGB(220, 130, 255),
+		body = Color3.fromRGB(55, 30, 105),
+		bodyMat = Enum.Material.SmoothPlastic,
+		limb = Color3.fromRGB(40, 22, 80),
+		accent = Color3.fromRGB(255, 80, 230),
+		accentMat = Enum.Material.Neon,
+		accent2 = Color3.fromRGB(80, 240, 255),
+		eye = Color3.fromRGB(120, 255, 255),
+		light = Color3.fromRGB(190, 90, 255),
+		style = "cosmic",
+	},
+}
+
+local bossesFolder
+local bosses = {} -- lista de estados dos bosses
+local groundParts = {}
+local rayParams = RaycastParams.new()
+rayParams.FilterType = Enum.RaycastFilterType.Include
+
+----------------------------------------------------------------------
+-- Geometria das zonas (sempre lida do Config em tempo de execução)
+----------------------------------------------------------------------
+local function zoneOf(boss)
+	return Config.Zones[boss.zoneIndex]
+end
+
+local function insideZone(zone, pos, margin)
+	local half = zone.size / 2
+	local d = pos - zone.center
+	return math.abs(d.X) <= half.X + margin and math.abs(d.Z) <= half.Z + margin
+end
+
+local function clampToZone(zone, pos)
+	local half = zone.size / 2
+	local hx = math.max(0, half.X - BOSS_EDGE_PAD)
+	local hz = math.max(0, half.Z - BOSS_EDGE_PAD)
+	return Vector3.new(
+		math.clamp(pos.X, zone.center.X - hx, zone.center.X + hx),
+		pos.Y,
+		math.clamp(pos.Z, zone.center.Z - hz, zone.center.Z + hz)
+	)
+end
+
+local function groundY(boss, x, z)
+	if #groundParts > 0 then
+		local result = workspace:Raycast(Vector3.new(x, zoneOf(boss).center.Y + 60, z), Vector3.new(0, -140, 0), rayParams)
+		if result then
+			return result.Position.Y
+		end
+	end
+	return zoneOf(boss).center.Y + 0.4
+end
+
+local function flat(v)
+	return Vector3.new(v.X, 0, v.Z)
+end
+
+----------------------------------------------------------------------
+-- Construção do modelo (blocos, estilo voxel)
+----------------------------------------------------------------------
+-- Cada peça pertence a um grupo que é animado: body, legL, legR, armL, armR.
+local function addPart(boss, group, size, offset, color, material, props)
+	local s = boss.def.scale
+	local p = Instance.new("Part")
+	p.Name = group
+	p.Size = size * s
+	p.Color = color
+	p.Material = material or Enum.Material.SmoothPlastic
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = true
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	if props then
+		for k, v in pairs(props) do
+			p[k] = v
+		end
+	end
+	p.Parent = boss.model
+	local pos = offset.Position * s
+	table.insert(boss.parts, p)
+	table.insert(boss.offsets, CFrame.new(pos) * offset.Rotation)
+	table.insert(boss.groups, group)
+	return p
+end
+
+-- pivôs dos grupos (antes da escala)
+local HIP_X, HIP_Y = 1.9, 5
+local SHOULDER_X, SHOULDER_Y = 4.6, 10.4
+
+local function buildRig(boss)
+	local d = boss.def
+	local neon = Enum.Material.Neon
+	local style = d.style
+
+	-- pernas (offsets relativos ao quadril)
+	for _, g in ipairs({ "legL", "legR" }) do
+		addPart(boss, g, Vector3.new(2.6, 5, 2.6), CFrame.new(0, -2.5, 0), d.limb, d.bodyMat)
+		addPart(boss, g, Vector3.new(3.1, 1.2, 3.8), CFrame.new(0, -4.4, -0.5), d.limb:Lerp(Color3.new(0, 0, 0), 0.2), d.bodyMat)
+	end
+
+	-- tronco e cabeça (relativos à raiz, no chão)
+	local torso = addPart(boss, "body", Vector3.new(7, 6, 4.6), CFrame.new(0, 8, 0), d.body, d.bodyMat)
+	addPart(boss, "body", Vector3.new(5.6, 1.4, 4), CFrame.new(0, 5.3, 0), d.limb, d.bodyMat) -- cintura
+	local head = addPart(boss, "body", Vector3.new(4.6, 4, 4.2), CFrame.new(0, 13, -0.3), d.body, d.bodyMat)
+	-- olhos brilhantes e boca
+	for _, x in ipairs({ -1.05, 1.05 }) do
+		addPart(boss, "body", Vector3.new(1, 0.75, 0.3), CFrame.new(x, 13.5, -2.45), d.eye, neon)
+		addPart(boss, "body", Vector3.new(1.3, 0.35, 0.35), CFrame.new(x, 14.15, -2.45) * CFrame.Angles(0, 0, x > 0 and 0.25 or -0.25), d.limb:Lerp(Color3.new(0, 0, 0), 0.4), Enum.Material.SmoothPlastic) -- sobrancelha brava
+	end
+	addPart(boss, "body", Vector3.new(2.6, 0.6, 0.3), CFrame.new(0, 12.1, -2.45), Color3.fromRGB(25, 15, 15), Enum.Material.SmoothPlastic)
+
+	-- braços (relativos ao ombro)
+	for _, g in ipairs({ "armL", "armR" }) do
+		addPart(boss, g, Vector3.new(2.5, 6, 2.5), CFrame.new(0, -3, 0), d.limb, d.bodyMat)
+		addPart(boss, g, Vector3.new(3.2, 2.6, 3.2), CFrame.new(0, -6.9, 0), d.body, d.bodyMat) -- punho
+	end
+
+	if style == "golem" then
+		-- copa de folhas na cabeça e nos ombros, musgo, listras de casca
+		addPart(boss, "body", Vector3.new(5.6, 1.6, 5.2), CFrame.new(0, 15.6, -0.3), d.accent, d.accentMat)
+		addPart(boss, "body", Vector3.new(3.4, 1.6, 3.2), CFrame.new(0.4, 17, 0), d.accent:Lerp(Color3.new(1, 1, 0.5), 0.15), d.accentMat)
+		addPart(boss, "body", Vector3.new(1.6, 1.4, 1.6), CFrame.new(-1.2, 17.6, 0.6), d.accent:Lerp(Color3.new(0, 0, 0), 0.15), d.accentMat)
+		addPart(boss, "body", Vector3.new(0.5, 5.6, 0.2), CFrame.new(-2, 8, -2.35), d.limb, Enum.Material.Wood)
+		addPart(boss, "body", Vector3.new(0.5, 4.4, 0.2), CFrame.new(1.6, 8.4, -2.35), d.limb, Enum.Material.Wood)
+		addPart(boss, "body", Vector3.new(2.4, 1.2, 0.3), CFrame.new(0.4, 6.6, -2.35), d.accent, d.accentMat) -- musgo
+		for _, g in ipairs({ "armL", "armR" }) do
+			addPart(boss, g, Vector3.new(3.4, 1.4, 3.4), CFrame.new(0, 0.4, 0), d.accent, d.accentMat)
+			addPart(boss, g, Vector3.new(0.6, 1.6, 0.6), CFrame.new(0.9, -8.6, -0.9), d.limb, Enum.Material.Wood) -- dedos de galho
+			addPart(boss, g, Vector3.new(0.6, 1.6, 0.6), CFrame.new(-0.9, -8.6, -0.9), d.limb, Enum.Material.Wood)
+		end
+	elseif style == "yeti" then
+		-- rosto azulado, chifres e espinhos de gelo nas costas
+		addPart(boss, "body", Vector3.new(3.6, 2.6, 0.3), CFrame.new(0, 13, -2.35), d.face, Enum.Material.SmoothPlastic)
+		addPart(boss, "body", Vector3.new(0.5, 0.7, 0.35), CFrame.new(-0.7, 11.75, -2.5), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic) -- presas
+		addPart(boss, "body", Vector3.new(0.5, 0.7, 0.35), CFrame.new(0.7, 11.75, -2.5), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic)
+		for _, x in ipairs({ -1, 1 }) do
+			addPart(boss, "body", Vector3.new(0.9, 2.4, 0.9), CFrame.new(x * 2.4, 15.4, -0.3) * CFrame.Angles(0, 0, -x * 0.5), d.accent, d.accentMat, { Transparency = 0.15 })
+		end
+		for i, y in ipairs({ 10, 8, 6 }) do
+			local h = 2.6 - i * 0.4
+			addPart(boss, "body", Vector3.new(1.2, h, 1.2), CFrame.new(0, y, 2.6) * CFrame.Angles(-0.6, 0, 0), d.accent, d.accentMat, { Transparency = 0.15 })
+		end
+		addPart(boss, "body", Vector3.new(7.6, 2.2, 5.2), CFrame.new(0, 10.4, 0), d.body, d.bodyMat) -- pelo dos ombros
+		addPart(boss, "body", Vector3.new(4.4, 3.6, 0.3), CFrame.new(0, 7.8, -2.4), d.limb, d.bodyMat)
+		for _, g in ipairs({ "legL", "legR" }) do
+			addPart(boss, g, Vector3.new(3.1, 1.6, 3.1), CFrame.new(0, -1.2, 0), d.body, d.bodyMat)
+		end
+	elseif style == "magma" then
+		-- rachaduras de lava, chifres, ombreiras de pedra
+		local crack = d.accent
+		addPart(boss, "body", Vector3.new(0.4, 5, 0.2), CFrame.new(-1.2, 8, -2.35) * CFrame.Angles(0, 0, 0.3), crack, neon)
+		addPart(boss, "body", Vector3.new(0.4, 3.4, 0.2), CFrame.new(1.5, 8.5, -2.35) * CFrame.Angles(0, 0, -0.5), crack, neon)
+		addPart(boss, "body", Vector3.new(3, 0.4, 0.2), CFrame.new(0.2, 6.6, -2.35), crack, neon)
+		addPart(boss, "body", Vector3.new(0.4, 4, 0.2), CFrame.new(0.5, 8, 2.35) * CFrame.Angles(0, 0, 0.4), crack, neon)
+		addPart(boss, "body", Vector3.new(2.8, 0.35, 0.2), CFrame.new(0, 12, -2.45), crack, neon) -- boca de lava
+		for _, x in ipairs({ -1, 1 }) do
+			addPart(boss, "body", Vector3.new(0.9, 2.6, 0.9), CFrame.new(x * 1.9, 15.6, -0.3) * CFrame.Angles(0, 0, -x * 0.35), Color3.fromRGB(25, 20, 20), Enum.Material.Basalt)
+			addPart(boss, "body", Vector3.new(0.6, 1, 0.6), CFrame.new(x * 2.4, 17.2, -0.3) * CFrame.Angles(0, 0, -x * 0.7), crack, neon)
+		end
+		for _, g in ipairs({ "armL", "armR" }) do
+			addPart(boss, g, Vector3.new(3.4, 1.8, 3.4), CFrame.new(0, 0.3, 0), d.body:Lerp(Color3.new(0, 0, 0), 0.2), Enum.Material.Basalt)
+			addPart(boss, g, Vector3.new(0.3, 3.6, 0.3), CFrame.new(0, -3, -1.3), crack, neon)
+			addPart(boss, g, Vector3.new(3.3, 0.35, 3.3), CFrame.new(0, -5.6, 0), crack, neon)
+		end
+		for _, g in ipairs({ "legL", "legR" }) do
+			addPart(boss, g, Vector3.new(0.3, 3.2, 0.3), CFrame.new(0.4, -2.4, -1.35), crack, neon)
+		end
+		local light = Instance.new("PointLight")
+		light.Color = d.light
+		light.Range = 18
+		light.Brightness = 2
+		light.Parent = torso
+		local fire = Instance.new("ParticleEmitter")
+		fire.Color = ColorSequence.new(Color3.fromRGB(255, 200, 60), Color3.fromRGB(255, 60, 0))
+		fire.LightEmission = 1
+		fire.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.2), NumberSequenceKeypoint.new(1, 0) })
+		fire.Transparency = NumberSequence.new(0.2, 1)
+		fire.Rate = 18
+		fire.Lifetime = NumberRange.new(0.5, 0.9)
+		fire.Speed = NumberRange.new(4, 7)
+		fire.SpreadAngle = Vector2.new(25, 25)
+		fire.EmissionDirection = Enum.NormalId.Top
+		fire.Parent = head
+	elseif style == "cosmic" then
+		-- faixas neon, auréola, cristais flutuantes
+		addPart(boss, "body", Vector3.new(7.2, 0.5, 4.8), CFrame.new(0, 9.6, 0), d.accent, neon)
+		addPart(boss, "body", Vector3.new(0.5, 4.6, 0.2), CFrame.new(0, 7.8, -2.4), d.accent2, neon)
+		addPart(boss, "body", Vector3.new(4.8, 0.4, 4.4), CFrame.new(0, 14.3, -0.3), d.accent2, neon) -- visor
+		addPart(boss, "body", Vector3.new(1.4, 1.4, 0.4), CFrame.new(0, 8.6, -2.5) * CFrame.Angles(0, 0, math.rad(45)), d.accent, neon) -- núcleo
+		local ring = 8
+		for i = 1, ring do
+			local a = (i / ring) * math.pi * 2
+			addPart(boss, "body", Vector3.new(0.9, 0.4, 0.9), CFrame.new(math.cos(a) * 2.8, 16.6, math.sin(a) * 2.8 - 0.3) * CFrame.Angles(0, -a, 0), d.accent, neon)
+		end
+		for _, x in ipairs({ -1, 1 }) do
+			addPart(boss, "body", Vector3.new(1.2, 2.2, 1.2), CFrame.new(x * 6.6, 12.5, 1.5) * CFrame.Angles(0.3, 0.6, 0.4), d.accent2, neon, { Transparency = 0.1 })
+		end
+		for _, g in ipairs({ "armL", "armR" }) do
+			addPart(boss, g, Vector3.new(3.4, 1.6, 3.4), CFrame.new(0, 0.3, 0), d.limb, d.bodyMat)
+			addPart(boss, g, Vector3.new(2.7, 0.4, 2.7), CFrame.new(0, -4, 0), d.accent, neon)
+		end
+		for _, g in ipairs({ "legL", "legR" }) do
+			addPart(boss, g, Vector3.new(2.8, 0.4, 2.8), CFrame.new(0, -2.6, 0), d.accent2, neon)
+		end
+		local light = Instance.new("PointLight")
+		light.Color = d.light
+		light.Range = 20
+		light.Brightness = 2
+		light.Parent = torso
+		local stars = Instance.new("ParticleEmitter")
+		stars.Color = ColorSequence.new(d.accent, d.accent2)
+		stars.LightEmission = 1
+		stars.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 0) })
+		stars.Rate = 10
+		stars.Lifetime = NumberRange.new(0.8, 1.4)
+		stars.Speed = NumberRange.new(1, 3)
+		stars.SpreadAngle = Vector2.new(180, 180)
+		stars.Parent = torso
+	end
+
+	return torso, head
+end
+
+local function buildGui(boss, head)
+	local d = boss.def
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "BossTag"
+	gui.Size = UDim2.fromOffset(240, 110)
+	gui.StudsOffset = Vector3.new(0, 6 * d.scale, 0)
+	gui.MaxDistance = 80
+	gui.LightInfluence = 0
+	gui.Parent = head
+
+	local alert = Instance.new("TextLabel")
+	alert.Name = "Alert"
+	alert.Size = UDim2.new(1, 0, 0.36, 0)
+	alert.BackgroundTransparency = 1
+	alert.Font = Enum.Font.FredokaOne
+	alert.TextScaled = true
+	alert.Text = "❗"
+	alert.TextColor3 = Color3.fromRGB(255, 60, 60)
+	alert.Visible = false
+	alert.Parent = gui
+
+	local nameLabel = Instance.new("TextLabel")
+	nameLabel.Name = "BossName"
+	nameLabel.Size = UDim2.new(1, 0, 0.34, 0)
+	nameLabel.Position = UDim2.fromScale(0, 0.36)
+	nameLabel.BackgroundTransparency = 1
+	nameLabel.Font = Enum.Font.FredokaOne
+	nameLabel.TextScaled = true
+	nameLabel.Text = "👑 " .. d.name
+	nameLabel.TextColor3 = d.nameColor
+	nameLabel.Parent = gui
+	local s1 = Instance.new("UIStroke")
+	s1.Thickness = 2.5
+	s1.Parent = nameLabel
+
+	local state = Instance.new("TextLabel")
+	state.Name = "State"
+	state.Size = UDim2.new(1, 0, 0.28, 0)
+	state.Position = UDim2.fromScale(0, 0.72)
+	state.BackgroundTransparency = 1
+	state.Font = Enum.Font.FredokaOne
+	state.TextScaled = true
+	state.Text = "Dormindo… 💤"
+	state.TextColor3 = Color3.fromRGB(200, 210, 230)
+	state.Parent = gui
+	local s2 = Instance.new("UIStroke")
+	s2.Thickness = 2
+	s2.Parent = state
+
+	boss.stateLabel = state
+	boss.alertLabel = alert
+end
+
+local function makeSound(parent, id, volume, speed)
+	local sound = Instance.new("Sound")
+	sound.SoundId = id
+	sound.Volume = volume
+	sound.PlaybackSpeed = speed
+	sound.RollOffMaxDistance = 140
+	sound.RollOffMinDistance = 15
+	sound.Parent = parent
+	return sound
+end
+
+local function spawnBoss(zoneIndex)
+	local def = BOSSES[zoneIndex]
+	local zone = Config.Zones[zoneIndex]
+	if not def or not zone then
+		return
+	end
+	local model = Instance.new("Model")
+	model.Name = "Boss_" .. zoneIndex
+	local boss = {
+		zoneIndex = zoneIndex,
+		def = def,
+		model = model,
+		parts = {},
+		offsets = {},
+		groups = {},
+		cframes = {},
+		pos = zone.center,
+		look = Vector3.new(0, 0, 1),
+		state = "idle",
+		stateTime = 0,
+		aggro = {}, -- [Player] = true
+		target = nil,
+		phase = 0,
+		walk = 0,
+		raise = 0,
+		patrolGoal = nil,
+		patrolWait = math.random() * 2,
+	}
+	local torso, head = buildRig(boss)
+	model.PrimaryPart = torso
+	buildGui(boss, head)
+	boss.roar = makeSound(torso, "rbxasset://sounds/uuhhh.mp3", 2, 0.45)
+	boss.stompSound = makeSound(torso, "rbxasset://sounds/swordlunge.wav", 1.5, 0.6)
+	boss.pos = Vector3.new(zone.center.X, groundY(boss, zone.center.X, zone.center.Z), zone.center.Z)
+	model:SetAttribute("BossName", def.name)
+	model:SetAttribute("Zone", zoneIndex)
+	model.Parent = bossesFolder
+	table.insert(bosses, boss)
+end
+
+----------------------------------------------------------------------
+-- Animação: move todas as peças de uma vez (BulkMoveTo)
+----------------------------------------------------------------------
+local function pose(boss, t)
+	local s = boss.def.scale
+	local root = CFrame.lookAt(boss.pos, boss.pos + boss.look)
+	local w = boss.walk
+	local sw = math.sin(boss.phase)
+	local swing = sw * 0.65 * w
+	local bob = math.abs(sw) * 0.6 * w + math.sin(t * 2) * 0.08 * s
+	local body = root * CFrame.new(0, bob, 0) * CFrame.Angles(-0.1 * w, 0, sw * 0.05 * w)
+	local raise = boss.raise
+	local pivots = {
+		body = body,
+		legL = root * CFrame.new(-HIP_X * s, HIP_Y * s, 0) * CFrame.Angles(swing, 0, 0),
+		legR = root * CFrame.new(HIP_X * s, HIP_Y * s, 0) * CFrame.Angles(-swing, 0, 0),
+		armL = body * CFrame.new(-SHOULDER_X * s, SHOULDER_Y * s, 0) * CFrame.Angles(-swing * 0.9 + raise, 0, -0.12),
+		armR = body * CFrame.new(SHOULDER_X * s, SHOULDER_Y * s, 0) * CFrame.Angles(swing * 0.9 + raise, 0, 0.12),
+	}
+	local cframes = boss.cframes
+	for i, offset in ipairs(boss.offsets) do
+		cframes[i] = pivots[boss.groups[i]] * offset
+	end
+	workspace:BulkMoveTo(boss.parts, cframes, Enum.BulkMoveMode.FireCFrameChanged)
+end
+
+----------------------------------------------------------------------
+-- Estados
+----------------------------------------------------------------------
+local function setLabel(boss, text, color)
+	if boss.stateLabel.Text ~= text then
+		boss.stateLabel.Text = text
+		boss.stateLabel.TextColor3 = color
+	end
+end
+
+local function clearChased(boss, player)
+	if player:GetAttribute("ChasedBy") == boss.def.name then
+		player:SetAttribute("ChasedBy", nil)
+	end
+end
+
+local function setState(boss, state)
+	boss.state = state
+	boss.stateTime = 0
+	boss.alertLabel.Visible = state == "wake"
+	if state == "idle" then
+		setLabel(boss, "Dormindo… 💤", Color3.fromRGB(200, 210, 230))
+		boss.patrolGoal = nil
+		boss.patrolWait = 1 + math.random() * 2
+	elseif state == "wake" then
+		setLabel(boss, "CORRA!", Color3.fromRGB(255, 60, 60))
+		boss.roar:Play()
+	elseif state == "chase" then
+		setLabel(boss, "CORRA!", Color3.fromRGB(255, 60, 60))
+	elseif state == "stun" then
+		setLabel(boss, "CORRA!", Color3.fromRGB(255, 160, 60))
+	elseif state == "return" then
+		setLabel(boss, "Voltando… 😤", Color3.fromRGB(255, 220, 120))
+	end
+end
+
+local function characterRoot(player)
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not root or not humanoid or humanoid.Health <= 0 then
+		return nil
+	end
+	return root, humanoid
+end
+
+-- Remove da lista de perseguição quem fugiu, morreu, saiu ou largou a fruta.
+local function refreshAggro(boss)
+	local zone = zoneOf(boss)
+	for player in pairs(boss.aggro) do
+		local keep = player.Parent ~= nil and S.Fruit.IsCarrying(player)
+		if keep then
+			local root = characterRoot(player)
+			keep = root ~= nil and insideZone(zone, root.Position, CHASE_MARGIN)
+		end
+		if not keep then
+			boss.aggro[player] = nil
+			clearChased(boss, player)
+			if boss.target == player then
+				boss.target = nil
+			end
+		end
+	end
+end
+
+local function pickTarget(boss)
+	local best, bestDist
+	for player in pairs(boss.aggro) do
+		local root = characterRoot(player)
+		if root then
+			local dist = (flat(root.Position) - flat(boss.pos)).Magnitude
+			if not bestDist or dist < bestDist then
+				best, bestDist = player, dist
+			end
+		end
+	end
+	return best
+end
+
+local function stompEffect(boss, position)
+	local d = boss.def
+	local ring = Instance.new("Part")
+	ring.Name = "Shockwave"
+	ring.Shape = Enum.PartType.Cylinder
+	ring.Anchored = true
+	ring.CanCollide = false
+	ring.CanQuery = false
+	ring.CanTouch = false
+	ring.Material = Enum.Material.Neon
+	ring.Color = d.accentMat == Enum.Material.Neon and d.accent or d.eye
+	ring.Transparency = 0.25
+	ring.Size = Vector3.new(0.3, 2, 2)
+	ring.CFrame = CFrame.new(position + Vector3.new(0, 0.3, 0)) * CFrame.Angles(0, 0, math.rad(90))
+	ring.Parent = bossesFolder
+	TweenService:Create(ring, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = Vector3.new(0.3, 22, 22),
+		Transparency = 1,
+	}):Play()
+
+	local dust = Instance.new("Part")
+	dust.Anchored = true
+	dust.CanCollide = false
+	dust.CanQuery = false
+	dust.CanTouch = false
+	dust.Transparency = 1
+	dust.Size = Vector3.new(1, 1, 1)
+	dust.CFrame = CFrame.new(position + Vector3.new(0, 0.5, 0))
+	dust.Parent = bossesFolder
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Color = ColorSequence.new(Color3.fromRGB(200, 185, 160))
+	emitter.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.5), NumberSequenceKeypoint.new(1, 3.5) })
+	emitter.Transparency = NumberSequence.new(0.3, 1)
+	emitter.Lifetime = NumberRange.new(0.5, 0.9)
+	emitter.Speed = NumberRange.new(10, 18)
+	emitter.SpreadAngle = Vector2.new(80, 80)
+	emitter.EmissionDirection = Enum.NormalId.Top
+	emitter.Rate = 0
+	emitter.Parent = dust
+	emitter:Emit(25)
+
+	boss.stompSound:Play()
+	task.delay(1.2, function()
+		ring:Destroy()
+		dust:Destroy()
+	end)
+end
+
+local function hitPlayer(boss, player)
+	local root, humanoid = characterRoot(player)
+	if not root then
+		return
+	end
+	local away = flat(root.Position - boss.pos)
+	if away.Magnitude < 0.1 then
+		away = boss.look
+	end
+	away = away.Unit
+
+	stompEffect(boss, Vector3.new(root.Position.X, boss.pos.Y, root.Position.Z))
+	-- a fruta cai para trás, entre o jogador e o boss
+	S.Fruit.KnockOff(player, -away)
+	humanoid:TakeDamage(boss.def.damage)
+
+	local knock = away * KNOCK_SPEED + Vector3.new(0, KNOCK_UP, 0)
+	pcall(function()
+		root.AssemblyLinearVelocity = knock
+	end)
+	-- o personagem é simulado no cliente: ele aplica o empurrão (BossClient)
+	player:SetAttribute("BossKnockDir", knock)
+	player:SetAttribute("BossKnockAt", os.clock())
+
+	if S.Game and S.Game.Notify then
+		S.Game.Notify(player, ("💥 O %s derrubou sua fruta!"):format(boss.def.name), Color3.fromRGB(255, 90, 90))
+	end
+end
+
+local function turnTo(boss, dir, dt)
+	local look = flat(boss.look:Lerp(dir, math.clamp(dt * TURN_RATE, 0, 1)))
+	boss.look = look.Magnitude > 0.01 and look.Unit or dir
+end
+
+-- move o boss em direção a um ponto; devolve a distância restante
+local function stepToward(boss, goal, speed, dt)
+	local zone = zoneOf(boss)
+	local delta = flat(goal - boss.pos)
+	local dist = delta.Magnitude
+	if dist > 0.05 then
+		local dir = delta.Unit
+		local step = math.min(dist, speed * dt)
+		local nextPos = clampToZone(zone, boss.pos + dir * step)
+		local moved = flat(nextPos - boss.pos).Magnitude
+		boss.pos = Vector3.new(nextPos.X, groundY(boss, nextPos.X, nextPos.Z), nextPos.Z)
+		turnTo(boss, dir, dt)
+		boss.phase += moved * 0.42 / boss.def.scale
+		return dist - step, moved / math.max(dt, 1e-3)
+	end
+	return 0, 0
+end
+
+local function faceToward(boss, point, dt)
+	local delta = flat(point - boss.pos)
+	if delta.Magnitude > 0.1 then
+		turnTo(boss, delta.Unit, dt)
+	end
+end
+
+local function updateBoss(boss, dt, t)
+	local zone = zoneOf(boss)
+	if not zone then
+		return
+	end
+	boss.stateTime += dt
+	refreshAggro(boss)
+
+	local hasAggro = next(boss.aggro) ~= nil
+	local state = boss.state
+	if (state == "chase" or state == "wake" or state == "stun") and not hasAggro then
+		setState(boss, "return")
+		state = "return"
+	elseif (state == "idle" or state == "return") and hasAggro then
+		setState(boss, "wake")
+		state = "wake"
+	end
+
+	-- avisa todos que estão sendo caçados
+	for player in pairs(boss.aggro) do
+		if player:GetAttribute("ChasedBy") ~= boss.def.name then
+			player:SetAttribute("ChasedBy", boss.def.name)
+		end
+	end
+
+	local speedNow = 0
+	local raiseGoal = 0
+	if state == "wake" then
+		raiseGoal = 2.7
+		boss.target = pickTarget(boss)
+		local root = boss.target and characterRoot(boss.target)
+		if root then
+			faceToward(boss, root.Position, dt)
+		end
+		if boss.stateTime >= WAKE_TIME then
+			setState(boss, "chase")
+		end
+	elseif state == "chase" then
+		raiseGoal = 1.25
+		if not boss.target or not boss.aggro[boss.target] or boss.stateTime % 1 < dt then
+			boss.target = pickTarget(boss)
+		end
+		local root = boss.target and characterRoot(boss.target)
+		if root then
+			local remaining
+			remaining, speedNow = stepToward(boss, root.Position, boss.def.speed, dt)
+			local reach = (flat(root.Position) - flat(boss.pos)).Magnitude
+			if reach <= HIT_RANGE * boss.def.scale then
+				local victim = boss.target
+				hitPlayer(boss, victim)
+				boss.aggro[victim] = nil
+				clearChased(boss, victim)
+				boss.target = nil
+				setState(boss, "stun")
+			end
+		end
+	elseif state == "stun" then
+		raiseGoal = boss.stateTime < 0.35 and -0.3 or 0.2
+		if boss.stateTime >= STUN_TIME then
+			setState(boss, "chase")
+		end
+	elseif state == "return" then
+		local home = Vector3.new(zone.center.X, boss.pos.Y, zone.center.Z)
+		local remaining
+		remaining, speedNow = stepToward(boss, home, RETURN_SPEED, dt)
+		if remaining < 1 then
+			setState(boss, "idle")
+		end
+	else -- idle: anda devagar perto do centro
+		if boss.patrolWait > 0 then
+			boss.patrolWait -= dt
+		else
+			if not boss.patrolGoal then
+				local a = math.random() * math.pi * 2
+				local r = math.random() * PATROL_RADIUS
+				boss.patrolGoal = clampToZone(zone, zone.center + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r))
+			end
+			local remaining
+			remaining, speedNow = stepToward(boss, boss.patrolGoal, PATROL_SPEED, dt)
+			if remaining < 0.5 then
+				boss.patrolGoal = nil
+				boss.patrolWait = 2 + math.random() * 3
+			end
+		end
+	end
+
+	local walkGoal = math.clamp(speedNow / 8, 0, 1)
+	boss.walk += (walkGoal - boss.walk) * math.clamp(dt * 8, 0, 1)
+	boss.raise += (raiseGoal - boss.raise) * math.clamp(dt * 7, 0, 1)
+	if state == "wake" then
+		-- tremidinha do rugido
+		boss.phase += dt * 20
+		boss.walk = 0.15
+	end
+	if state == "chase" then
+		boss.alertLabel.Visible = false
+	end
+	pose(boss, t)
+end
+
+----------------------------------------------------------------------
+-- API
+----------------------------------------------------------------------
+-- Chamado pelo FruitService quando alguém pega uma fruta.
+function BossService.OnPickup(player, fruit)
+	local root = characterRoot(player)
+	if not root then
+		return
+	end
+	local chosen
+	for _, boss in ipairs(bosses) do
+		local zone = zoneOf(boss)
+		if zone and insideZone(zone, root.Position, 0) then
+			chosen = boss
+			break
+		end
+	end
+	if not chosen and fruit then
+		local zoneIndex = fruit:GetAttribute("Zone")
+		for _, boss in ipairs(bosses) do
+			if boss.zoneIndex == zoneIndex and insideZone(zoneOf(boss), root.Position, CHASE_MARGIN) then
+				chosen = boss
+				break
+			end
+		end
+	end
+	if chosen then
+		chosen.aggro[player] = true
+		player:SetAttribute("ChasedBy", chosen.def.name)
+	end
+end
+
+function BossService.Init(services)
+	S = services
+	bossesFolder = workspace:FindFirstChild("Bosses") or Instance.new("Folder")
+	bossesFolder.Name = "Bosses"
+	bossesFolder.Parent = workspace
+
+	-- chão das zonas para os pés do boss acompanharem o terreno
+	local map = S.MapRefs and S.MapRefs.Map or workspace:FindFirstChild("Map")
+	if map then
+		for _, d in ipairs(map:GetDescendants()) do
+			if d:IsA("BasePart") and d.Name == "Ground" then
+				table.insert(groundParts, d)
+			end
+		end
+	end
+	rayParams.FilterDescendantsInstances = groundParts
+
+	for i = 1, #Config.Zones do
+		spawnBoss(i)
+	end
+
+	Players.PlayerRemoving:Connect(function(player)
+		for _, boss in ipairs(bosses) do
+			boss.aggro[player] = nil
+			if boss.target == player then
+				boss.target = nil
+			end
+		end
+	end)
+
+	local t = 0
+	RunService.Heartbeat:Connect(function(dt)
+		dt = math.min(dt, 0.1)
+		t += dt
+		for _, boss in ipairs(bosses) do
+			local ok, err = pcall(updateBoss, boss, dt, t)
+			if not ok then
+				warn("[BossService] " .. tostring(err))
+			end
+		end
+	end)
+end
+
+return BossService

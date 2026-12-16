@@ -14,6 +14,7 @@ local TreeService = require(Server.TreeService)
 local FruitService = require(Server.FruitService)
 local PlotService = require(Server.PlotService)
 local GameService = require(Server.GameService)
+local BossService = require(Server.BossService)
 
 local services = {
 	Data = DataService,
@@ -22,12 +23,14 @@ local services = {
 	Fruit = FruitService,
 	Plot = PlotService,
 	Game = GameService,
+	Boss = BossService,
 }
 
 services.MapRefs = MapBuilder.Build()
 FruitService.Init(services)
 PlotService.Init(services)
 TreeService.Init(services)
+BossService.Init(services)
 GameService.Init(services)
 
 local function setupLeaderstats(player)
