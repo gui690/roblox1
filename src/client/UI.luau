@@ -1,9 +1,12 @@
 --!nocheck
--- Interface do jogador: moedas, botões laterais, loja, pets, índice, renascer e animação de chocar.
+-- Interface do jogador no estilo "simulador": dinheiro no canto inferior esquerdo,
+-- menu à esquerda, presente/renascer à direita, instrução no topo, barra do ovo embaixo,
+-- janelas de loja, pets, índice e renascer, e a animação de chocar.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -22,17 +25,22 @@ local player = Players.LocalPlayer
 
 local UI = {}
 
-local GREEN = Color3.fromRGB(80, 205, 90)
-local RED = Color3.fromRGB(235, 80, 80)
-local GRAY = Color3.fromRGB(140, 140, 150)
-local ORANGE = Color3.fromRGB(255, 160, 40)
-local BLUE = Color3.fromRGB(70, 150, 255)
-local PINK = Color3.fromRGB(255, 90, 160)
-local PURPLE = Color3.fromRGB(165, 85, 255)
-local PANEL_BG = Color3.fromRGB(255, 248, 235)
+local GREEN = Color3.fromRGB(70, 210, 80)
+local RED = Color3.fromRGB(235, 70, 70)
+local GRAY = Color3.fromRGB(150, 155, 170)
+local ORANGE = Color3.fromRGB(255, 150, 30)
+local BLUE = Color3.fromRGB(60, 150, 255)
+local PINK = Color3.fromRGB(255, 90, 170)
+local PURPLE = Color3.fromRGB(160, 80, 255)
+local PANEL_BG = Color3.fromRGB(236, 242, 255)
+local WELL_BG = Color3.fromRGB(205, 220, 248)
+local MONEY_GREEN = Color3.fromRGB(110, 255, 90)
+local GOLD = Color3.fromRGB(255, 220, 70)
+local DARK = Widgets.DARK
 
 local data = nil
 local gui
+local uiScale
 local refs = {}
 local currentPanel = nil
 local panels = {}
@@ -65,13 +73,19 @@ function UI.Toast(text, color)
 		return
 	end
 	local toast = label({
-		Size = UDim2.new(1, 0, 0, 34),
+		Size = UDim2.new(1, 0, 0, 32),
 		Text = text,
 		TextColor3 = color or Color3.new(1, 1, 1),
 		TextTransparency = 1,
+		StrokeThickness = 3,
 		Parent = refs.toasts,
 	})
+	local stroke = toast:FindFirstChildOfClass("UIStroke")
+	stroke.Transparency = 1
 	TweenService:Create(toast, TweenInfo.new(0.2), { TextTransparency = 0 }):Play()
+	TweenService:Create(stroke, TweenInfo.new(0.2), { Transparency = 0 }):Play()
+	local pop = new("UIScale", { Scale = 0.6, Parent = toast })
+	TweenService:Create(pop, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Scale = 1 }):Play()
 	task.delay(3.2, function()
 		-- o toast pode já ter sido removido (limite de 5 na tela)
 		if not toast.Parent then
@@ -79,10 +93,7 @@ function UI.Toast(text, color)
 		end
 		local t = TweenService:Create(toast, TweenInfo.new(0.4), { TextTransparency = 1 })
 		t:Play()
-		local stroke = toast:FindFirstChildOfClass("UIStroke")
-		if stroke then
-			stroke.Transparency = 1
-		end
+		TweenService:Create(stroke, TweenInfo.new(0.4), { Transparency = 1 }):Play()
 		t.Completed:Wait()
 		toast:Destroy()
 	end)
@@ -98,27 +109,31 @@ function UI.Toast(text, color)
 end
 
 function UI.CoinPopup(amount)
-	if not refs.coinFrame then
+	if not refs.money then
 		return
 	end
 	local popup = label({
-		Size = UDim2.fromOffset(220, 40),
-		Position = UDim2.new(0.5, math.random(-60, 60), 1, 6),
-		AnchorPoint = Vector2.new(0.5, 0),
+		Size = UDim2.fromOffset(200, 38),
+		Position = UDim2.fromOffset(150 + math.random(0, 90), 4),
+		AnchorPoint = Vector2.new(0.5, 1),
 		Text = "+$" .. Format.Short(amount),
-		TextColor3 = Color3.fromRGB(255, 230, 80),
-		Parent = refs.coinFrame,
+		TextColor3 = MONEY_GREEN,
+		StrokeThickness = 3,
+		ZIndex = 3,
+		Parent = refs.money,
 	})
-	local t = TweenService:Create(popup, TweenInfo.new(1, Enum.EasingStyle.Quad), { Position = popup.Position + UDim2.fromOffset(0, 40), TextTransparency = 1 })
+	local stroke = popup:FindFirstChildOfClass("UIStroke")
+	local info = TweenInfo.new(1.1, Enum.EasingStyle.Quad)
+	local t = TweenService:Create(popup, info, { Position = popup.Position - UDim2.fromOffset(0, 60), TextTransparency = 1 })
 	t:Play()
-	popup.UIStroke.Transparency = 0.3
+	TweenService:Create(stroke, info, { Transparency = 1 }):Play()
 	t.Completed:Connect(function()
 		popup:Destroy()
 	end)
 	-- "pulo" do contador
-	local scale = refs.coinFrame:FindFirstChild("Bounce")
+	local scale = refs.coinRow and refs.coinRow:FindFirstChild("Bounce")
 	if scale then
-		scale.Scale = 1.12
+		scale.Scale = 1.15
 		TweenService:Create(scale, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Scale = 1 }):Play()
 	end
 end
@@ -126,40 +141,76 @@ end
 ----------------------------------------------------------------------
 -- Painéis
 ----------------------------------------------------------------------
+local function well(parent, props)
+	return new("Frame", {
+		Name = props.Name or "Well",
+		Size = props.Size or UDim2.fromScale(1, 1),
+		Position = props.Position or UDim2.new(),
+		BackgroundColor3 = WELL_BG,
+		Parent = parent,
+	}, { corner(16), border(3, Color3.fromRGB(150, 170, 215)) })
+end
+
 local function makePanel(name, title, color)
 	local frame = new("Frame", {
 		Name = name,
-		Size = UDim2.fromOffset(660, 440),
-		Position = UDim2.fromScale(0.5, 0.52),
+		Size = UDim2.fromOffset(680, 450),
+		Position = UDim2.fromScale(0.5, 0.53),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		BackgroundColor3 = PANEL_BG,
 		Visible = false,
 		ZIndex = 5,
 		Parent = gui,
-	}, { corner(18), border(4) })
+	}, { corner(22), border(5) })
+	-- cabeçalho colorido: um quadro maior recortado, para só os cantos de cima ficarem arredondados
 	local header = new("Frame", {
 		Name = "Header",
-		Size = UDim2.new(1, 0, 0, 56),
-		BackgroundColor3 = Color3.new(1, 1, 1),
+		Size = UDim2.new(1, 0, 0, 66),
+		BackgroundTransparency = 1,
+		ClipsDescendants = true,
 		Parent = frame,
-	}, { corner(18), border(4), Widgets.gradient(color:Lerp(Color3.new(1, 1, 1), 0.2), color:Lerp(Color3.new(0, 0, 0), 0.15)) })
+	})
+	new("Frame", {
+		Name = "Fill",
+		Size = UDim2.new(1, 0, 1, 30),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		Parent = header,
+	}, { corner(22), new("UIGradient", { Color = Widgets.shade(color), Rotation = 90 }) })
+	new("Frame", {
+		Name = "Line",
+		Size = UDim2.new(1, 0, 0, 4),
+		Position = UDim2.new(0, 0, 1, -4),
+		BackgroundColor3 = DARK,
+		BorderSizePixel = 0,
+		Parent = header,
+	})
 	label({
 		Name = "Title",
-		Size = UDim2.new(1, -120, 0, 42),
+		Size = UDim2.new(1, -110, 0, 48),
 		Position = UDim2.fromOffset(20, 7),
 		Text = title,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		StrokeThickness = 3,
+		StrokeThickness = 3.5,
 		Parent = header,
 	})
-	local close = button({ Name = "Close", Text = "X", Color = RED, Size = UDim2.fromOffset(46, 46), Position = UDim2.new(1, 12, 0, -12), AnchorPoint = Vector2.new(1, 0), Parent = frame })
+	local close = button({
+		Name = "Close",
+		Text = "X",
+		Color = RED,
+		Radius = 10,
+		Size = UDim2.fromOffset(52, 52),
+		Position = UDim2.new(1, -9, 0, 6),
+		AnchorPoint = Vector2.new(1, 0),
+		ZIndex = 3,
+		Parent = frame,
+	})
 	close.MouseButton1Click:Connect(function()
 		UI.Close()
 	end)
 	local body = new("Frame", {
 		Name = "Body",
-		Size = UDim2.new(1, -24, 1, -72),
-		Position = UDim2.fromOffset(12, 64),
+		Size = UDim2.new(1, -28, 1, -84),
+		Position = UDim2.fromOffset(14, 74),
 		BackgroundTransparency = 1,
 		Parent = frame,
 	})
@@ -174,8 +225,8 @@ local function scroller(parent, props)
 		Position = props.Position or UDim2.new(),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
-		ScrollBarThickness = 8,
-		ScrollBarImageColor3 = Color3.fromRGB(120, 100, 80),
+		ScrollBarThickness = 10,
+		ScrollBarImageColor3 = Color3.fromRGB(90, 110, 160),
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		CanvasSize = UDim2.new(),
 		Parent = parent,
@@ -196,41 +247,41 @@ end
 ----------------------------------------------------------------------
 local function shopRow(list, order, swatch, title, subtitle, buttonText, buttonColor, onClick)
 	local row = new("Frame", {
-		Size = UDim2.new(1, -12, 0, 74),
+		Size = UDim2.new(1, -14, 0, 84),
 		BackgroundColor3 = Color3.new(1, 1, 1),
 		LayoutOrder = order,
 		Parent = list,
-	}, { corner(14), border(3) })
+	}, { corner(16), border(3.5), Widgets.gradient(Color3.new(1, 1, 1), Color3.fromRGB(222, 232, 250)) })
 	local icon = new("Frame", {
-		Size = UDim2.fromOffset(56, 56),
-		Position = UDim2.fromOffset(9, 9),
+		Size = UDim2.fromOffset(64, 64),
+		Position = UDim2.fromOffset(10, 10),
 		BackgroundColor3 = swatch.color or Color3.new(1, 1, 1),
 		Parent = row,
-	}, { corner(12), border(3) })
+	}, { corner(14), border(3) })
 	if swatch.egg then
-		icon.BackgroundColor3 = Color3.fromRGB(230, 240, 255)
+		icon.BackgroundColor3 = Color3.fromRGB(190, 220, 255)
 		Widgets.eggViewport(swatch.egg, { Parent = icon })
 	elseif swatch.emoji then
-		label({ Size = UDim2.fromScale(0.85, 0.85), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), Text = swatch.emoji, Parent = icon })
+		label({ Size = UDim2.fromScale(0.85, 0.85), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), Text = swatch.emoji, StrokeThickness = 0, Parent = icon })
 	end
 	label({
-		Size = UDim2.new(1, -260, 0, 32),
-		Position = UDim2.fromOffset(78, 8),
+		Size = UDim2.new(1, -280, 0, 34),
+		Position = UDim2.fromOffset(86, 9),
 		Text = title,
-		TextColor3 = Color3.fromRGB(255, 255, 255),
 		TextXAlignment = Enum.TextXAlignment.Left,
+		StrokeThickness = 3,
 		Parent = row,
 	})
 	label({
-		Size = UDim2.new(1, -260, 0, 24),
-		Position = UDim2.fromOffset(78, 42),
+		Size = UDim2.new(1, -280, 0, 24),
+		Position = UDim2.fromOffset(86, 47),
 		Text = subtitle,
-		TextColor3 = Color3.fromRGB(255, 230, 140),
+		TextColor3 = GOLD,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		StrokeThickness = 1.5,
+		StrokeThickness = 2.5,
 		Parent = row,
 	})
-	local b = button({ Text = buttonText, Color = buttonColor, Size = UDim2.fromOffset(160, 50), Position = UDim2.new(1, -12, 0.5, 0), AnchorPoint = Vector2.new(1, 0.5), Parent = row })
+	local b = button({ Text = buttonText, Color = buttonColor, Size = UDim2.fromOffset(172, 58), Position = UDim2.new(1, -12, 0.5, 0), AnchorPoint = Vector2.new(1, 0.5), Parent = row })
 	if onClick then
 		b.MouseButton1Click:Connect(onClick)
 	else
@@ -344,9 +395,9 @@ end
 local function createShop()
 	local panel = makePanel("Shop", "🛒 Loja", GREEN)
 	local tabs = {}
-	local tabDefs = { { "Axes", "🪓 Machados" }, { "Eggs", "🥚 Ovos" }, { "Zones", "🌲 Zonas" } }
+	local tabDefs = { { "Axes", "Machados", "🪓" }, { "Eggs", "Ovos", "🥚" }, { "Zones", "Zonas", "🌲" } }
 	for i, def in ipairs(tabDefs) do
-		local tab = button({ Text = def[2], Color = GRAY, Size = UDim2.fromOffset(170, 44), Position = UDim2.fromOffset((i - 1) * 182, 0), Parent = panel.body })
+		local tab = button({ Text = def[2], Icon = def[3], Color = GRAY, Size = UDim2.fromOffset(180, 46), Position = UDim2.fromOffset(8 + (i - 1) * 194, 0), Parent = panel.body })
 		tab.MouseButton1Click:Connect(function()
 			shopTab = def[1]
 			buildShop()
@@ -354,9 +405,10 @@ local function createShop()
 		tabs[def[1]] = tab
 	end
 	panel.tabs = tabs
-	local list = scroller(panel.body, { Size = UDim2.new(1, 0, 1, -56), Position = UDim2.fromOffset(0, 56) })
-	new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder, Parent = list })
-	new("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingLeft = UDim.new(0, 4), Parent = list })
+	local back = well(panel.body, { Size = UDim2.new(1, 0, 1, -56), Position = UDim2.fromOffset(0, 56) })
+	local list = scroller(back, {})
+	new("UIListLayout", { Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Center, Parent = list })
+	new("UIPadding", { PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), Parent = list })
 	panel.list = list
 	panel.build = buildShop
 end
@@ -382,18 +434,21 @@ local function petCard(parent, def, order, opts)
 		LayoutOrder = order,
 		Parent = parent,
 	}, {
-		corner(14),
-		new("UIStroke", { Thickness = 4, Color = rarity.color, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }),
-		Widgets.gradient(Color3.fromRGB(255, 255, 255), rarity.color:Lerp(Color3.new(1, 1, 1), 0.55)),
+		corner(16),
+		new("UIStroke", { Thickness = 4.5, Color = rarity.color:Lerp(DARK, 0.25), LineJoinMode = Enum.LineJoinMode.Round, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }),
+		Widgets.gradient(Color3.fromRGB(255, 255, 255), rarity.color:Lerp(Color3.new(1, 1, 1), 0.45)),
 	})
 	local vf = Widgets.petViewport(def, { Size = UDim2.new(1, -10, 0, 82), Position = UDim2.fromOffset(5, 4), Parent = card })
 	if opts.hidden then
 		vf.ImageColor3 = Color3.new(0, 0, 0)
 	end
-	label({ Size = UDim2.new(1, -8, 0, 20), Position = UDim2.fromOffset(4, 86), Text = opts.hidden and "???" or def.name, Parent = card })
-	label({ Size = UDim2.new(1, -8, 0, 18), Position = UDim2.fromOffset(4, 106), Text = opts.subtitle or "", TextColor3 = rarity.color, StrokeThickness = 1.5, Parent = card })
+	label({ Size = UDim2.new(1, -8, 0, 22), Position = UDim2.fromOffset(4, 86), Text = opts.hidden and "???" or def.name, StrokeThickness = 2.5, Parent = card })
+	label({ Size = UDim2.new(1, -8, 0, 18), Position = UDim2.fromOffset(4, 108), Text = opts.subtitle or "", TextColor3 = rarity.color:Lerp(Color3.new(1, 1, 1), 0.2), StrokeThickness = 2, Parent = card })
 	if opts.badge then
-		label({ Size = UDim2.fromOffset(30, 30), Position = UDim2.fromOffset(4, 2), Text = opts.badge, Parent = card })
+		label({ Size = UDim2.fromOffset(30, 30), Position = UDim2.fromOffset(4, 2), Text = opts.badge, StrokeThickness = 0, Parent = card })
+	end
+	if not opts.hidden then
+		Widgets.pressable(card)
 	end
 	return card
 end
@@ -404,9 +459,9 @@ local function buildPets()
 	if not data then
 		return
 	end
-	panel.info.Text = ("Pets: %d/%d   •   Equipados: %d/%d   •   Bônus de dano: +%d%%"):format(#data.Pets, Config.MaxPets, #data.Equipped, Config.MaxEquipped, math.floor(data.PetPower * 100 + 0.5))
+	panel.info.Text = ("🐾 %d/%d   ✅ %d/%d   ⚔ +%d%%"):format(#data.Pets, Config.MaxPets, #data.Equipped, Config.MaxEquipped, math.floor(data.PetPower * 100 + 0.5))
 	Widgets.setButtonColor(panel.deleteButton, deleteMode and RED or GRAY)
-	panel.deleteButton.Label.Text = deleteMode and "🗑 Liberando..." or "🗑 Liberar"
+	panel.deleteButton.Label.Text = deleteMode and "Liberando..." or "Liberar"
 
 	local list = table.clone(data.Pets)
 	table.sort(list, function(a, b)
@@ -421,7 +476,7 @@ local function buildPets()
 		return a.u < b.u
 	end)
 	if #list == 0 then
-		label({ Size = UDim2.new(1, 0, 0, 40), Text = "Nenhum pet ainda! Alimente o ovo no seu ninho 🥚", TextColor3 = Color3.fromRGB(255, 220, 120), Parent = panel.grid })
+		label({ Size = UDim2.new(1, -20, 0, 40), Text = "Nenhum pet ainda! Alimente o ovo no seu ninho 🥚", TextColor3 = GOLD, StrokeThickness = 3, Parent = panel.grid })
 		return
 	end
 	for i, pet in ipairs(list) do
@@ -445,12 +500,12 @@ end
 
 local function createPets()
 	local panel = makePanel("Pets", "🐾 Seus Pets", ORANGE)
-	panel.info = label({ Size = UDim2.new(1, -330, 0, 26), Position = UDim2.fromOffset(0, 10), Text = "", TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.fromRGB(255, 255, 255), Parent = panel.body })
-	local best = button({ Text = "⭐ Equipar melhores", Color = GREEN, Size = UDim2.fromOffset(180, 44), Position = UDim2.new(1, -150, 0, 0), AnchorPoint = Vector2.new(1, 0), Parent = panel.body })
+	panel.info = label({ Size = UDim2.new(1, -350, 0, 32), Position = UDim2.fromOffset(4, 7), Text = "", TextXAlignment = Enum.TextXAlignment.Left, StrokeThickness = 3, Parent = panel.body })
+	local best = button({ Text = "Melhores", Icon = "⭐", Color = GREEN, Size = UDim2.fromOffset(176, 46), Position = UDim2.new(1, -164, 0, 0), AnchorPoint = Vector2.new(1, 0), Parent = panel.body })
 	best.MouseButton1Click:Connect(function()
 		action("EquipBest")
 	end)
-	local del = button({ Text = "🗑 Liberar", Color = GRAY, Size = UDim2.fromOffset(140, 44), Position = UDim2.new(1, 0, 0, 0), AnchorPoint = Vector2.new(1, 0), Parent = panel.body })
+	local del = button({ Text = "Liberar", Icon = "🗑", Color = GRAY, Size = UDim2.fromOffset(152, 46), Position = UDim2.new(1, 0, 0, 0), AnchorPoint = Vector2.new(1, 0), Parent = panel.body })
 	del.MouseButton1Click:Connect(function()
 		deleteMode = not deleteMode
 		buildPets()
@@ -459,9 +514,10 @@ local function createPets()
 		end
 	end)
 	panel.deleteButton = del
-	local grid = scroller(panel.body, { Size = UDim2.new(1, 0, 1, -56), Position = UDim2.fromOffset(0, 56) })
-	new("UIGridLayout", { CellSize = UDim2.fromOffset(112, 128), CellPadding = UDim2.fromOffset(10, 10), SortOrder = Enum.SortOrder.LayoutOrder, Parent = grid })
-	new("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingLeft = UDim.new(0, 6), Parent = grid })
+	local back = well(panel.body, { Size = UDim2.new(1, 0, 1, -56), Position = UDim2.fromOffset(0, 56) })
+	local grid = scroller(back, {})
+	new("UIGridLayout", { CellSize = UDim2.fromOffset(112, 130), CellPadding = UDim2.fromOffset(10, 10), SortOrder = Enum.SortOrder.LayoutOrder, Parent = grid })
+	new("UIPadding", { PaddingTop = UDim.new(0, 10), PaddingLeft = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10), Parent = grid })
 	panel.grid = grid
 	panel.build = buildPets
 end
@@ -489,21 +545,21 @@ local function buildIndex()
 		-- altura calculada (5 por linha) em vez de AutomaticSize aninhado com UIGridLayout,
 		-- que pode medir 0 no primeiro frame dentro do ScrollingFrame
 		local rows = math.max(1, math.ceil(#egg.pets / INDEX_PER_ROW))
-		local gridHeight = rows * 128 + (rows - 1) * 10
+		local gridHeight = rows * 130 + (rows - 1) * 10
 		local section = new("Frame", {
-			Size = UDim2.new(1, -12, 0, 36 + gridHeight + 16),
+			Size = UDim2.new(1, -16, 0, 40 + gridHeight + 16),
 			BackgroundTransparency = 1,
 			LayoutOrder = eggIndex,
 			Parent = panel.list,
 		})
-		label({ Size = UDim2.new(1, 0, 0, 32), Text = egg.name, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = egg.spots:Lerp(Color3.new(1, 1, 1), 0.3), Parent = section })
+		label({ Size = UDim2.new(1, 0, 0, 34), Text = "🥚 " .. egg.name, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = egg.spots:Lerp(Color3.new(1, 1, 1), 0.3), StrokeThickness = 3, Parent = section })
 		local grid = new("Frame", {
 			Size = UDim2.new(1, 0, 0, gridHeight),
-			Position = UDim2.fromOffset(0, 36),
+			Position = UDim2.fromOffset(0, 40),
 			BackgroundTransparency = 1,
 			Parent = section,
 		})
-		new("UIGridLayout", { CellSize = UDim2.fromOffset(112, 128), CellPadding = UDim2.fromOffset(10, 10), FillDirectionMaxCells = INDEX_PER_ROW, SortOrder = Enum.SortOrder.LayoutOrder, Parent = grid })
+		new("UIGridLayout", { CellSize = UDim2.fromOffset(112, 130), CellPadding = UDim2.fromOffset(10, 10), FillDirectionMaxCells = INDEX_PER_ROW, SortOrder = Enum.SortOrder.LayoutOrder, Parent = grid })
 		for i, entry in ipairs(egg.pets) do
 			local def = Config.Pets[entry[1]]
 			local known = data.Index[entry[1]]
@@ -517,9 +573,10 @@ end
 
 local function createIndex()
 	local panel = makePanel("Index", "📖 Índice", BLUE)
-	local list = scroller(panel.body, {})
+	local back = well(panel.body, {})
+	local list = scroller(back, {})
 	new("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = list })
-	new("UIPadding", { PaddingLeft = UDim.new(0, 6), Parent = list })
+	new("UIPadding", { PaddingTop = UDim.new(0, 8), PaddingLeft = UDim.new(0, 12), Parent = list })
 	panel.list = list
 	panel.build = buildIndex
 end
@@ -534,20 +591,26 @@ local function buildRebirth()
 	end
 	local coins = player:GetAttribute("Coins") or data.Coins
 	local nextMult = 1 + (data.Rebirths + 1) * Config.RebirthBonus
-	panel.text.Text = ("Renascimentos: %d\nBônus atual: x%s  →  Próximo: x%s\n\nVocê PERDE: moedas, machado e zonas.\nVocê MANTÉM: pets, ovos e índice.\n\nCusto: $%s"):format(
-		data.Rebirths,
-		tostring(data.Mult),
-		tostring(nextMult),
-		Format.Short(data.RebirthCost)
-	)
+	panel.count.Text = ("Renascimentos: %d"):format(data.Rebirths)
+	panel.mult.Text = ("x%s  ➜  x%s"):format(tostring(data.Mult), tostring(nextMult))
+	panel.confirm.Label.Text = "RENASCER  $" .. Format.Short(data.RebirthCost)
 	Widgets.setButtonColor(panel.confirm, coins >= data.RebirthCost and PURPLE or RED)
 end
 
 local function createRebirth()
 	local panel = makePanel("Rebirth", "♻️ Renascer", PURPLE)
-	panel.frame.Size = UDim2.fromOffset(520, 400)
-	panel.text = label({ Size = UDim2.new(1, -20, 0, 230), Position = UDim2.fromOffset(10, 10), Text = "", TextScaled = true, Parent = panel.body })
-	panel.confirm = button({ Text = "♻️ RENASCER", Color = PURPLE, Size = UDim2.fromOffset(240, 60), Position = UDim2.new(0.5, 0, 1, -10), AnchorPoint = Vector2.new(0.5, 1), Parent = panel.body })
+	panel.frame.Size = UDim2.fromOffset(540, 430)
+	local card = new("Frame", {
+		Size = UDim2.new(1, 0, 0, 120),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		Parent = panel.body,
+	}, { corner(16), border(3.5), Widgets.gradient(Color3.new(1, 1, 1), Color3.fromRGB(230, 215, 255)) })
+	panel.count = label({ Size = UDim2.new(1, -20, 0, 30), Position = UDim2.fromOffset(10, 8), Text = "", StrokeThickness = 3, Parent = card })
+	panel.mult = label({ Size = UDim2.new(1, -20, 0, 56), Position = UDim2.fromOffset(10, 44), Text = "", TextColor3 = GOLD, StrokeThickness = 3.5, Parent = card })
+	label({ Size = UDim2.new(1, -20, 0, 18), Position = UDim2.fromOffset(10, 100), Text = "bônus de moedas, dano e crescimento", TextColor3 = Color3.fromRGB(200, 170, 255), StrokeThickness = 2, Parent = card })
+	label({ Size = UDim2.new(1, -20, 0, 30), Position = UDim2.fromOffset(10, 134), Text = "❌ Você PERDE: moedas, machado e zonas", TextColor3 = Color3.fromRGB(255, 120, 120), StrokeThickness = 3, Parent = panel.body })
+	label({ Size = UDim2.new(1, -20, 0, 30), Position = UDim2.fromOffset(10, 170), Text = "✅ Você MANTÉM: pets, ovos e índice", TextColor3 = MONEY_GREEN, StrokeThickness = 3, Parent = panel.body })
+	panel.confirm = button({ Text = "RENASCER", Icon = "♻️", Color = PURPLE, Size = UDim2.fromOffset(300, 66), Position = UDim2.new(0.5, 0, 1, -6), AnchorPoint = Vector2.new(0.5, 1), Parent = panel.body })
 	panel.confirm.MouseButton1Click:Connect(function()
 		action("Rebirth")
 	end)
@@ -584,102 +647,276 @@ function UI.Close()
 end
 
 ----------------------------------------------------------------------
+-- Voltar para a base (só no cliente: o personagem é do próprio jogador)
+----------------------------------------------------------------------
+local spawnPlot = nil -- ninho onde o servidor colocou o personagem ao nascer
+
+local function plotPad(plot)
+	return plot.PrimaryPart or plot:FindFirstChild("Pad")
+end
+
+local function signText(plot)
+	local sign = plot:FindFirstChild("Sign")
+	if not sign then
+		return nil
+	end
+	for _, g in ipairs(sign:GetChildren()) do
+		if g:IsA("SurfaceGui") then
+			local l = g:FindFirstChildOfClass("TextLabel")
+			if l then
+				return l.Text
+			end
+		end
+	end
+	return nil
+end
+
+-- A placa do ninho diz "Ninho de\n<nome>"; se houver dúvida (nomes iguais),
+-- usa o ninho onde o personagem apareceu (o servidor sempre nasce o jogador no ninho dele).
+local function findHomePlot()
+	local folder = Workspace:FindFirstChild("Plots")
+	if not folder then
+		return nil
+	end
+	local matches = {}
+	for _, plot in ipairs(folder:GetChildren()) do
+		local text = signText(plot)
+		if text and string.find(text, player.DisplayName, 1, true) and string.find(text, "Ninho de", 1, true) then
+			table.insert(matches, plot)
+		end
+	end
+	if #matches == 1 then
+		return matches[1]
+	end
+	if spawnPlot and spawnPlot.Parent and (#matches == 0 or table.find(matches, spawnPlot)) then
+		return spawnPlot
+	end
+	return matches[1]
+end
+
+local function rememberSpawnPlot(character)
+	local root = character:WaitForChild("HumanoidRootPart", 10)
+	if not root then
+		return
+	end
+	for _ = 1, 16 do
+		task.wait(0.25)
+		local folder = Workspace:FindFirstChild("Plots")
+		if folder and root.Parent then
+			for _, plot in ipairs(folder:GetChildren()) do
+				local pad = plotPad(plot)
+				if pad then
+					local offset = pad.CFrame:PointToObjectSpace(root.Position)
+					if math.abs(offset.X) <= pad.Size.X / 2 + 2 and math.abs(offset.Z) <= pad.Size.Z / 2 + 2 and math.abs(offset.Y) < 20 then
+						spawnPlot = plot
+						return
+					end
+				end
+			end
+		end
+	end
+end
+
+local lastHome = 0
+local function goHome()
+	if player:GetAttribute("ChasedBy") then
+		UI.Toast("Você está sendo perseguido! Fuja correndo!", Color3.fromRGB(255, 120, 120))
+		return
+	end
+	if player:GetAttribute("Carrying") then
+		UI.Toast("Leve a fruta andando! Não dá para teleportar carregando.", Color3.fromRGB(255, 140, 120))
+		return
+	end
+	if os.clock() - lastHome < 3 then
+		return
+	end
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not root or not humanoid or humanoid.Health <= 0 then
+		return
+	end
+	local plot = findHomePlot()
+	local pad = plot and plotPad(plot)
+	if not pad then
+		UI.Toast("Não encontrei o seu ninho 😕", Color3.fromRGB(255, 140, 120))
+		return
+	end
+	lastHome = os.clock()
+	-- mesmo ponto onde o servidor coloca o jogador ao nascer (12 studs à frente do ninho)
+	character:PivotTo(pad.CFrame * CFrame.new(0, 3.7, -12) * CFrame.Angles(0, math.pi, 0))
+	root.AssemblyLinearVelocity = Vector3.zero
+	UI.Toast("🏠 De volta ao ninho!", Color3.fromRGB(255, 200, 120))
+end
+
+----------------------------------------------------------------------
 -- HUD
 ----------------------------------------------------------------------
 local function createHud()
-	-- Moedas
-	local coinFrame = new("Frame", {
-		Name = "Coins",
-		Size = UDim2.fromOffset(290, 64),
-		Position = UDim2.new(0.5, 0, 0, 8),
-		AnchorPoint = Vector2.new(0.5, 0),
-		BackgroundColor3 = Color3.new(1, 1, 1),
+	-- Dinheiro (canto inferior esquerdo)
+	local money = new("Frame", {
+		Name = "Money",
+		Size = UDim2.fromOffset(360, 128),
+		Position = UDim2.new(0, 16, 1, -12),
+		AnchorPoint = Vector2.new(0, 1),
+		BackgroundTransparency = 1,
 		Parent = gui,
-	}, { corner(16), border(4), Widgets.gradient(Color3.fromRGB(255, 225, 80), Color3.fromRGB(240, 160, 20)), new("UIScale", { Name = "Bounce" }) })
-	refs.coinFrame = coinFrame
-	refs.coins = label({ Size = UDim2.new(1, -16, 0, 40), Position = UDim2.fromOffset(8, 2), Text = "💰 0", StrokeThickness = 3, Parent = coinFrame })
-	refs.cps = label({ Size = UDim2.new(1, -16, 0, 20), Position = UDim2.fromOffset(8, 41), Text = "+$0/s", TextColor3 = Color3.fromRGB(220, 255, 200), Parent = coinFrame })
+	})
+	refs.money = money
+	local coinRow = new("Frame", {
+		Name = "CoinRow",
+		Size = UDim2.fromOffset(360, 62),
+		BackgroundTransparency = 1,
+		Parent = money,
+	}, { new("UIScale", { Name = "Bounce" }) })
+	refs.coinRow = coinRow
+	label({ Size = UDim2.fromOffset(62, 62), Text = "💵", Rotation = -12, StrokeThickness = 0, Parent = coinRow })
+	refs.coins = label({
+		Size = UDim2.fromOffset(290, 58),
+		Position = UDim2.fromOffset(68, 2),
+		Text = "$0",
+		TextColor3 = MONEY_GREEN,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		StrokeThickness = 3.5,
+		Parent = coinRow,
+	})
+	refs.cps = label({
+		Size = UDim2.fromOffset(220, 28),
+		Position = UDim2.fromOffset(70, 60),
+		Text = "+$0/s",
+		TextColor3 = Color3.fromRGB(200, 255, 185),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		StrokeThickness = 3,
+		Parent = money,
+	})
+	label({ Size = UDim2.fromOffset(34, 34), Position = UDim2.fromOffset(16, 92), Text = "🪓", StrokeThickness = 0, Parent = money })
+	refs.stats = label({
+		Size = UDim2.fromOffset(310, 26),
+		Position = UDim2.fromOffset(54, 96),
+		Text = "",
+		TextXAlignment = Enum.TextXAlignment.Left,
+		StrokeThickness = 3,
+		Parent = money,
+	})
 
-	-- Notificações
+	-- Botão da base + instrução (topo, ao centro)
+	local home = button({ Name = "Home", Text = "Base", Icon = "🏠", Color = ORANGE, Size = UDim2.fromOffset(138, 46), Position = UDim2.new(0.5, 0, 0, 6), AnchorPoint = Vector2.new(0.5, 0), Parent = gui })
+	home.MouseButton1Click:Connect(goHome)
+	refs.home = home
+
+	refs.banner = label({
+		Name = "Banner",
+		Size = UDim2.fromOffset(760, 40),
+		Position = UDim2.new(0.5, 0, 0, 60),
+		AnchorPoint = Vector2.new(0.5, 0),
+		Text = "",
+		StrokeThickness = 3.5,
+		Parent = gui,
+	})
+	local bannerScale = new("UIScale", { Parent = refs.banner })
+	TweenService:Create(bannerScale, TweenInfo.new(0.9, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.05 }):Play()
+	refs.subBanner = label({
+		Name = "SubBanner",
+		Size = UDim2.fromOffset(600, 24),
+		Position = UDim2.new(0.5, 0, 0, 102),
+		AnchorPoint = Vector2.new(0.5, 0),
+		Text = "",
+		TextColor3 = GOLD,
+		StrokeThickness = 2.5,
+		Parent = gui,
+	})
+
+	-- Notificações (abaixo da instrução, deixando espaço para o aviso do chefe em y≈150)
 	refs.toasts = new("Frame", {
 		Name = "Toasts",
-		Size = UDim2.fromOffset(560, 200),
-		Position = UDim2.new(0.5, 0, 0, 110),
+		Size = UDim2.fromOffset(620, 180),
+		Position = UDim2.new(0.5, 0, 0, 196),
 		AnchorPoint = Vector2.new(0.5, 0),
 		BackgroundTransparency = 1,
 		ZIndex = 10,
 		Parent = gui,
 	}, { new("UIListLayout", { Padding = UDim.new(0, 2), HorizontalAlignment = Enum.HorizontalAlignment.Center }) })
 
-	-- Botões laterais
+	-- Menu principal (esquerda)
 	local side = new("Frame", {
 		Name = "Side",
-		Size = UDim2.fromOffset(150, 330),
-		Position = UDim2.new(0, 12, 0.5, 0),
+		Size = UDim2.fromOffset(200, 222),
+		Position = UDim2.new(0, 22, 0.52, 0),
 		AnchorPoint = Vector2.new(0, 0.5),
 		BackgroundTransparency = 1,
 		Parent = gui,
 	}, { new("UIListLayout", { Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder }) })
 	local defs = {
-		{ "Shop", "🛒 Loja", GREEN },
-		{ "Pets", "🐾 Pets", ORANGE },
-		{ "Index", "📖 Índice", BLUE },
-		{ "Gift", "🎁 Presente", PINK },
-		{ "Rebirth", "♻️ Renascer", PURPLE },
+		{ "Shop", "Loja", "🛒", GREEN, -2 },
+		{ "Index", "Índice", "📖", BLUE, 1.5 },
+		{ "Pets", "Pets", "🐾", ORANGE, -1.5 },
 	}
 	for i, def in ipairs(defs) do
-		local b = button({ Name = def[1], Text = def[2], Color = def[3], Size = UDim2.fromOffset(150, 54), LayoutOrder = i, Parent = side })
+		local b = button({ Name = def[1], Text = def[2], Icon = def[3], Color = def[4], Size = UDim2.fromOffset(186, 64), Rotation = def[5], Radius = 16, LayoutOrder = i, Parent = side })
 		b.MouseButton1Click:Connect(function()
-			if def[1] == "Gift" then
-				action("ClaimGift")
-			else
-				UI.Open(def[1])
-			end
+			UI.Open(def[1])
 		end)
 		refs["side" .. def[1]] = b
 	end
 
-	-- Status (machado e dano)
-	refs.stats = label({
-		Size = UDim2.fromOffset(340, 26),
-		Position = UDim2.new(0, 12, 1, -12),
-		AnchorPoint = Vector2.new(0, 1),
-		Text = "",
-		TextXAlignment = Enum.TextXAlignment.Left,
+	-- Presente e renascer (direita): botões quadrados com legenda embaixo
+	local right = new("Frame", {
+		Name = "RightMenu",
+		Size = UDim2.fromOffset(96, 222),
+		Position = UDim2.new(1, -16, 0.52, 0),
+		AnchorPoint = Vector2.new(1, 0.5),
+		BackgroundTransparency = 1,
 		Parent = gui,
-	})
+	}, { new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Center }) })
+	local function squareButton(name, emoji, caption, color, order, onClick)
+		local holder = new("Frame", { Name = name, Size = UDim2.fromOffset(96, 106), BackgroundTransparency = 1, LayoutOrder = order, Parent = right })
+		local b = button({ Name = "Button", Text = emoji, Color = color, Radius = 18, StrokeThickness = 0, Size = UDim2.fromOffset(80, 80), Position = UDim2.new(0.5, 0, 0, 0), AnchorPoint = Vector2.new(0.5, 0), Parent = holder })
+		b.Label.Size = UDim2.new(1, -14, 0.8, 0)
+		b.MouseButton1Click:Connect(onClick)
+		local cap = label({ Name = "Caption", Size = UDim2.new(1, 0, 0, 26), Position = UDim2.fromOffset(0, 80), Text = caption, StrokeThickness = 3, Parent = holder })
+		return b, cap
+	end
+	refs.sideGift, refs.giftCaption = squareButton("Gift", "🎁", "...", PINK, 1, function()
+		action("ClaimGift")
+	end)
+	refs.sideRebirth = squareButton("Rebirth", "♻️", "Renascer", PURPLE, 2, function()
+		UI.Open("Rebirth")
+	end)
 
-	-- Fruta carregada
-	refs.carry = new("Frame", {
-		Name = "Carry",
-		Size = UDim2.fromOffset(520, 50),
-		Position = UDim2.new(0.5, 0, 1, -150),
-		AnchorPoint = Vector2.new(0.5, 1),
-		BackgroundColor3 = Color3.fromRGB(40, 40, 55),
-		BackgroundTransparency = 0.2,
-		Visible = false,
-		Parent = gui,
-	}, { corner(14), border(3) })
-	refs.carryText = label({ Size = UDim2.new(1, -16, 1, -8), Position = UDim2.fromOffset(8, 4), Text = "", Parent = refs.carry })
-
-	-- Progresso do ovo
+	-- Progresso do ovo (embaixo, acima da barra de itens do Roblox)
 	local egg = new("Frame", {
 		Name = "EggProgress",
-		Size = UDim2.fromOffset(420, 64),
-		Position = UDim2.new(0.5, 0, 1, -84),
+		Size = UDim2.fromOffset(460, 50),
+		Position = UDim2.new(0.5, 0, 1, -86),
 		AnchorPoint = Vector2.new(0.5, 1),
 		BackgroundTransparency = 1,
 		Parent = gui,
 	})
-	refs.eggTitle = label({ Size = UDim2.new(1, 0, 0, 26), Text = "🥚 Ovo", Parent = egg })
+	refs.egg = egg
 	local bar = new("Frame", {
-		Size = UDim2.new(1, 0, 0, 30),
-		Position = UDim2.fromOffset(0, 30),
-		BackgroundColor3 = Color3.fromRGB(40, 40, 55),
+		Name = "Bar",
+		Size = UDim2.new(1, 0, 0, 44),
+		Position = UDim2.fromOffset(0, 3),
+		BackgroundColor3 = Color3.fromRGB(45, 45, 70),
 		Parent = egg,
-	}, { corner(12), border(3) })
-	refs.eggFill = new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Color3.fromRGB(255, 200, 50), Parent = bar }, { corner(12) })
-	refs.eggText = label({ Size = UDim2.new(1, -10, 1, -6), Position = UDim2.fromOffset(5, 3), Text = "", ZIndex = 2, Parent = bar })
+	}, { corner(22), border(4) })
+	local clip = new("Frame", {
+		Name = "Clip",
+		Size = UDim2.fromScale(0, 1),
+		BackgroundTransparency = 1,
+		ClipsDescendants = true,
+		Parent = bar,
+	})
+	refs.eggClip = clip
+	refs.eggFill = new("Frame", {
+		Name = "Fill",
+		Size = UDim2.new(0, 460, 1, 0),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		Parent = clip,
+	}, { corner(22) })
+	refs.eggGradient = new("UIGradient", { Color = Widgets.shade(Color3.fromRGB(255, 195, 40)), Rotation = 90, Parent = refs.eggFill })
+	refs.eggText = label({ Size = UDim2.new(1, -90, 0, 30), Position = UDim2.new(0.5, 20, 0.5, 0), AnchorPoint = Vector2.new(0.5, 0.5), Text = "", StrokeThickness = 3, ZIndex = 2, Parent = bar })
+	refs.eggIcon = label({ Size = UDim2.fromOffset(70, 70), Position = UDim2.new(0, -22, 0.5, 0), AnchorPoint = Vector2.new(0, 0.5), Text = "🥚", Rotation = -10, StrokeThickness = 0, ZIndex = 3, Parent = egg })
 end
 
 ----------------------------------------------------------------------
@@ -770,19 +1007,41 @@ end
 local function refreshCoins()
 	local coins = player:GetAttribute("Coins") or 0
 	local cps = player:GetAttribute("CPS") or 0
-	refs.coins.Text = "💰 " .. Format.Short(coins)
+	refs.coins.Text = "$" .. Format.Short(coins)
 	refs.cps.Text = "+$" .. Format.Short(cps) .. "/s"
 end
 
-local function refreshCarry()
-	local carrying = player:GetAttribute("Carrying")
-	if carrying then
-		local name, value = string.match(carrying, "^(.-)|(.*)$")
-		refs.carryText.Text = ("🍎 %s (+%s) → leve ao 🥚 ninho ou 💰 venda"):format(name or carrying, value or "?")
-		refs.carry.Visible = true
-	else
-		refs.carry.Visible = false
+local isTouch = UserInputService.TouchEnabled and not UserInputService.MouseEnabled
+
+-- Instrução do topo: muda conforme o que o jogador deve fazer agora.
+local function refreshBanner()
+	if not refs.banner then
+		return
 	end
+	local carrying = player:GetAttribute("Carrying")
+	local eggReady = data and data.Growth >= data.EggRequired
+	local text, color, sub
+	if eggReady then
+		text, color = "SEU OVO ESTÁ PRONTO! VOLTE AO NINHO!", Color3.fromRGB(150, 255, 120)
+		if carrying then
+			sub = "ou venda a fruta no 💰 mercado"
+		end
+	elseif carrying then
+		local name, value = string.match(carrying, "^(.-)|(.*)$")
+		text, color = "LEVE A FRUTA ATÉ O SEU NINHO!", Color3.new(1, 1, 1)
+		sub = ("🍎 %s  (+%s)"):format(name or carrying, value or "?")
+	else
+		text = isTouch and "TOQUE E SEGURE PARA CORTAR A ÁRVORE!" or "SEGURE O CLIQUE PARA CORTAR A ÁRVORE!"
+		color = Color3.new(1, 1, 1)
+	end
+	-- durante a perseguição do chefe o aviso dele (BossClient) ocupa o topo
+	local chased = player:GetAttribute("ChasedBy") ~= nil
+	refs.banner.Text = text
+	refs.banner.TextColor3 = color
+	refs.banner.Visible = not chased
+	refs.subBanner.Text = sub or ""
+	refs.subBanner.Visible = sub ~= nil and not chased
+	refs.home.Visible = not chased
 end
 
 function UI.Update(newData)
@@ -790,12 +1049,13 @@ function UI.Update(newData)
 	giftReadyAt = os.clock() + (data.GiftReadyIn or 0)
 	local egg = Config.Eggs[data.Egg]
 	local ratio = math.clamp(data.Growth / data.EggRequired, 0, 1)
-	refs.eggTitle.Text = "🥚 " .. egg.name
-	refs.eggFill.Size = UDim2.fromScale(ratio, 1)
-	refs.eggFill.BackgroundColor3 = ratio >= 1 and Color3.fromRGB(90, 230, 90) or Color3.fromRGB(255, 200, 50)
-	refs.eggText.Text = ratio >= 1 and "PRONTO! Vá ao ninho e choque!" or (Format.Short(data.Growth) .. " / " .. Format.Short(data.EggRequired))
-	refs.stats.Text = ("🪓 %s  •  ⚔ Dano %s  •  ♻️ x%s"):format(Config.Axes[data.Axe].name, Format.Short(data.Damage), tostring(data.Mult))
+	TweenService:Create(refs.eggClip, TweenInfo.new(0.35, Enum.EasingStyle.Quad), { Size = UDim2.fromScale(ratio, 1) }):Play()
+	refs.eggGradient.Color = Widgets.shade(ratio >= 1 and Color3.fromRGB(80, 225, 80) or Color3.fromRGB(255, 195, 40))
+	refs.eggIcon.Text = ratio >= 1 and "🐣" or "🥚"
+	refs.eggText.Text = ratio >= 1 and "PRONTO! Volte ao ninho!" or (("%s  %s / %s"):format(egg.name, Format.Short(data.Growth), Format.Short(data.EggRequired)))
+	refs.stats.Text = ("%s  •  ⚔ %s  •  x%s"):format(Config.Axes[data.Axe].name, Format.Short(data.Damage), tostring(data.Mult))
 	refreshCoins()
+	refreshBanner()
 	if currentPanel and panels[currentPanel] then
 		panels[currentPanel].build()
 	end
@@ -814,17 +1074,17 @@ function UI.Init()
 		Parent = player:WaitForChild("PlayerGui"),
 	})
 	-- escala para telas pequenas (celular)
-	local uiScale = new("UIScale", { Parent = gui })
+	uiScale = new("UIScale", { Parent = gui })
 	local function rescale()
 		local camera = Workspace.CurrentCamera
 		if camera then
 			local size = camera.ViewportSize
 			uiScale.Scale = math.clamp(math.min(size.X / 1100, size.Y / 720), 0.55, 1.15)
 		end
-	end
-	rescale()
-	if Workspace.CurrentCamera then
-		Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
+		-- a barra do ovo fica sempre ~76px reais acima da barra de itens do Roblox (que não escala)
+		if refs.egg then
+			refs.egg.Position = UDim2.new(0.5, 0, 1, -math.max(86, 78 / uiScale.Scale))
+		end
 	end
 
 	createHud()
@@ -832,6 +1092,11 @@ function UI.Init()
 	createPets()
 	createIndex()
 	createRebirth()
+
+	rescale()
+	if Workspace.CurrentCamera then
+		Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
+	end
 
 	player:GetAttributeChangedSignal("Coins"):Connect(function()
 		refreshCoins()
@@ -843,20 +1108,33 @@ function UI.Init()
 		end
 	end)
 	player:GetAttributeChangedSignal("CPS"):Connect(refreshCoins)
-	player:GetAttributeChangedSignal("Carrying"):Connect(refreshCarry)
+	player:GetAttributeChangedSignal("Carrying"):Connect(refreshBanner)
+	player:GetAttributeChangedSignal("ChasedBy"):Connect(refreshBanner)
 	refreshCoins()
-	refreshCarry()
+	refreshBanner()
+
+	-- lembra em qual ninho o personagem nasce (para o botão 🏠 Base)
+	if player.Character then
+		task.spawn(rememberSpawnPlot, player.Character)
+	end
+	player.CharacterAdded:Connect(rememberSpawnPlot)
 
 	-- timer do presente
 	task.spawn(function()
+		local wiggle = 0
 		while gui.Parent do
 			local remaining = giftReadyAt - os.clock()
-			local b = refs.sideGift
-			if b then
-				if data and remaining <= 0 then
-					b.Label.Text = "🎁 PRONTO!"
-				elseif data then
-					b.Label.Text = "🎁 " .. Format.Time(remaining)
+			local b, cap = refs.sideGift, refs.giftCaption
+			if b and cap and data then
+				if remaining <= 0 then
+					cap.Text = "PRONTO!"
+					cap.TextColor3 = GOLD
+					wiggle += 1
+					TweenService:Create(b, TweenInfo.new(0.25, Enum.EasingStyle.Sine), { Rotation = (wiggle % 2 == 0) and -8 or 8 }):Play()
+				else
+					cap.Text = Format.Time(remaining)
+					cap.TextColor3 = Color3.new(1, 1, 1)
+					b.Rotation = 0
 				end
 			end
 			task.wait(0.5)
