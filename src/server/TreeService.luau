@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local CustomMeshes = require(Shared.CustomMeshes)
+local FruitModels = require(Shared.FruitModels)
 local TREE_MESH_NAMES = { "arvore_fase1_floresta", "arvore_fase2_neve", "arvore_fase3_vulcao", "arvore_fase4_cosmica" }
 local Format = require(Shared.Format)
 local Remotes = require(Shared.Remotes)
@@ -34,43 +35,34 @@ local function block(parent, name, size, cf, color, material)
 	return p
 end
 
--- sorteia o tamanho da próxima fruta e ajusta a fruta pendurada na árvore
+-- sorteia o tamanho da próxima fruta e refaz a fruta pendurada na árvore
 local function rollTreeFruit(tree)
 	local index = (S and S.Fruit and S.Fruit.RollSize) and S.Fruit.RollSize() or 1
 	tree:SetAttribute("FruitSize", index)
 	local size = Config.FruitSizes[index] or Config.FruitSizes[1]
 	local zoneIndex = tree:GetAttribute("Zone") or 1
 	local s = 1 + (zoneIndex - 1) * 0.08
+	local old = tree:FindFirstChild("TreeFruit")
+	if old then
+		old:Destroy()
+	end
 	local pivot = tree.WorldPivot
-	local hangY = tree:GetAttribute("FruitHang") or 10
-	local d = 2 * s * size.scale
-	local stemPart
-	for _, p in ipairs(tree:GetDescendants()) do
-		if p:IsA("BasePart") and p:GetAttribute("FruitStem") then
-			stemPart = p
-		end
-	end
-	if not stemPart then
-		return
-	end
-	local top = CFrame.new(stemPart.Position.X, (pivot * CFrame.new(0, hangY, 0)).Position.Y, stemPart.Position.Z) * (pivot - pivot.Position)
-	for _, p in ipairs(tree:GetDescendants()) do
+	local hang = pivot * CFrame.new(tree:GetAttribute("FruitHangX") or 5, tree:GetAttribute("FruitHang") or 15, tree:GetAttribute("FruitHangZ") or 0)
+	local d = 2.2 * s * size.scale
+	local stemLen = 0.8 * s
+	local holder = Instance.new("Model")
+	holder.Name = "TreeFruit"
+	local stem = block(holder, "DecoFruit", Vector3.new(0.3 * s, stemLen, 0.3 * s), hang * CFrame.new(0, -stemLen / 2, 0), Color3.fromRGB(90, 60, 35), Enum.Material.Wood)
+	stem.CanCollide = false
+	local core = block(holder, "DecoFruit", Vector3.new(d, d, d), hang * CFrame.new(0, -stemLen - d / 2 + 0.1 * s, 0), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic)
+	core.CanCollide = false
+	FruitModels.Attach(core, zoneIndex, d, true)
+	for _, p in ipairs(core:GetDescendants()) do
 		if p:IsA("BasePart") then
-			if p:GetAttribute("FruitStem") then
-				local len = (0.8 + 0.3 * size.scale) * s
-				p.Size = Vector3.new(0.3 * s * math.min(size.scale, 1.6), len, 0.3 * s * math.min(size.scale, 1.6))
-				p.CFrame = top * CFrame.new(0, -len / 2, 0)
-			elseif p:GetAttribute("FruitBall") then
-				local len = (0.8 + 0.3 * size.scale) * s
-				p.Size = Vector3.new(d, d, d)
-				p.CFrame = top * CFrame.new(0, -len - d / 2 + 0.2 * s, 0)
-			elseif p:GetAttribute("FruitLeaf") then
-				local len = (0.8 + 0.3 * size.scale) * s
-				p.Size = Vector3.new(0.9, 0.15, 0.5) * s * math.min(size.scale, 2)
-				p.CFrame = top * CFrame.new(0.35 * s * size.scale, -len * 0.4, 0) * CFrame.Angles(0, 0, math.rad(25))
-			end
+			p.Name = "DecoFruit"
 		end
 	end
+	holder.Parent = tree
 end
 
 local function buildTree(zoneIndex, position, rng)
@@ -87,7 +79,7 @@ local function buildTree(zoneIndex, position, rng)
 	local scale = 1 + (zoneIndex - 1) * 0.08
 	local s = scale
 	local base = CFrame.new(position) * CFrame.Angles(0, math.rad(rng:NextInteger(0, 3) * 90), 0)
-	local trunkH = 9 * s
+	local trunkH = 20 * s -- tronco alto (árvore do tamanho de uma palmeira)
 	local trunkW = 3.6 * s
 	local trunk = block(model, "Trunk", Vector3.new(trunkW, trunkH, trunkW), base * CFrame.new(0, trunkH / 2, 0), zone.trunk, Enum.Material.Wood)
 	local barkDark = zone.trunk:Lerp(Color3.new(0, 0, 0), 0.28)
@@ -172,21 +164,17 @@ local function buildTree(zoneIndex, position, rng)
 		block(model, "Leaves", Vector3.new(1.8, 1.4, 1.8) * s, base * CFrame.new(math.cos(a) * r, layerY[5] + 1.6 * s, math.sin(a) * r), shine, Enum.Material.Plastic)
 	end
 
-	-- UMA fruta pendurada (é a que cai); o tamanho mostra o que vai cair
-	local fruitMat = zone.fruitNeon and Enum.Material.Neon or Enum.Material.SmoothPlastic
+	-- galho lateral de onde pende UMA fruta (é a que cai); o tamanho mostra o que vai cair
 	local fa = math.rad(rng:NextInteger(0, 3) * 90 + 45)
-	local hang = base * CFrame.new(math.cos(fa) * 5.6 * s, layerY[2], math.sin(fa) * 5.6 * s)
-	local stem = block(model, "DecoFruit", Vector3.new(0.3, 1, 0.3) * s, hang, Color3.fromRGB(90, 60, 35), Enum.Material.Wood)
-	stem:SetAttribute("FruitStem", true)
-	stem.CanCollide = false
-	local fruit = block(model, "DecoFruit", Vector3.new(2, 2, 2) * s, hang, zone.fruitColor, fruitMat)
-	fruit.Shape = Enum.PartType.Ball
-	fruit.CanCollide = false
-	fruit:SetAttribute("FruitBall", true)
-	local leaf = block(model, "DecoFruit", Vector3.new(0.9, 0.15, 0.5) * s, hang, Color3.fromRGB(70, 170, 60), Enum.Material.SmoothPlastic)
-	leaf:SetAttribute("FruitLeaf", true)
-	leaf.CanCollide = false
+	local branchY = trunkH * 0.82
+	local reach = 5 * s
+	local dir = Vector3.new(math.cos(fa), 0, math.sin(fa))
+	local branchMid = base * CFrame.new(dir * (trunkW / 2 + reach / 2 - 0.5 * s) + Vector3.new(0, branchY, 0))
+	block(model, "Branch", Vector3.new(1 * s, 1 * s, reach), CFrame.lookAt(branchMid.Position, branchMid.Position + dir), zone.trunk, Enum.Material.Wood)
+	local hang = base * CFrame.new(dir * (trunkW / 2 + reach - 1 * s) + Vector3.new(0, branchY - 0.5 * s, 0))
 	model:SetAttribute("FruitHang", hang.Position.Y - base.Position.Y)
+	model:SetAttribute("FruitHangX", (hang.Position - base.Position).X)
+	model:SetAttribute("FruitHangZ", (hang.Position - base.Position).Z)
 
 	model.PrimaryPart = trunk
 	model.WorldPivot = base
@@ -197,7 +185,7 @@ local function buildTree(zoneIndex, position, rng)
 	local custom = CustomMeshes.Get("TreeMeshes", { TREE_MESH_NAMES[zoneIndex] or "", "arvore_z" .. zoneIndex }, canopyTop, false)
 	if custom then
 		for _, d in ipairs(model:GetDescendants()) do
-			if d:IsA("BasePart") and not (d:GetAttribute("FruitBall") or d:GetAttribute("FruitStem") or d:GetAttribute("FruitLeaf")) then
+			if d:IsA("BasePart") then
 				d.Transparency = 1
 				if d ~= trunk then
 					d.CanCollide = false
@@ -288,7 +276,7 @@ local function updateBar(tree)
 	gui.Back.Label.Text = Format.Short(math.ceil(hp))
 end
 
-local originalTransparency = {}
+local originalTransparency = setmetatable({}, { __mode = "k" })
 
 local function setTreeTransparency(tree, alpha)
 	for _, d in ipairs(tree:GetDescendants()) do

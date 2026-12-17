@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Format = require(Shared.Format)
+local FruitModels = require(Shared.FruitModels)
 
 local FruitService = {}
 local S
@@ -135,25 +136,8 @@ function FruitService.Spawn(player, zoneIndex, position, sizeIndex)
 	fruit:SetAttribute("Zone", zoneIndex)
 	fruit:SetAttribute("Spawned", os.clock())
 
-	-- cabinho e folha
-	local stem = Instance.new("Part")
-	stem.Name = "Stem"
-	stem.Size = Vector3.new(0.25, 0.6, 0.25) * size.scale
-	stem.CFrame = fruit.CFrame * CFrame.new(0, s / 2 + stem.Size.Y / 2, 0)
-	stem.Color = Color3.fromRGB(110, 70, 35)
-	stem.CanCollide = false
-	stem.Massless = true
-	stem.Parent = fruit
-	weldTo(fruit, stem)
-	local leaf = Instance.new("Part")
-	leaf.Name = "Leaf"
-	leaf.Size = Vector3.new(0.7, 0.15, 0.45) * size.scale
-	leaf.CFrame = stem.CFrame * CFrame.new(0.4 * size.scale, 0.1, 0) * CFrame.Angles(0, 0, math.rad(20))
-	leaf.Color = Color3.fromRGB(90, 200, 60)
-	leaf.CanCollide = false
-	leaf.Massless = true
-	leaf.Parent = fruit
-	weldTo(fruit, leaf)
+	-- visual da fruta da fase (maçã, gema de gelo, magma, estrela)
+	FruitModels.Attach(fruit, zoneIndex, s, false)
 
 	-- brilho para as raras
 	if size.mult >= 10 then
