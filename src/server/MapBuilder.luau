@@ -5,7 +5,7 @@
 --
 -- Layout (vista de cima, -Z = norte):
 --        [ fim do corredor ]
---   Zona 4 - Jardim Cósmico   (z ≈ -490 .. -390)
+--   Zona 4 - Jardim Cósmico   (z ≈ -490 .. -390)   (cada zona: 128 de largura)
 --   ==== portal 4 ====
 --   Zona 3 - Vulcão           (z ≈ -380 .. -280)
 --   ==== portal 3 ====
@@ -91,7 +91,7 @@ local function surfaceText(part, text, bg, fg)
 		gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 		gui.PixelsPerStud = 40
 		gui.LightInfluence = 0
-		gui.MaxDistance = 220
+		gui.MaxDistance = 110
 		gui.Parent = part
 		local label = Instance.new("TextLabel")
 		label.Size = UDim2.fromScale(1, 1)
@@ -120,7 +120,7 @@ local function billboard(adornee, text, color, size, offset)
 	gui.Size = size or UDim2.fromOffset(180, 50)
 	gui.StudsOffset = offset or Vector3.new(0, 6, 0)
 	gui.AlwaysOnTop = false
-	gui.MaxDistance = 60
+	gui.MaxDistance = 40
 	gui.LightInfluence = 0
 	gui.Parent = adornee
 	local label = Instance.new("TextLabel")
@@ -920,7 +920,7 @@ local function zoneGate(folder, zone, index, th)
 		deco(gate, "Chain", Vector3.new(0.6, 1.2, 0.6), CFrame.new(g.cx + s * 24, g.y + 30.6, gz), Color3.fromRGB(70, 70, 75), Enum.Material.Metal)
 	end
 	local strength = zoneStrength(index)
-	local subtitle = strength and ("Força Recomendada: 💪 " .. Format.Short(strength)) or nil
+	local subtitle = strength and ("💪 " .. Format.Short(strength)) or nil
 	bannerGui(banner, ("Zona %d - %s"):format(index, zone.name), subtitle, th.banner, th.accent)
 	return gate
 end

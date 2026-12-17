@@ -1,6 +1,6 @@
 --!nocheck
 -- Frutas: caem da árvore, o jogador pega e carrega acima da cabeça.
--- Depois leva até o ninho (alimenta o ovo) ou até a barraca de venda (vira moedas).
+-- Depois leva até o ninho (dá XP ao ovo: Value = XP) ou até a barraca de venda (vira moedas).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -169,7 +169,7 @@ function FruitService.Spawn(player, zoneIndex, position)
 	-- etiqueta
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "Tag"
-	gui.Size = UDim2.fromOffset(170, 44)
+	gui.Size = UDim2.fromOffset(130, 30)
 	gui.StudsOffset = Vector3.new(0, s / 2 + 1.6, 0)
 	gui.MaxDistance = 60
 	gui.LightInfluence = 0
@@ -180,7 +180,7 @@ function FruitService.Spawn(player, zoneIndex, position)
 	label.Font = Enum.Font.FredokaOne
 	label.TextScaled = true
 	label.TextColor3 = size.color
-	label.Text = (size.name ~= "Normal" and (size.name .. "! ") or "") .. "+" .. Format.Short(value)
+	label.Text = (size.name ~= "Normal" and (size.name .. "! ") or "") .. "+" .. Format.Short(value) .. " XP"
 	label.Parent = gui
 	local stroke = Instance.new("UIStroke")
 	stroke.Thickness = 2
@@ -218,7 +218,7 @@ function FruitService.Spawn(player, zoneIndex, position)
 	end)
 
 	if size.mult >= 10 then
-		S.Game.Notify(player, ("🍎 Fruta %s! Valor +%s"):format(size.name, Format.Short(value)), size.color)
+		S.Game.Notify(player, ("🍎 Fruta %s! +%s XP"):format(size.name, Format.Short(value)), size.color)
 	end
 	return fruit
 end

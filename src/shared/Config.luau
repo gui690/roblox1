@@ -64,14 +64,14 @@ Config.Axes = {
 
 ----------------------------------------------------------------------
 -- Zonas de árvores: um corredor reto saindo da praça para o norte
--- (88 de largura x 100 de comprimento cada, com um portal de 10 entre elas)
+-- (128 de largura x 100 de comprimento cada, com um portal de 10 entre elas)
 ----------------------------------------------------------------------
 Config.Zones = {
 	{
 		name = "Floresta Verde",
 		price = 0,
 		center = Vector3.new(0, 0, -110),
-		size = Vector3.new(88, 0, 100),
+		size = Vector3.new(128, 0, 100),
 		ground = Color3.fromRGB(80, 200, 70),
 		groundMaterial = Enum.Material.Grass,
 		trunk = Color3.fromRGB(120, 80, 45),
@@ -87,7 +87,7 @@ Config.Zones = {
 		name = "Bosque Nevado",
 		price = 500,
 		center = Vector3.new(0, 0, -220),
-		size = Vector3.new(88, 0, 100),
+		size = Vector3.new(128, 0, 100),
 		ground = Color3.fromRGB(235, 245, 255),
 		groundMaterial = Enum.Material.Snow,
 		trunk = Color3.fromRGB(95, 70, 50),
@@ -103,7 +103,7 @@ Config.Zones = {
 		name = "Vulcão",
 		price = 10000,
 		center = Vector3.new(0, 0, -330),
-		size = Vector3.new(88, 0, 100),
+		size = Vector3.new(128, 0, 100),
 		ground = Color3.fromRGB(70, 58, 56),
 		groundMaterial = Enum.Material.Basalt,
 		trunk = Color3.fromRGB(40, 30, 30),
@@ -119,7 +119,7 @@ Config.Zones = {
 		name = "Jardim Cósmico",
 		price = 150000,
 		center = Vector3.new(0, 0, -440),
-		size = Vector3.new(88, 0, 100),
+		size = Vector3.new(128, 0, 100),
 		ground = Color3.fromRGB(85, 55, 140),
 		groundMaterial = Enum.Material.Slate,
 		trunk = Color3.fromRGB(30, 25, 60),
@@ -185,7 +185,7 @@ local function pickColor(colors, i, default)
 	if type(colors) ~= "table" then
 		return default
 	end
-	local c = colors[i] or (i == 1 and (colors.base or colors.primary or colors.shell or colors.main)) or (i == 2 and (colors.spots or colors.accent or colors.secondary))
+	local c = colors[i] or (i == 1 and (colors.base or colors.primary or colors.shell or colors.main)) or (i == 2 and (colors.spot or colors.spots or colors.accent or colors.secondary))
 	return typeof(c) == "Color3" and c or default
 end
 
@@ -284,6 +284,31 @@ function Config.EggLevelNeed(eggIndex, level)
 	local base = Config.EggXPBase[tonumber(eggIndex) or 1] or Config.EggXPBase[1]
 	level = math.clamp(math.floor(tonumber(level) or 1), 1, Config.EggMaxLevel - 1)
 	return math.floor(base * Config.EggXPGrowth ^ (level - 1))
+end
+
+-- Passa o XP que sobra para os próximos níveis do ovo `nest` ({ egg, level, xp }).
+-- Devolve quantos níveis subiu. No nível máximo o XP fica cheio (= need).
+function Config.EggApplyXP(nest)
+	local gained = 0
+	nest.level = math.clamp(math.floor(tonumber(nest.level) or 1), 1, Config.EggMaxLevel)
+	local xp = tonumber(nest.xp) or 0
+	if xp ~= xp or xp == math.huge or xp < 0 then
+		xp = 0
+	end
+	while nest.level < Config.EggMaxLevel do
+		local need = Config.EggLevelNeed(nest.egg, nest.level)
+		if xp < need then
+			break
+		end
+		xp -= need
+		nest.level += 1
+		gained += 1
+	end
+	if nest.level >= Config.EggMaxLevel then
+		xp = math.min(xp, Config.EggLevelNeed(nest.egg, Config.EggMaxLevel))
+	end
+	nest.xp = xp
+	return gained
 end
 
 -- Tempo na chocadeira (s) de um ovo de nível `level`: 15 s no Lv1 ... ~11 min no Lv25

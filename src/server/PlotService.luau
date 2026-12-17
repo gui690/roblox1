@@ -181,39 +181,6 @@ local function eggDef(key)
 	return eggs[key] or eggs[tonumber(key) or 0] or eggs[1]
 end
 
-local function eggTiers()
-	local tiers = Config.EggTiers
-	if type(tiers) ~= "table" or #tiers == 0 then
-		return { { name = "Comum", points = 0, color = Color3.fromRGB(230, 230, 235) } }
-	end
-	return tiers
-end
-
-local function tierColor(tier)
-	local t = eggTiers()[tier or 1]
-	return (t and typeof(t.color) == "Color3") and t.color or Color3.fromRGB(230, 230, 235)
-end
-
-local function tierName(tier)
-	local t = eggTiers()[tier or 1]
-	return (t and t.name) or ("Nível " .. tostring(tier or 1))
-end
-
--- Pontos -> nível do ovo, pontos do nível atual e do próximo (nil = nível máximo)
-local function tierInfo(points)
-	points = tonumber(points) or 0
-	local tiers = eggTiers()
-	local tier = 1
-	for i, t in ipairs(tiers) do
-		if points >= (t.points or 0) then
-			tier = i
-		end
-	end
-	local cur = tiers[tier].points or 0
-	local nxt = tiers[tier + 1] and tiers[tier + 1].points
-	return tier, cur, nxt, #tiers
-end
-
 local function penLevels()
 	local pen = Config.Pen
 	if type(pen) == "table" and type(pen.levels) == "table" and #pen.levels > 0 then
@@ -1009,17 +976,17 @@ local function buildPlot(index, position)
 	local pen, penFloor, incubators, penSign, petsFolder, penUpgrade = buildPen(model, index, L, fenceRun)
 
 	-- decoração: postes de luz, arbustos, canteiros e caixa de correio
-	lampPost(model, L(-8, GROUND, -30))
-	lampPost(model, L(8, GROUND, -30))
+	lampPost(model, L(-7, GROUND, -40))
+	lampPost(model, L(7, GROUND, -40))
 	-- do lado de fora do portão (no caminho da praça): poste + caixa de correio
-	lampPost(model, L(GATE + 2.6, 0.15, -half - 2))
-	local mailPlate = mailbox(model, L(-GATE - 2.6, 0.15, -half - 2))
-	bush(model, L(-16, GROUND, -2), 1)
-	bush(model, L(16, GROUND, -2), 1)
+	lampPost(model, L(GATE + 4, 0.15, -half - 2.5))
+	local mailPlate = mailbox(model, L(-GATE - 4, 0.15, -half - 2.5))
 	bush(model, L(-42, GROUND, -42), 1.1)
 	bush(model, L(42, GROUND, -42), 1.1)
+	bush(model, L(-42, GROUND, -16), 1)
+	bush(model, L(42, GROUND, -16), 1)
 	for _, sx in ipairs({ -1, 1 }) do
-		local bedCF = L(sx * 24, GROUND, 2)
+		local bedCF = L(sx * 20, GROUND, -15.5)
 		Block(model, "Planter", Vector3.new(11, 0.8, 2.6), bedCF * CFrame.new(0, 0.4, 0), POST, Enum.Material.WoodPlanks)
 		floor(model, "PlanterSoil", Vector3.new(10.4, 0.2, 2), bedCF * CFrame.new(0, 0.85, 0), Color3.fromRGB(110, 75, 45), Enum.Material.Ground)
 		flowers(model, bedCF * CFrame.new(0, 0.9, 0), 4, 2.4)
@@ -1037,7 +1004,7 @@ local function buildPlot(index, position)
 		collectPrompt = collect,
 		burst = burst,
 		board = board,
-		spawnCF = base * CFrame.new(0, 4, -34) * CFrame.Angles(0, math.rad(180), 0),
+		spawnCF = base * CFrame.new(0, 4, -41) * CFrame.Angles(0, math.rad(180), 0),
 		owner = nil,
 		stump = stumpModel,
 		stumpBoard = stumpBoard,
@@ -1052,6 +1019,9 @@ local function buildPlot(index, position)
 		penSign = penSign,
 		petsFolder = petsFolder,
 		incubators = incubators,
+		penUpgrade = penUpgrade,
+		nestSign = nestSign,
+		nestUpgrade = nestUpgrade,
 		penPets = {}, -- [uidString] = { model, root, key, nextMove }
 	}
 	trainingStumps[stumpModel] = plot
@@ -1076,6 +1046,18 @@ local function buildPlot(index, position)
 		end
 	end)
 
+	nestUpgrade.Triggered:Connect(function(player)
+		if isOwner(player, "Esse ninho não é seu!") then
+			S.Game.RunAction(player, "UpgradeNest")
+		end
+	end)
+
+	penUpgrade.Triggered:Connect(function(player)
+		if isOwner(player, "Esse cercado não é seu!") then
+			S.Game.RunAction(player, "UpgradePen")
+		end
+	end)
+
 	prompt.Triggered:Connect(function(player)
 		if not isOwner(player, "Esse ninho não é seu!") then
 			return
@@ -1083,7 +1065,7 @@ local function buildPlot(index, position)
 		if S.Fruit.IsCarrying(player) then
 			S.Game.Feed(player)
 		else
-			S.Game.Notify(player, "Corte árvores e traga frutas para o ovo! Quanto mais frutas, mais raro ele fica.", Color3.fromRGB(255, 220, 120))
+			S.Game.Notify(player, "Traga frutas para dar XP ao ovo!", Color3.fromRGB(255, 220, 120))
 		end
 	end)
 
@@ -1175,7 +1157,7 @@ end
 local function costSign(board, promptObj, header, level, maxLevel, cost, coins)
 	level = level or 1
 	if cost == nil or (maxLevel and level >= maxLevel) then
-		setBoardText(board, ('%s\nNível %d\n<font color="#FFE14A">NÍVEL MÁXIMO</font>'):format(header, level), SIGN_MAX)
+		setBoardText(board, ('%s\nNv %d\n<font color="#FFE14A">MÁXIMO</font>'):format(header, level), SIGN_MAX)
 		if promptObj then
 			promptObj.ObjectText = "Nível máximo"
 		end
@@ -1183,7 +1165,7 @@ local function costSign(board, promptObj, header, level, maxLevel, cost, coins)
 	end
 	local price = (cost <= 0) and "GRÁTIS" or ("$" .. Format.Short(cost))
 	local afford = (coins or 0) >= cost
-	setBoardText(board, ('%s\nNível %d > %d\n<font color="%s">Melhorar %s</font>'):format(header, level, level + 1, afford and "#B6FF7A" or "#FFE14A", price), afford and SIGN_READY or SIGN_PROGRESS)
+	setBoardText(board, ('%s\nNv %d > %d\n<font color="%s">%s</font>'):format(header, level, level + 1, afford and "#B6FF7A" or "#FFE14A", price), afford and SIGN_READY or SIGN_PROGRESS)
 	if promptObj then
 		promptObj.ObjectText = price
 	end
@@ -1218,33 +1200,124 @@ end
 ----------------------------------------------------------------------
 -- Ovo do ninho
 ----------------------------------------------------------------------
+local function eggColor(def)
+	if def then
+		if typeof(def.color) == "Color3" then
+			return def.color
+		end
+		if type(def.colors) == "table" and typeof(def.colors[1]) == "Color3" then
+			return def.colors[1]
+		end
+	end
+	return Color3.fromRGB(245, 230, 200)
+end
+
+-- fallback sem EggModels: a própria peça "Egg" cresce com o nível
 local function setEggLook(plot, def, ratio, color)
+	local light = plot.egg:FindFirstChild("TierLight")
+	if light then
+		light.Color = color or HALO
+		light.Brightness = (ratio > 0) and (0.5 + ratio * 2) or 0
+	end
+	if plot.eggVisual then
+		return
+	end
 	local newSize = EGG_MIN:Lerp(EGG_MAX, math.clamp(ratio, 0, 1))
-	plot.egg.Color = def and def.color or Color3.fromRGB(245, 230, 200)
-	plot.egg.Material = def and def.material or Enum.Material.SmoothPlastic
+	plot.egg.Color = eggColor(def)
+	plot.egg.Material = (def and typeof(def.material) == "EnumItem") and def.material or Enum.Material.SmoothPlastic
 	if (plot.egg.Size - newSize).Magnitude > 0.01 then
 		TweenService:Create(plot.egg, TweenInfo.new(0.35, Enum.EasingStyle.Back), {
 			Size = newSize,
 			CFrame = CFrame.new(plot.egg.Position.X, plot.egg:GetAttribute("BaseY") + newSize.Y / 2, plot.egg.Position.Z),
 		}):Play()
 	end
-	local light = plot.egg:FindFirstChild("TierLight")
-	if light then
-		light.Color = color or HALO
-		light.Brightness = (ratio > 0) and (0.5 + ratio * 2) or 0
-	end
+	plot.billboard.StudsOffsetWorldSpace = Vector3.new(0, newSize.Y / 2 + 2.4, 0)
 end
 
--- { egg, points, tier, luck, tierPoints, nextTierPoints, maxTier } do ovo do ninho
+-- modelo do ovo (EggModels.Build) soldado na âncora "Egg"; refeito ao trocar de zona/nível
+local function setNestVisual(plot, zone, level, maxLevel)
+	local key = tostring(zone) .. ":" .. tostring(level)
+	if plot.eggVisualKey == key then
+		return
+	end
+	plot.eggVisualKey = key
+	if plot.eggVisual then
+		plot.eggVisual:Destroy()
+		plot.eggVisual = nil
+	end
+	local egg = plot.egg
+	local EM = eggModels()
+	local ok, m = false, nil
+	if EM then
+		local t = (maxLevel > 1) and ((level - 1) / (maxLevel - 1)) or 0
+		ok, m = pcall(EM.Build, zone, { scale = 1.7 + 0.9 * t, level = level })
+	end
+	if not ok or typeof(m) ~= "Instance" or not m:IsA("Model") then
+		if m and typeof(m) == "Instance" then
+			m:Destroy()
+		end
+		egg.Transparency = 0
+		return
+	end
+	local bbCF, bbSize = m:GetBoundingBox()
+	local baseY = egg:GetAttribute("BaseY")
+	local anchorSize = Vector3.new(math.max(1, bbSize.X), math.max(1, bbSize.Y), math.max(1, bbSize.Z))
+	local x, z = egg.Position.X, egg.Position.Z
+	egg.Size = anchorSize
+	egg.CFrame = CFrame.new(x, baseY + anchorSize.Y / 2, z)
+	egg.Transparency = 1
+	m:PivotTo(m:GetPivot() + (egg.Position - bbCF.Position))
+	for _, part in ipairs(m:GetDescendants()) do
+		if part:IsA("BasePart") then
+			part.Anchored = false
+			part.CanCollide = false
+			part.CanQuery = false
+			part.CanTouch = false
+			part.Massless = true
+			local weld = Instance.new("WeldConstraint")
+			weld.Part0 = egg
+			weld.Part1 = part
+			weld.Parent = part
+		end
+	end
+	m.Name = "EggVisual"
+	m.Parent = plot.model
+	plot.eggVisual = m
+	plot.billboard.StudsOffsetWorldSpace = Vector3.new(0, anchorSize.Y / 2 + 2.4, 0)
+end
+
+-- resumo do ovo do ninho (snapshot NestEgg do GameService, com proteção para campos antigos)
 local function nestInfo(data)
 	local ok, info = gameCall("NestInfo", data)
 	if ok and type(info) == "table" then
 		return info
 	end
-	local nest = type(data.NestEgg) == "table" and data.NestEgg or {}
-	local points = tonumber(nest.points) or 0
-	local tier, cur, nxt, count = tierInfo(points)
-	return { egg = nest.egg or data.Egg or 1, points = points, tier = tier, luck = nest.luck, tierPoints = cur, nextTierPoints = nxt, maxTier = count }
+	return type(data.NestEgg) == "table" and data.NestEgg or {}
+end
+
+local function refreshNestSign(plot, info, coins)
+	local sign, up = plot.nestSign, plot.nestUpgrade
+	if not sign then
+		return
+	end
+	local lvl = info and tonumber(info.nestLevel)
+	if not lvl then
+		setBoardText(sign, "🥚 Ninho", SIGN_IDLE)
+		up.ObjectText = ""
+		return
+	end
+	local maxLvl = tonumber(info.nestMaxLevel)
+	local cost = tonumber(info.nestNextCost)
+	local rate = tonumber(info.xpPerSec) or 0
+	if cost == nil or (maxLvl and lvl >= maxLvl) then
+		setBoardText(sign, ('🥚 Ninho Nv %d\n%s XP/s\n<font color="#FFE14A">MÁXIMO</font>'):format(lvl, Format.Short(rate)), SIGN_MAX)
+		up.ObjectText = "Nível máximo"
+		return
+	end
+	local nextRate = tonumber(info.nextXpPerSec) or rate
+	local afford = (coins or 0) >= cost
+	setBoardText(sign, ('Melhorar\nNv %d > %d\n%s > %s XP/s\n<font color="%s">$%s</font>'):format(lvl, lvl + 1, Format.Short(rate), Format.Short(nextRate), afford and "#B6FF7A" or "#FFE14A", Format.Short(cost)), afford and SIGN_READY or SIGN_PROGRESS)
+	up.ObjectText = "$" .. Format.Short(cost)
 end
 
 local function refreshNest(plot, data)
@@ -1255,45 +1328,39 @@ local function refreshNest(plot, data)
 		bill.Bar.Fill.Size = UDim2.fromScale(0, 1)
 		bill.Bar.Text.Text = ""
 		plot.collectPrompt.Enabled = false
+		refreshNestSign(plot, nil)
+		setNestVisual(plot, 1, 1, 25)
 		setEggLook(plot, eggDef(1), 0, nil)
 		return
 	end
 	local info = nestInfo(data)
-	local def = eggDef(info.egg or 1)
-	local points = tonumber(info.points) or 0
-	local count = tonumber(info.maxTier) or #eggTiers()
-	local tier = math.clamp(math.floor(tonumber(info.tier) or 1), 1, math.max(1, count))
-	local cur = tonumber(info.tierPoints) or 0
-	local nxt = tonumber(info.nextTierPoints)
-	local color = tierColor(tier)
+	local zone = tonumber(info.egg) or tonumber(data.Egg) or 1
+	local def = eggDef(info.egg or zone)
+	local maxLevel = math.max(1, tonumber(info.maxLevel) or tonumber(info.maxTier) or 25)
+	local level = math.clamp(math.floor(tonumber(info.level) or tonumber(info.tier) or 1), 1, maxLevel)
+	local xp = tonumber(info.xp) or tonumber(info.points) or 0
+	local need = tonumber(info.need) or tonumber(info.nextTierPoints)
+	local rate = tonumber(info.xpPerSec) or 0
+	local ratioLv = (maxLevel > 1) and ((level - 1) / (maxLevel - 1)) or 0
+	local color = HALO:Lerp(Color3.fromRGB(255, 90, 220), ratioLv)
 
-	bill.Title.Text = def and def.name or "Ovo"
-	bill.Tier.Text = "✦ " .. tierName(tier) .. " ✦"
-	bill.Tier.TextColor3 = color
+	bill.Title.Text = (def and def.name) or "Ovo"
+	bill.Tier.Text = (rate > 0) and ("Lv %d/%d · +%s/s"):format(level, maxLevel, Format.Short(rate)) or ("Lv %d/%d"):format(level, maxLevel)
 	bill.Bar.Fill.BackgroundColor3 = color
-	if nxt and nxt > cur then
-		local ratio = math.clamp((points - cur) / (nxt - cur), 0, 1)
-		bill.Bar.Fill.Size = UDim2.fromScale(ratio, 1)
-		bill.Bar.Text.Text = ("%s / %s → %s"):format(Format.Short(math.floor(points)), Format.Short(nxt), tierName(tier + 1))
+	if need and need > 0 and level < maxLevel then
+		bill.Bar.Fill.Size = UDim2.fromScale(math.clamp(xp / need, 0, 1), 1)
+		bill.Bar.Text.Text = ("%s / %s XP"):format(Format.Short(math.floor(xp)), Format.Short(need))
 	else
-		-- último nível: os pontos extras viram sorte (sem limite)
 		bill.Bar.Fill.Size = UDim2.fromScale(1, 1)
-		local luck = tonumber(info.luck) or 0
-		if luck > 0 then
-			bill.Bar.Text.Text = ("∞  Sorte +%.1f"):format(luck)
-		else
-			bill.Bar.Text.Text = ("∞  %s pts"):format(Format.Short(math.floor(points)))
-		end
+		bill.Bar.Text.Text = "MÁX"
 	end
-	plot.collectPrompt.Enabled = points > 0
-	plot.collectPrompt.ObjectText = tierName(tier)
+	plot.collectPrompt.Enabled = xp > 0 or level > 1
+	plot.collectPrompt.ObjectText = "Lv " .. level
 	plot.prompt.ActionText = "Alimentar ovo"
 	plot.burst.Color = ColorSequence.new(color)
-	local ratio = (count > 1) and ((tier - 1) / (count - 1)) or 0
-	if points > 0 then
-		ratio = math.max(ratio, 0.08)
-	end
-	setEggLook(plot, def, ratio, color)
+	refreshNestSign(plot, info, data.Coins)
+	setNestVisual(plot, zone, level, maxLevel)
+	setEggLook(plot, def, math.max(ratioLv, (xp > 0) and 0.08 or 0), color)
 end
 
 ----------------------------------------------------------------------
@@ -1321,11 +1388,10 @@ local function setIncubator(inc, state, title, status, eggEntry)
 	end
 	if eggEntry then
 		local def = eggDef(eggEntry.egg)
-		local tier = tonumber(eggEntry.tier) or 1
-		local size = Vector3.new(2.2, 2.8, 2.2) * (1 + 0.07 * (tier - 1))
+		local size = Vector3.new(2.2, 2.8, 2.2)
 		inc.egg.Transparency = 0
-		inc.egg.Color = def and def.color or Color3.fromRGB(245, 230, 200)
-		inc.egg.Material = def and def.material or Enum.Material.SmoothPlastic
+		inc.egg.Color = eggColor(def)
+		inc.egg.Material = (def and typeof(def.material) == "EnumItem") and def.material or Enum.Material.SmoothPlastic
 		if inc.egg.Size ~= size then
 			inc.egg.Size = size
 			inc.egg.CFrame = CFrame.new(inc.egg.Position.X, inc.egg:GetAttribute("BaseY") + size.Y / 2, inc.egg.Position.Z)
@@ -1358,9 +1424,13 @@ local function refreshIncubators(plot, data)
 	end
 	if not plot.owner or not data then
 		for slot, inc in pairs(plot.incubators) do
-			setIncubator(inc, "locked", "Chocadeira " .. slot, "—", nil)
+			setIncubator(inc, "locked", "", "", nil)
+			inc.gui.Enabled = false
 			setBoardText(inc.lockBoard, "🔒", LOCK_BLUE)
 			inc.prompt.Enabled = false
+		end
+		if plot.penUpgrade then
+			plot.penUpgrade.Enabled = false
 		end
 		return
 	end
@@ -1381,36 +1451,35 @@ local function refreshIncubators(plot, data)
 		local prompt = inc.prompt
 		prompt.Enabled = true
 		local state, entry, left = incubatorState(data, slot)
+		inc.gui.Enabled = state ~= "locked"
+		inc.gui.Title.TextColor3 = Color3.new(1, 1, 1)
 		if state == "locked" then
 			if nextCostPen and slot <= nextSlots then
-				setIncubator(inc, "locked", "Chocadeira " .. slot, "🔒 Desbloquear $" .. Format.Short(nextCostPen), nil)
-				setBoardText(inc.lockBoard, ('🔒 Desbloquear\n<font color="#B6FF7A">$%s</font>'):format(Format.Short(nextCostPen)), LOCK_BLUE)
+				setIncubator(inc, "locked", "", "", nil)
+				setBoardText(inc.lockBoard, ('🔒 <font color="#B6FF7A">$%s</font>'):format(Format.Short(nextCostPen)), LOCK_BLUE)
 				prompt.ObjectText = "$" .. Format.Short(nextCostPen)
 			else
 				local need = levelForSlot(slot)
-				local text = need and ("🔒 Cercado Nv " .. need) or "🔒 Trancada"
-				setIncubator(inc, "locked", "Chocadeira " .. slot, text, nil)
+				local text = need and ("🔒 Nv " .. need) or "🔒"
+				setIncubator(inc, "locked", "", "", nil)
 				setBoardText(inc.lockBoard, text, LOCK_BLUE)
 				prompt.ObjectText = nextCostPen and ("Cercado $" .. Format.Short(nextCostPen)) or ""
 			end
 			prompt.ActionText = "Desbloquear"
-			inc.gui.Title.TextColor3 = Color3.new(1, 1, 1)
 		elseif type(entry) == "table" and (state == "running" or state == "ready") then
 			local def = eggDef(entry.egg)
-			local title = ("%s · %s"):format(def and def.name or "Ovo", tierName(tonumber(entry.tier) or 1))
+			local title = (def and def.name) or "Ovo"
 			if state == "ready" then
-				setIncubator(inc, "ready", title, "PRONTO!", entry)
+				setIncubator(inc, "ready", "", "PRONTO!", entry)
 				prompt.ActionText = "Chocar!"
 				prompt.ObjectText = title
 			else
-				setIncubator(inc, "busy", title, Format.Time(left or 0), entry)
+				setIncubator(inc, "busy", "", Format.Time(left or 0), entry)
 				prompt.ActionText = "Chocando..."
 				prompt.ObjectText = Format.Time(left or 0)
 			end
-			inc.gui.Title.TextColor3 = tierColor(tonumber(entry.tier) or 1)
 		else
-			setIncubator(inc, "empty", "Chocadeira " .. slot, eggs > 0 and "Coloque um ovo" or "Vazia", nil)
-			inc.gui.Title.TextColor3 = Color3.new(1, 1, 1)
+			setIncubator(inc, "empty", "", "Vazia", nil)
 			prompt.ActionText = "Colocar ovo"
 			prompt.ObjectText = ("%d ovo%s"):format(eggs, eggs == 1 and "" or "s")
 		end
@@ -1419,7 +1488,15 @@ local function refreshIncubators(plot, data)
 		local okCap, capValue = gameCall("PenPetCap", data)
 		local cap = (okCap and tonumber(capValue)) or penPetCap(data)
 		local inPen = math.min(#penPetList(data), cap)
-		setBoardText(plot.penSign, ('🐾 Cercado Nv %d\n<font color="#FFE14A">%d/%d pets · %d chocadeira%s</font>'):format(penLevel(data), inPen, cap, unlocked, unlocked == 1 and "" or "s"), Color3.fromRGB(60, 140, 220))
+		if nextCostPen then
+			local afford = (tonumber(data.Coins) or 0) >= nextCostPen
+			setBoardText(plot.penSign, ('🐾 Cercado Nv %d · %d/%d\n<font color="%s">Expandir $%s</font>'):format(penLevel(data), inPen, cap, afford and "#B6FF7A" or "#FFE14A", Format.Short(nextCostPen)), Color3.fromRGB(60, 140, 220))
+			plot.penUpgrade.Enabled = true
+			plot.penUpgrade.ObjectText = "$" .. Format.Short(nextCostPen)
+		else
+			setBoardText(plot.penSign, ('🐾 Cercado Nv %d\n%d/%d pets'):format(penLevel(data), inPen, cap), Color3.fromRGB(60, 140, 220))
+			plot.penUpgrade.Enabled = false
+		end
 	end
 end
 
@@ -1481,9 +1558,9 @@ local function addPenPet(plot, pet, cpsText)
 
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "FarmGui"
-	gui.Size = UDim2.fromOffset(90, 26)
+	gui.Size = UDim2.fromOffset(70, 20)
 	gui.StudsOffsetWorldSpace = Vector3.new(0, 2.6 * (def.size or 1) + 0.8, 0)
-	gui.MaxDistance = 45
+	gui.MaxDistance = 35
 	gui.LightInfluence = 0
 	gui.Parent = root
 	local text = label(gui, "Cps", UDim2.fromScale(1, 1), UDim2.fromScale(0, 0), Color3.fromRGB(120, 255, 120), 2)
@@ -1693,13 +1770,16 @@ function PlotService.PlayCollect(player)
 	local up = TweenService:Create(egg, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { CFrame = egg.CFrame + Vector3.new(0, 5, 0), Transparency = 1 })
 	up:Play()
 	up.Completed:Wait()
+	local visible = plot.eggVisual and 1 or 0
 	if playerPlot[player] ~= plot then
-		egg.Transparency = 0
+		egg.Transparency = visible
 		return
 	end
-	egg.Size = EGG_MIN
-	egg.CFrame = CFrame.new(egg.Position.X, egg:GetAttribute("BaseY") + EGG_MIN.Y / 2, egg.Position.Z)
-	TweenService:Create(egg, TweenInfo.new(0.3), { Transparency = 0 }):Play()
+	if not plot.eggVisual then
+		egg.Size = EGG_MIN
+	end
+	egg.CFrame = CFrame.new(egg.Position.X, egg:GetAttribute("BaseY") + egg.Size.Y / 2, egg.Position.Z)
+	TweenService:Create(egg, TweenInfo.new(0.3), { Transparency = visible }):Play()
 	PlotService.Refresh(player)
 end
 
@@ -1712,6 +1792,7 @@ function PlotService.Init(services)
 		local plot = buildPlot(i, position)
 		table.insert(plots, plot)
 		pcall(refreshIncubators, plot, nil)
+		pcall(refreshNest, plot, nil)
 	end
 
 	-- listras das esteiras andando (topo da face Top = lado -Z local da cinta,

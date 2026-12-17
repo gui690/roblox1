@@ -40,9 +40,10 @@ local function defaultData()
 		Speed = 0, -- ⚡ Velocidade (sobe na esteira)
 		TreadLevel = 1, -- nível da Esteira
 		TreadProgress = 0, -- (obsoleto: a esteira agora é comprada com moedas)
-		NestEgg = nil, -- { egg = índice em Config.Eggs, points = número } (criado no reconcile)
-		EggInv = {}, -- { { id = "e12", egg = 1, tier = 3, luck = 0 }, ... }
-		Incubators = {}, -- [tostring(slot)] = { id, egg, tier, luck, startedAt = os.time(), duration }
+		NestEgg = nil, -- { egg = índice em Config.Eggs, level = 1..25, xp = número } (criado no reconcile)
+		NestLevel = 1, -- nível do ninho (XP/s do ovo), comprado com moedas
+		EggInv = {}, -- { { id = "e12", egg = 1, level = 3 }, ... }
+		Incubators = {}, -- [tostring(slot)] = { id, egg, level, startedAt = os.time(), duration }
 		PenLevel = 1, -- nível do cercado (chocadeiras e pets farmando)
 		Following = nil, -- uid do pet que acompanha o jogador
 		NextEggId = 1,
@@ -90,6 +91,25 @@ local function reconcile(data, template)
 	local valid = {}
 	local uids = {}
 	local maxUid = 0
+	-- pets de versões antigas: chave antiga -> criatura da mesma zona/raridade
+	if type(data.Pets) ~= "table" then
+		data.Pets = {}
+	end
+	for _, pet in ipairs(data.Pets) do
+		if type(pet) == "table" and not Config.Pets[pet.k] then
+			pet.k = Config.MigratePetKey(pet.k)
+		end
+	end
+	if type(data.Index) == "table" then
+		local index = {}
+		for k, v in pairs(data.Index) do
+			local nk = v and Config.MigratePetKey(k)
+			if nk then
+				index[nk] = true
+			end
+		end
+		data.Index = index
+	end
 	for _, pet in ipairs(data.Pets) do
 		if type(pet) == "table" and Config.Pets[pet.k] and type(pet.u) == "number" and not uids[pet.u] then
 			uids[pet.u] = true
@@ -161,9 +181,10 @@ local function reconcile(data, template)
 		data.Egg = 1
 	end
 
-	-- Ovo do ninho (sistema sem limite). Saves antigos: o crescimento do ovo
-	-- selecionado (Growth) vira pontos (crescimento / valor da fruta da zona).
-	if type(data.NestEgg) ~= "table" or not Config.Eggs[data.NestEgg.egg] then
+	-- Ovo do ninho (nível 1..25 + XP). Saves antigos: os "pontos" viram XP
+	-- (pontos eram frutas normais da zona do ovo) e o Growth mais antigo também.
+	local nest = data.NestEgg
+	if type(nest) ~= "table" or not Config.Eggs[nest.egg] then
 		local points = 0
 		if type(data.Growth) == "table" then
 			local old = tonumber(data.Growth[tostring(data.Egg)]) or 0
@@ -172,12 +193,21 @@ local function reconcile(data, template)
 				points = old / (egg.unit or 1)
 			end
 		end
-		data.NestEgg = { egg = data.Egg, points = points }
+		nest = { egg = data.Egg, points = points }
 		data.Growth = {}
 	end
-	if type(data.NestEgg.points) ~= "number" or data.NestEgg.points ~= data.NestEgg.points or data.NestEgg.points < 0 or data.NestEgg.points == math.huge then
-		data.NestEgg.points = 0
+	if nest.level == nil then
+		local points = tonumber(nest.points) or 0
+		nest.xp = points * ((Config.ZoneFruitXP and Config.ZoneFruitXP[nest.egg]) or 1)
+		nest.level = 1
 	end
+	data.NestEgg = { egg = nest.egg, level = nest.level, xp = nest.xp }
+	Config.EggApplyXP(data.NestEgg)
+	local maxNest = #Config.Nest.levels
+	if type(data.NestLevel) ~= "number" or data.NestLevel ~= data.NestLevel then
+		data.NestLevel = 1
+	end
+	data.NestLevel = math.clamp(math.floor(data.NestLevel), 1, maxNest)
 
 	local maxPen = Config.Pen and #Config.Pen.levels or 1
 	if type(data.PenLevel) ~= "number" or data.PenLevel ~= data.PenLevel then
@@ -191,9 +221,15 @@ local function reconcile(data, template)
 	local function eggEntry(e)
 		return type(e) == "table" and Config.Eggs[e.egg] ~= nil and type(e.id) == "string"
 	end
+	-- ovos antigos (tier 1..8) viram níveis
+	local TIER_LEVEL = { 1, 3, 5, 8, 11, 14, 18, 22 }
 	local function cleanEgg(e)
-		e.tier = math.clamp(math.floor(tonumber(e.tier) or 1), 1, #Config.EggTiers)
-		e.luck = math.max(0, tonumber(e.luck) or 0)
+		if e.level == nil and e.tier ~= nil then
+			e.level = TIER_LEVEL[math.clamp(math.floor(tonumber(e.tier) or 1), 1, #TIER_LEVEL)]
+		end
+		e.level = math.clamp(math.floor(tonumber(e.level) or 1), 1, Config.EggMaxLevel)
+		e.tier = nil
+		e.luck = nil
 		local n = tonumber(string.match(e.id, "%d+"))
 		if n and n >= data.NextEggId then
 			data.NextEggId = n + 1
@@ -219,7 +255,7 @@ local function reconcile(data, template)
 				ids[e.id] = true
 				cleanEgg(e)
 				e.startedAt = tonumber(e.startedAt) or os.time()
-				e.duration = tonumber(e.duration) or Config.EggTierHatchTime[e.tier] or 20
+				e.duration = tonumber(e.duration) or Config.EggHatchTime(e.level)
 				-- chave em texto (DataStore não aceita tabela mista/esparsa)
 				incubators[tostring(math.floor(n))] = e
 			end

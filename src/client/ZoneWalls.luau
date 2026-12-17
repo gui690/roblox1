@@ -1,6 +1,6 @@
 --!nocheck
 -- Aviso (só no cliente) embaixo da faixa de cada portal do corredor:
---   🔒 Treine sua Força!  -> Força do jogador abaixo de Config.ZoneStrength[i]
+--   🔒 Bloqueado          -> Força do jogador abaixo de Config.ZoneStrength[i]
 --   ✔ Liberado            -> Força suficiente
 -- Não existem mais paredes bloqueando: as zonas liberam pela Força do machado.
 -- Os modelos ficam em workspace.ZoneLocks com o nome "Lock<i>" (bloqueada) ou
@@ -63,9 +63,9 @@ local function build(index)
 	local model = Instance.new("Model")
 	model.Name = "Lock" .. index
 
-	local strip = deco(model, "StatusStrip", Vector3.new(30, 4, 0.5), CFrame.new(cx, y + STRIP_Y, gz), LOCKED_BG)
+	local strip = deco(model, "StatusStrip", Vector3.new(22, 3, 0.5), CFrame.new(cx, y + STRIP_Y, gz), LOCKED_BG)
 	for _, s in ipairs({ -1, 1 }) do
-		deco(model, "Chain", Vector3.new(0.4, 0.6, 0.4), CFrame.new(cx + s * 12, y + STRIP_Y + 2.3, gz), Color3.fromRGB(70, 70, 75), Enum.Material.Metal)
+		deco(model, "Chain", Vector3.new(0.4, 0.6, 0.4), CFrame.new(cx + s * 9, y + STRIP_Y + 1.8, gz), Color3.fromRGB(70, 70, 75), Enum.Material.Metal)
 	end
 	-- linha brilhante no chão do portal
 	local line = deco(model, "StatusLine", Vector3.new(zone.size.X - 22, 0.12, 1), CFrame.new(cx, y + 0.52, gz), LOCKED_BG, Enum.Material.Neon)
@@ -77,7 +77,7 @@ local function build(index)
 		gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 		gui.PixelsPerStud = 25
 		gui.LightInfluence = 0
-		gui.MaxDistance = 70
+		gui.MaxDistance = 50
 		gui.Parent = strip
 		local frame = Instance.new("Frame")
 		frame.Size = UDim2.fromScale(1, 1)
@@ -148,7 +148,7 @@ local function refresh()
 		for i, label in ipairs(sign.labels) do
 			sign.frames[i].BackgroundColor3 = color
 			if locked then
-				label.Text = "🔒 Treine sua Força!"
+				label.Text = "🔒 Bloqueado"
 				sign.subs[i].Text = ("💪 %s / %s"):format(Format.Short(math.floor(have)), Format.Short(need))
 				sign.subs[i].Visible = true
 				label.Size = UDim2.fromScale(0.92, 0.58)

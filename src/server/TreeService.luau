@@ -356,7 +356,7 @@ local function fell(tree, player)
 
 	-- a fruta cai do topo da árvore
 	local top = pivot.Position + Vector3.new(0, tree:GetAttribute("BaseY") + 3, 0)
-	S.Fruit.Spawn(player, zoneIndex, top)
+	local fruit = S.Fruit.Spawn(player, zoneIndex, top)
 
 	-- cai para longe de quem cortou
 	local away
@@ -429,6 +429,12 @@ local function fell(tree, player)
 	tree.Parent = nil
 
 	task.wait(zone.respawn)
+	-- não renasce enquanto a fruta dela estiver no chão sem ninguém pegar
+	-- (ela some sozinha depois de Config.FruitDespawn)
+	local fruitsFolder = workspace:FindFirstChild("Fruits")
+	while fruit and fruit.Parent ~= nil and fruit.Parent == fruitsFolder and not fruit:GetAttribute("Carried") do
+		task.wait(0.5)
+	end
 
 	clearDebris(tree)
 	if scaled then
