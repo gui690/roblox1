@@ -75,7 +75,7 @@ local function eggTool(player, entry)
 		model = ok and m or nil
 	end
 	local tool = makeTool(name, model, 2.1)
-	tool.ToolTip = "Clique dentro do seu cercado para colocar o ovo no chão"
+	tool.ToolTip = "Clique no chão do seu cercado para colocar o ovo ali"
 	tool:SetAttribute("InvTag", "E:" .. entry.id)
 	tool:SetAttribute("EggId", entry.id)
 	tool.Equipped:Connect(function()
@@ -86,17 +86,7 @@ local function eggTool(player, entry)
 			player:SetAttribute("HoldingEgg", nil)
 		end
 	end)
-	tool.Activated:Connect(function()
-		local x, z = nil, nil
-		if S.Plot.PenSpot then
-			x, z = S.Plot.PenSpot(player)
-		end
-		if x then
-			S.Game.RunAction(player, "PlaceEgg", 0, entry.id, x, z)
-		else
-			S.Game.Notify(player, "🥚 Entre no seu cercado e clique para colocar o ovo no chão!", Color3.fromRGB(255, 220, 120))
-		end
-	end)
+	-- o clique é tratado no cliente (EggPlacer): manda o ponto clicado no chão do cercado
 	return tool
 end
 

@@ -5150,6 +5150,18 @@ function Actions.PlaceEgg(player, data, slot, eggId, x, z)
 	return true, ("🥚 %s Lv %d chocando! Pronto em %s."):format(Config.Eggs[entry.egg].name, entry.level, Format.Time(duration))
 end
 
+-- Coloca o ovo exatamente no ponto clicado do chão do cercado (coordenadas do mundo)
+function Actions.PlaceEggAt(player, data, eggId, worldX, worldZ)
+	local x, z = nil, nil
+	if S.Plot.PenSpotAt then
+		x, z = S.Plot.PenSpotAt(player, tonumber(worldX), tonumber(worldZ))
+	end
+	if not x then
+		return false, "🥚 Clique no chão do SEU cercado para colocar o ovo!"
+	end
+	return Actions.PlaceEgg(player, data, 0, eggId, x, z)
+end
+
 -- Choca o ovo de uma chocadeira (só com o tempo terminado)
 function Actions.HatchSlot(player, data, slot)
 	slot = tonumber(slot)
@@ -9524,6 +9536,22 @@ function PlotService.PenSpot(player)
 	return math.clamp(o.X, -hx, hx), math.clamp(o.Z, 4, (plot.penLength or 30) - 3)
 end
 
+-- ponto clicado (mundo) -> posição no chão do cercado do jogador; nil se fora dele
+function PlotService.PenSpotAt(player, worldX, worldZ)
+	local plot = playerPlot[player]
+	local f = plot and plot.penFloor
+	if not f or not tonumber(worldX) or not tonumber(worldZ) then
+		return nil
+	end
+	local o = plot.penOrigin:PointToObjectSpace(Vector3.new(worldX, plot.penOrigin.Position.Y, worldZ))
+	local hx = f.Size.X / 2
+	local len = plot.penLength or 30
+	if math.abs(o.X) > hx + 1 or o.Z < 0 or o.Z > len + 1 then
+		return nil
+	end
+	return math.clamp(o.X, -hx + 2, hx - 2), math.clamp(o.Z, 2.5, len - 2)
+end
+
 -- chocadeira liberada e vazia mais perto do jogador (até maxDist)
 function PlotService.NearestIncubator(player, maxDist)
 	local plot = playerPlot[player]
@@ -9785,7 +9813,7 @@ local function eggTool(player, entry)
 		model = ok and m or nil
 	end
 	local tool = makeTool(name, model, 2.1)
-	tool.ToolTip = "Clique dentro do seu cercado para colocar o ovo no chão"
+	tool.ToolTip = "Clique no chão do seu cercado para colocar o ovo ali"
 	tool:SetAttribute("InvTag", "E:" .. entry.id)
 	tool:SetAttribute("EggId", entry.id)
 	tool.Equipped:Connect(function()
@@ -9796,17 +9824,7 @@ local function eggTool(player, entry)
 			player:SetAttribute("HoldingEgg", nil)
 		end
 	end)
-	tool.Activated:Connect(function()
-		local x, z = nil, nil
-		if S.Plot.PenSpot then
-			x, z = S.Plot.PenSpot(player)
-		end
-		if x then
-			S.Game.RunAction(player, "PlaceEgg", 0, entry.id, x, z)
-		else
-			S.Game.Notify(player, "🥚 Entre no seu cercado e clique para colocar o ovo no chão!", Color3.fromRGB(255, 220, 120))
-		end
-	end)
+	-- o clique é tratado no cliente (EggPlacer): manda o ponto clicado no chão do cercado
 	return tool
 end
 
@@ -12098,6 +12116,132 @@ return Effects
         </Item>
         <Item class="ModuleScript" referent="33">
           <Properties>
+            <string name="Name">EggPlacer</string>
+            <string name="Source"><![CDATA[--!nocheck
+-- Ovo na mão: o clique (ou toque) coloca o ovo exatamente no ponto do chão
+-- do cercado em que o jogador clicou. Mostra um círculo no chão onde ele vai cair.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Remotes = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Remotes"))
+
+local EggPlacer = {}
+
+local player = Players.LocalPlayer
+local mouse = player:GetMouse()
+
+local function inOwnPen(part)
+	-- o chão do cercado chama "PenFloor"; o modelo do cercado guarda o dono em "Owner"
+	return part ~= nil and part.Name == "PenFloor" and part.Parent ~= nil and part.Parent:GetAttribute("Owner") == player.UserId
+end
+
+local ghost
+local function getGhost()
+	if not ghost then
+		ghost = Instance.new("Part")
+		ghost.Name = "EggGhost"
+		ghost.Shape = Enum.PartType.Cylinder
+		ghost.Size = Vector3.new(0.15, 4, 4)
+		ghost.Anchored = true
+		ghost.CanCollide = false
+		ghost.CanQuery = false
+		ghost.CanTouch = false
+		ghost.Material = Enum.Material.Neon
+		ghost.Color = Color3.fromRGB(120, 255, 140)
+		ghost.Transparency = 0.45
+		mouse.TargetFilter = ghost
+	end
+	return ghost
+end
+
+local function held()
+	local character = player.Character
+	local tool = character and character:FindFirstChildOfClass("Tool")
+	if tool and tool:GetAttribute("EggId") then
+		return tool
+	end
+	return nil
+end
+
+local busy = false
+local function place(tool)
+	if busy then
+		return
+	end
+	local id = tool:GetAttribute("EggId")
+	local hit = mouse.Hit
+	if not id or not hit then
+		return
+	end
+	busy = true
+	task.spawn(function()
+		pcall(function()
+			Remotes.Action:InvokeServer("PlaceEggAt", id, hit.Position.X, hit.Position.Z)
+		end)
+		busy = false
+	end)
+end
+
+local hooked = setmetatable({}, { __mode = "k" })
+local function hook(tool)
+	if hooked[tool] or not tool:IsA("Tool") then
+		return
+	end
+	hooked[tool] = true
+	tool.Activated:Connect(function()
+		if tool:GetAttribute("EggId") then
+			place(tool)
+		end
+	end)
+end
+
+local function watch(container)
+	for _, c in ipairs(container:GetChildren()) do
+		hook(c)
+	end
+	container.ChildAdded:Connect(hook)
+end
+
+function EggPlacer.Init()
+	local function onCharacter(character)
+		watch(character)
+	end
+	if player.Character then
+		onCharacter(player.Character)
+	end
+	player.CharacterAdded:Connect(onCharacter)
+	local backpack = player:WaitForChild("Backpack", 10)
+	if backpack then
+		watch(backpack)
+	end
+	player.ChildAdded:Connect(function(c)
+		if c:IsA("Backpack") then
+			watch(c)
+		end
+	end)
+
+	-- círculo verde mostrando onde o ovo vai ficar
+	RunService.RenderStepped:Connect(function()
+		local tool = held()
+		local g = ghost
+		if tool and inOwnPen(mouse.Target) then
+			g = getGhost()
+			local p = mouse.Hit.Position
+			g.CFrame = CFrame.new(p.X, mouse.Target.Position.Y + mouse.Target.Size.Y / 2 + 0.08, p.Z) * CFrame.Angles(0, 0, math.rad(90))
+			g.Parent = workspace
+		elseif g then
+			g.Parent = nil
+		end
+	end)
+end
+
+return EggPlacer
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="34">
+          <Properties>
             <string name="Name">Jumpscare</string>
             <string name="Source"><![CDATA[--!nocheck
 -- "Susto" (jumpscare) de desenho animado na primeira vez que o jogador é pego por um boss.
@@ -12570,7 +12714,7 @@ return Jumpscare
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="34">
+        <Item class="LocalScript" referent="35">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -12589,11 +12733,13 @@ local ZoneWalls = require(Client.ZoneWalls)
 local BossClient = require(Client.BossClient)
 local Jumpscare = require(Client.Jumpscare)
 local AnimationController = require(Client.AnimationController)
+local EggPlacer = require(Client.EggPlacer)
 
 UI.Init()
 AnimationController.Init()
 -- PetFollow desativado: os pets ficam só no cercado
 AxeController.Init()
+EggPlacer.Init()
 BossClient.Init()
 Jumpscare.Init()
 
@@ -12629,7 +12775,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="35">
+        <Item class="ModuleScript" referent="36">
           <Properties>
             <string name="Name">PetFollow</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -12841,7 +12987,7 @@ return PetFollow
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="36">
+        <Item class="ModuleScript" referent="37">
           <Properties>
             <string name="Name">TreeFx</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -13320,7 +13466,7 @@ return TreeFx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="37">
+        <Item class="ModuleScript" referent="38">
           <Properties>
             <string name="Name">UI</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -16336,7 +16482,7 @@ local function refreshBanner()
 	local holdingEgg = player:GetAttribute("HoldingEgg")
 	local holdingPet = player:GetAttribute("HoldingPet")
 	if holdingEgg then
-		text, color = "ENTRE NO CERCADO E CLIQUE PARA COLOCAR O OVO", Color3.fromRGB(255, 220, 120)
+		text, color = "CLIQUE NO CHÃO DO CERCADO ONDE QUER O OVO", Color3.fromRGB(255, 220, 120)
 		sub = tostring(holdingEgg)
 	elseif holdingPet then
 		text, color = "ENTRE NO CERCADO E CLIQUE PARA SOLTAR", Color3.fromRGB(150, 255, 120)
@@ -16723,7 +16869,7 @@ return UI
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="38">
+        <Item class="ModuleScript" referent="39">
           <Properties>
             <string name="Name">Widgets</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -17244,7 +17390,7 @@ return Widgets
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="39">
+        <Item class="ModuleScript" referent="40">
           <Properties>
             <string name="Name">ZoneWalls</string>
             <string name="Source"><![CDATA[--!nocheck

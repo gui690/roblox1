@@ -2009,6 +2009,22 @@ function PlotService.PenSpot(player)
 	return math.clamp(o.X, -hx, hx), math.clamp(o.Z, 4, (plot.penLength or 30) - 3)
 end
 
+-- ponto clicado (mundo) -> posição no chão do cercado do jogador; nil se fora dele
+function PlotService.PenSpotAt(player, worldX, worldZ)
+	local plot = playerPlot[player]
+	local f = plot and plot.penFloor
+	if not f or not tonumber(worldX) or not tonumber(worldZ) then
+		return nil
+	end
+	local o = plot.penOrigin:PointToObjectSpace(Vector3.new(worldX, plot.penOrigin.Position.Y, worldZ))
+	local hx = f.Size.X / 2
+	local len = plot.penLength or 30
+	if math.abs(o.X) > hx + 1 or o.Z < 0 or o.Z > len + 1 then
+		return nil
+	end
+	return math.clamp(o.X, -hx + 2, hx - 2), math.clamp(o.Z, 2.5, len - 2)
+end
+
 -- chocadeira liberada e vazia mais perto do jogador (até maxDist)
 function PlotService.NearestIncubator(player, maxDist)
 	local plot = playerPlot[player]

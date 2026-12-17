@@ -1074,6 +1074,18 @@ function Actions.PlaceEgg(player, data, slot, eggId, x, z)
 	return true, ("🥚 %s Lv %d chocando! Pronto em %s."):format(Config.Eggs[entry.egg].name, entry.level, Format.Time(duration))
 end
 
+-- Coloca o ovo exatamente no ponto clicado do chão do cercado (coordenadas do mundo)
+function Actions.PlaceEggAt(player, data, eggId, worldX, worldZ)
+	local x, z = nil, nil
+	if S.Plot.PenSpotAt then
+		x, z = S.Plot.PenSpotAt(player, tonumber(worldX), tonumber(worldZ))
+	end
+	if not x then
+		return false, "🥚 Clique no chão do SEU cercado para colocar o ovo!"
+	end
+	return Actions.PlaceEgg(player, data, 0, eggId, x, z)
+end
+
 -- Choca o ovo de uma chocadeira (só com o tempo terminado)
 function Actions.HatchSlot(player, data, slot)
 	slot = tonumber(slot)

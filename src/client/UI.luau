@@ -3011,7 +3011,7 @@ local function refreshBanner()
 	local holdingEgg = player:GetAttribute("HoldingEgg")
 	local holdingPet = player:GetAttribute("HoldingPet")
 	if holdingEgg then
-		text, color = "ENTRE NO CERCADO E CLIQUE PARA COLOCAR O OVO", Color3.fromRGB(255, 220, 120)
+		text, color = "CLIQUE NO CHÃO DO CERCADO ONDE QUER O OVO", Color3.fromRGB(255, 220, 120)
 		sub = tostring(holdingEgg)
 	elseif holdingPet then
 		text, color = "ENTRE NO CERCADO E CLIQUE PARA SOLTAR", Color3.fromRGB(150, 255, 120)
