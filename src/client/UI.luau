@@ -799,12 +799,17 @@ local function buildShop()
 			if owned[key] or i == 1 then
 				if nestEggIndex == i then
 					text, color = "No ninho", GRAY
+				elseif type(data.NestEgg) == "table" and data.Egg == i then
+					text, color = "Próximo", GRAY -- vale para o próximo ovo (o atual já tem pontos)
 				else
 					text, color = "Usar", BLUE
 					click = function()
 						action("BuyEgg", i)
 					end
 				end
+			elseif type(data.NestEgg) == "table" then
+				-- ovos não são mais comprados: liberam junto com a zona
+				text, color = "🔒 " .. ((Config.Zones[i] and Config.Zones[i].name) or "Zona"), GRAY
 			elseif owned[tostring(i - 1)] or i == 2 then
 				buyable = true
 				text = "$" .. Format.Short(egg.price)
