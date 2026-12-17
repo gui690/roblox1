@@ -2026,7 +2026,7 @@ local function createHud()
 	-- Menu principal (esquerda)
 	local side = new("Frame", {
 		Name = "Side",
-		Size = UDim2.fromOffset(200, 222),
+		Size = UDim2.fromOffset(200, 296),
 		Position = UDim2.new(0, 22, 0.52, 0),
 		AnchorPoint = Vector2.new(0, 0.5),
 		BackgroundTransparency = 1,
@@ -2036,6 +2036,7 @@ local function createHud()
 		{ "Shop", "Loja", "🛒", GREEN, -2 },
 		{ "Index", "Índice", "📖", BLUE, 1.5 },
 		{ "Pets", "Pets", "🐾", ORANGE, -1.5 },
+		{ "Teleport", "Teleporte", "🌀", TELEPORT_COLOR, 1 },
 	}
 	for i, def in ipairs(defs) do
 		local b = button({ Name = def[1], Text = def[2], Icon = def[3], Color = def[4], Size = UDim2.fromOffset(186, 64), Rotation = def[5], Radius = 16, LayoutOrder = i, Parent = side })
@@ -2048,7 +2049,7 @@ local function createHud()
 	-- Presente e renascer (direita): botões quadrados com legenda embaixo
 	local right = new("Frame", {
 		Name = "RightMenu",
-		Size = UDim2.fromOffset(96, 336),
+		Size = UDim2.fromOffset(96, 448),
 		Position = UDim2.new(1, -16, 0.52, 0),
 		AnchorPoint = Vector2.new(1, 0.5),
 		BackgroundTransparency = 1,
@@ -2072,6 +2073,23 @@ local function createHud()
 	refs.sideEggs, refs.eggsCaption = squareButton("Eggs", "🥚", "Ovos", Color3.fromRGB(255, 200, 70), 3, function()
 		UI.Open("Eggs")
 	end)
+	-- recompensa diária (bolinha vermelha quando dá para resgatar)
+	refs.sideDaily, refs.dailyCaption = squareButton("Daily", "📅", "Diário", Color3.fromRGB(90, 200, 255), 0, function()
+		UI.Open("Daily")
+	end)
+	local dot = new("Frame", {
+		Name = "RedDot",
+		Size = UDim2.fromOffset(24, 24),
+		Position = UDim2.new(1, 2, 0, -2),
+		AnchorPoint = Vector2.new(1, 0),
+		BackgroundColor3 = Color3.fromRGB(255, 50, 50),
+		Visible = false,
+		ZIndex = 5,
+		Parent = refs.sideDaily,
+	}, { corner(12), border(3), new("UIScale", { Name = "Pulse" }) })
+	label({ Size = UDim2.fromScale(0.8, 0.8), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), Text = "!", StrokeThickness = 2, ZIndex = 6, Parent = dot })
+	TweenService:Create(dot.Pulse, TweenInfo.new(0.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.2 }):Play()
+	refs.dailyDot = dot
 
 	-- Progresso do ovo (embaixo, acima da barra de itens do Roblox)
 	local egg = new("Frame", {
@@ -2798,6 +2816,29 @@ end
 function UI.Update(newData)
 	data = newData
 	giftReadyAt = os.clock() + (data.GiftReadyIn or 0)
+	-- recompensa diária: cronômetro local até o próximo resgate
+	local daily = dailyInfo()
+	if daily and daily.canClaim ~= true and type(daily.nextIn) == "number" then
+		dailyNextAt = os.clock() + daily.nextIn
+	else
+		dailyNextAt = nil
+	end
+	-- ganhos offline: popup só na primeira vez que o snapshot traz OfflinePending
+	if not offlineShown and type(data.OfflinePending) == "table" and (tonumber(data.OfflinePending.coins) or 0) > 0 then
+		offlineShown = true
+		task.spawn(showOfflinePopup, data.OfflinePending)
+	end
+	-- ao entrar, abre o diário se der para resgatar
+	if not dailyAutoShown and daily then
+		dailyAutoShown = true
+		if daily.canClaim == true then
+			task.delay(1.2, function()
+				if currentPanel == nil and dailyCanClaim() then
+					UI.Open("Daily")
+				end
+			end)
+		end
+	end
 	readIncubators()
 	local nest = nestState()
 	if nest then
@@ -2882,6 +2923,8 @@ function UI.Init()
 	createIndex()
 	createRebirth()
 	createEggs()
+	createTeleport()
+	createDaily()
 
 	rescale()
 	if Workspace.CurrentCamera then
@@ -2907,6 +2950,10 @@ function UI.Init()
 		local shop = panels.Shop
 		if currentPanel == "Shop" and shopTab == "Zones" and shop and shop.zoneCount ~= unlockedCount() then
 			buildShop()
+		end
+		local tp = panels.Teleport
+		if currentPanel == "Teleport" and tp and tp.zoneCount ~= unlockedCount() then
+			buildTeleport()
 		end
 	end)
 	player:GetAttributeChangedSignal("Following"):Connect(function()
@@ -3040,6 +3087,30 @@ function UI.Init()
 					cap.Text = Format.Time(remaining)
 					cap.TextColor3 = Color3.new(1, 1, 1)
 					b.Rotation = 0
+				end
+			end
+			-- diário: bolinha vermelha + legenda (PRONTO! / contagem)
+			if refs.dailyDot and refs.dailyCaption then
+				local daily = dailyInfo()
+				local can = dailyCanClaim()
+				refs.dailyDot.Visible = can
+				if not daily then
+					refs.dailyCaption.Text = "Diário"
+					refs.dailyCaption.TextColor3 = Color3.new(1, 1, 1)
+				elseif can then
+					refs.dailyCaption.Text = "PRONTO!"
+					refs.dailyCaption.TextColor3 = GOLD
+				else
+					refs.dailyCaption.Text = dailyNextAt and hms(dailyNextAt - os.clock()) or "Diário"
+					refs.dailyCaption.TextColor3 = Color3.new(1, 1, 1)
+				end
+				local panel = panels.Daily
+				if currentPanel == "Daily" and panel then
+					if can ~= panel.claim.Visible then
+						buildDaily()
+					elseif not can and daily then
+						panel.wait.Label.Text = "Volte em " .. hms(dailyNextAt and (dailyNextAt - os.clock()) or 0)
+					end
 				end
 			end
 			task.wait(0.5)

@@ -1043,7 +1043,45 @@ local function buildBlob(model, def, s, color, accent, glowMat)
 	return root
 end
 
-function PetModels.Build(def)
+-- Visual dourado (pet fundido): cores puxadas para o ouro, material metálico, brilho e faíscas
+local GOLD = Color3.fromRGB(255, 200, 45)
+local KEEP_COLOR = { Eye = true, Shine = true, Shine2 = true, Blush = true, Mouth = true, Nose = true }
+local function applyGolden(model, root)
+	for _, p in ipairs(model:GetDescendants()) do
+		if p:IsA("BasePart") and not KEEP_COLOR[p.Name] then
+			p.Color = p.Color:Lerp(GOLD, 0.6)
+			if p.Material ~= Enum.Material.Neon then
+				p.Material = Enum.Material.Foil
+				p.Reflectance = 0.15
+			end
+		end
+	end
+	local light = Instance.new("PointLight")
+	light.Name = "GoldenLight"
+	light.Color = GOLD
+	light.Range = 9
+	light.Brightness = 1.2
+	light.Shadows = false
+	light.Parent = root
+	local sparkle = Instance.new("ParticleEmitter")
+	sparkle.Name = "GoldenSparkle"
+	sparkle.Color = ColorSequence.new(Color3.fromRGB(255, 240, 150), GOLD)
+	sparkle.LightEmission = 1
+	sparkle.LightInfluence = 0
+	sparkle.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.05), NumberSequenceKeypoint.new(0.3, 0.35), NumberSequenceKeypoint.new(1, 0) })
+	sparkle.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 0.4) })
+	sparkle.Lifetime = NumberRange.new(0.6, 1.2)
+	sparkle.Rate = 8
+	sparkle.Speed = NumberRange.new(0.8, 2.2)
+	sparkle.SpreadAngle = Vector2.new(180, 180)
+	sparkle.Rotation = NumberRange.new(0, 360)
+	sparkle.Parent = root
+	model:SetAttribute("Golden", true)
+end
+PetModels.ApplyGolden = applyGolden
+
+-- opts (opcional): { golden = true } -> versão dourada
+function PetModels.Build(def, opts)
 	local model = Instance.new("Model")
 	model.Name = def.name or "Pet"
 	local s = def.size or 1
@@ -1065,6 +1103,9 @@ function PetModels.Build(def)
 
 	model.PrimaryPart = root
 	applyRarity(def, root, color)
+	if type(opts) == "table" and opts.golden then
+		applyGolden(model, root)
+	end
 	return model
 end
 
@@ -4987,6 +5028,41 @@ local function lamp(parent, position)
 	m.Parent = parent
 end
 
+-- Placar (3 painéis) na borda oeste da praça, entre as passagens para os ninhos,
+-- virado para dentro da praça (+X). O LeaderboardService escreve nos painéis.
+local function buildLeaderboard(hub)
+	local model = Instance.new("Model")
+	model.Name = "Leaderboard"
+	model.Parent = hub
+	local x = -44.6
+	local facing = Vector3.new(1, 0, 0)
+	local function at(z, y)
+		local pos = Vector3.new(x, y, z)
+		return CFrame.lookAt(pos, pos + facing)
+	end
+	local panels = {}
+	local defs = {
+		{ key = "Strength", z = -13.6, color = Color3.fromRGB(230, 70, 60) },
+		{ key = "Speed", z = -6, color = Color3.fromRGB(60, 150, 240) },
+		{ key = "Coins", z = 1.6, color = Color3.fromRGB(240, 180, 30) },
+	}
+	block(model, "LBBase", Vector3.new(3, 1, 23.4), CFrame.new(x - 0.4, 0.9, -6), STONE_DARK, Enum.Material.Slate)
+	for _, d in ipairs(defs) do
+		block(model, "LBFrame", Vector3.new(7.2, 11.6, 0.8), at(d.z, 7.4) * CFrame.new(0, 0, 0.45), WOOD_DARK, Enum.Material.Wood)
+		local panel = block(model, "LBPanel_" .. d.key, Vector3.new(6.6, 11, 0.4), at(d.z, 7.4), d.color:Lerp(Color3.new(0, 0, 0), 0.55), Enum.Material.SmoothPlastic)
+		panel:SetAttribute("Accent", d.color)
+		panels[d.key] = panel
+	end
+	for _, z in ipairs({ -17.6, -9.8, -2.2, 5.6 }) do
+		block(model, "LBPost", Vector3.new(0.9, 14.6, 0.9), CFrame.new(x + 0.2, 7.7, z), WOOD_DARK, Enum.Material.Wood)
+	end
+	local header = block(model, "LBHeader", Vector3.new(23.4, 2.6, 0.6), at(-6, 14.6), Color3.fromRGB(255, 205, 60), Enum.Material.SmoothPlastic)
+	surfaceText(header, "🏆 MELHORES JOGADORES", Color3.fromRGB(120, 60, 160), Color3.fromRGB(255, 235, 120))
+	block(model, "LBRoof", Vector3.new(4.2, 0.8, 25), CFrame.new(x, 16.3, -6), ROOF_RED, Enum.Material.Plastic)
+	deco(model, "LBRoofSnow", Vector3.new(4.4, 0.4, 25.2), CFrame.new(x, 16.8, -6), SNOW, Enum.Material.Snow)
+	return panels
+end
+
 local function buildPlaza(map)
 	local hub = Instance.new("Folder")
 	hub.Name = "Hub"
@@ -5082,7 +5158,9 @@ local function buildPlaza(map)
 		end
 	end
 
-	return prompts, sellPad
+	local leaderboard = buildLeaderboard(hub)
+
+	return prompts, sellPad, leaderboard
 end
 
 ----------------------------------------------------------------------
@@ -5590,13 +5668,14 @@ function MapBuilder.Build()
 	spawn.TopSurface = Enum.SurfaceType.Smooth
 	spawn.Parent = map
 
-	local prompts, sellPad = buildPlaza(map)
+	local prompts, sellPad, leaderboard = buildPlaza(map)
 	buildZones(map)
 
 	return {
 		Map = map,
 		Prompts = prompts,
 		SellPad = sellPad,
+		Leaderboard = leaderboard, -- { Strength = Part, Speed = Part, Coins = Part } (frente = +X)
 	}
 end
 
@@ -12872,7 +12951,7 @@ local function createHud()
 	-- Menu principal (esquerda)
 	local side = new("Frame", {
 		Name = "Side",
-		Size = UDim2.fromOffset(200, 222),
+		Size = UDim2.fromOffset(200, 296),
 		Position = UDim2.new(0, 22, 0.52, 0),
 		AnchorPoint = Vector2.new(0, 0.5),
 		BackgroundTransparency = 1,
@@ -12882,6 +12961,7 @@ local function createHud()
 		{ "Shop", "Loja", "🛒", GREEN, -2 },
 		{ "Index", "Índice", "📖", BLUE, 1.5 },
 		{ "Pets", "Pets", "🐾", ORANGE, -1.5 },
+		{ "Teleport", "Teleporte", "🌀", TELEPORT_COLOR, 1 },
 	}
 	for i, def in ipairs(defs) do
 		local b = button({ Name = def[1], Text = def[2], Icon = def[3], Color = def[4], Size = UDim2.fromOffset(186, 64), Rotation = def[5], Radius = 16, LayoutOrder = i, Parent = side })
@@ -12894,7 +12974,7 @@ local function createHud()
 	-- Presente e renascer (direita): botões quadrados com legenda embaixo
 	local right = new("Frame", {
 		Name = "RightMenu",
-		Size = UDim2.fromOffset(96, 336),
+		Size = UDim2.fromOffset(96, 448),
 		Position = UDim2.new(1, -16, 0.52, 0),
 		AnchorPoint = Vector2.new(1, 0.5),
 		BackgroundTransparency = 1,
@@ -12918,6 +12998,23 @@ local function createHud()
 	refs.sideEggs, refs.eggsCaption = squareButton("Eggs", "🥚", "Ovos", Color3.fromRGB(255, 200, 70), 3, function()
 		UI.Open("Eggs")
 	end)
+	-- recompensa diária (bolinha vermelha quando dá para resgatar)
+	refs.sideDaily, refs.dailyCaption = squareButton("Daily", "📅", "Diário", Color3.fromRGB(90, 200, 255), 0, function()
+		UI.Open("Daily")
+	end)
+	local dot = new("Frame", {
+		Name = "RedDot",
+		Size = UDim2.fromOffset(24, 24),
+		Position = UDim2.new(1, 2, 0, -2),
+		AnchorPoint = Vector2.new(1, 0),
+		BackgroundColor3 = Color3.fromRGB(255, 50, 50),
+		Visible = false,
+		ZIndex = 5,
+		Parent = refs.sideDaily,
+	}, { corner(12), border(3), new("UIScale", { Name = "Pulse" }) })
+	label({ Size = UDim2.fromScale(0.8, 0.8), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), Text = "!", StrokeThickness = 2, ZIndex = 6, Parent = dot })
+	TweenService:Create(dot.Pulse, TweenInfo.new(0.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.2 }):Play()
+	refs.dailyDot = dot
 
 	-- Progresso do ovo (embaixo, acima da barra de itens do Roblox)
 	local egg = new("Frame", {
@@ -13644,6 +13741,29 @@ end
 function UI.Update(newData)
 	data = newData
 	giftReadyAt = os.clock() + (data.GiftReadyIn or 0)
+	-- recompensa diária: cronômetro local até o próximo resgate
+	local daily = dailyInfo()
+	if daily and daily.canClaim ~= true and type(daily.nextIn) == "number" then
+		dailyNextAt = os.clock() + daily.nextIn
+	else
+		dailyNextAt = nil
+	end
+	-- ganhos offline: popup só na primeira vez que o snapshot traz OfflinePending
+	if not offlineShown and type(data.OfflinePending) == "table" and (tonumber(data.OfflinePending.coins) or 0) > 0 then
+		offlineShown = true
+		task.spawn(showOfflinePopup, data.OfflinePending)
+	end
+	-- ao entrar, abre o diário se der para resgatar
+	if not dailyAutoShown and daily then
+		dailyAutoShown = true
+		if daily.canClaim == true then
+			task.delay(1.2, function()
+				if currentPanel == nil and dailyCanClaim() then
+					UI.Open("Daily")
+				end
+			end)
+		end
+	end
 	readIncubators()
 	local nest = nestState()
 	if nest then
@@ -13728,6 +13848,8 @@ function UI.Init()
 	createIndex()
 	createRebirth()
 	createEggs()
+	createTeleport()
+	createDaily()
 
 	rescale()
 	if Workspace.CurrentCamera then
@@ -13753,6 +13875,10 @@ function UI.Init()
 		local shop = panels.Shop
 		if currentPanel == "Shop" and shopTab == "Zones" and shop and shop.zoneCount ~= unlockedCount() then
 			buildShop()
+		end
+		local tp = panels.Teleport
+		if currentPanel == "Teleport" and tp and tp.zoneCount ~= unlockedCount() then
+			buildTeleport()
 		end
 	end)
 	player:GetAttributeChangedSignal("Following"):Connect(function()
@@ -13886,6 +14012,30 @@ function UI.Init()
 					cap.Text = Format.Time(remaining)
 					cap.TextColor3 = Color3.new(1, 1, 1)
 					b.Rotation = 0
+				end
+			end
+			-- diário: bolinha vermelha + legenda (PRONTO! / contagem)
+			if refs.dailyDot and refs.dailyCaption then
+				local daily = dailyInfo()
+				local can = dailyCanClaim()
+				refs.dailyDot.Visible = can
+				if not daily then
+					refs.dailyCaption.Text = "Diário"
+					refs.dailyCaption.TextColor3 = Color3.new(1, 1, 1)
+				elseif can then
+					refs.dailyCaption.Text = "PRONTO!"
+					refs.dailyCaption.TextColor3 = GOLD
+				else
+					refs.dailyCaption.Text = dailyNextAt and hms(dailyNextAt - os.clock()) or "Diário"
+					refs.dailyCaption.TextColor3 = Color3.new(1, 1, 1)
+				end
+				local panel = panels.Daily
+				if currentPanel == "Daily" and panel then
+					if can ~= panel.claim.Visible then
+						buildDaily()
+					elseif not can and daily then
+						panel.wait.Label.Text = "Volte em " .. hms(dailyNextAt and (dailyNextAt - os.clock()) or 0)
+					end
 				end
 			end
 			task.wait(0.5)

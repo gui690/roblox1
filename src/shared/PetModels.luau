@@ -246,7 +246,45 @@ local function buildBlob(model, def, s, color, accent, glowMat)
 	return root
 end
 
-function PetModels.Build(def)
+-- Visual dourado (pet fundido): cores puxadas para o ouro, material metálico, brilho e faíscas
+local GOLD = Color3.fromRGB(255, 200, 45)
+local KEEP_COLOR = { Eye = true, Shine = true, Shine2 = true, Blush = true, Mouth = true, Nose = true }
+local function applyGolden(model, root)
+	for _, p in ipairs(model:GetDescendants()) do
+		if p:IsA("BasePart") and not KEEP_COLOR[p.Name] then
+			p.Color = p.Color:Lerp(GOLD, 0.6)
+			if p.Material ~= Enum.Material.Neon then
+				p.Material = Enum.Material.Foil
+				p.Reflectance = 0.15
+			end
+		end
+	end
+	local light = Instance.new("PointLight")
+	light.Name = "GoldenLight"
+	light.Color = GOLD
+	light.Range = 9
+	light.Brightness = 1.2
+	light.Shadows = false
+	light.Parent = root
+	local sparkle = Instance.new("ParticleEmitter")
+	sparkle.Name = "GoldenSparkle"
+	sparkle.Color = ColorSequence.new(Color3.fromRGB(255, 240, 150), GOLD)
+	sparkle.LightEmission = 1
+	sparkle.LightInfluence = 0
+	sparkle.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.05), NumberSequenceKeypoint.new(0.3, 0.35), NumberSequenceKeypoint.new(1, 0) })
+	sparkle.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 0.4) })
+	sparkle.Lifetime = NumberRange.new(0.6, 1.2)
+	sparkle.Rate = 8
+	sparkle.Speed = NumberRange.new(0.8, 2.2)
+	sparkle.SpreadAngle = Vector2.new(180, 180)
+	sparkle.Rotation = NumberRange.new(0, 360)
+	sparkle.Parent = root
+	model:SetAttribute("Golden", true)
+end
+PetModels.ApplyGolden = applyGolden
+
+-- opts (opcional): { golden = true } -> versão dourada
+function PetModels.Build(def, opts)
 	local model = Instance.new("Model")
 	model.Name = def.name or "Pet"
 	local s = def.size or 1
@@ -268,6 +306,9 @@ function PetModels.Build(def)
 
 	model.PrimaryPart = root
 	applyRarity(def, root, color)
+	if type(opts) == "table" and opts.golden then
+		applyGolden(model, root)
+	end
 	return model
 end
 

@@ -571,6 +571,41 @@ local function lamp(parent, position)
 	m.Parent = parent
 end
 
+-- Placar (3 painéis) na borda oeste da praça, entre as passagens para os ninhos,
+-- virado para dentro da praça (+X). O LeaderboardService escreve nos painéis.
+local function buildLeaderboard(hub)
+	local model = Instance.new("Model")
+	model.Name = "Leaderboard"
+	model.Parent = hub
+	local x = -44.6
+	local facing = Vector3.new(1, 0, 0)
+	local function at(z, y)
+		local pos = Vector3.new(x, y, z)
+		return CFrame.lookAt(pos, pos + facing)
+	end
+	local panels = {}
+	local defs = {
+		{ key = "Strength", z = -13.6, color = Color3.fromRGB(230, 70, 60) },
+		{ key = "Speed", z = -6, color = Color3.fromRGB(60, 150, 240) },
+		{ key = "Coins", z = 1.6, color = Color3.fromRGB(240, 180, 30) },
+	}
+	block(model, "LBBase", Vector3.new(3, 1, 23.4), CFrame.new(x - 0.4, 0.9, -6), STONE_DARK, Enum.Material.Slate)
+	for _, d in ipairs(defs) do
+		block(model, "LBFrame", Vector3.new(7.2, 11.6, 0.8), at(d.z, 7.4) * CFrame.new(0, 0, 0.45), WOOD_DARK, Enum.Material.Wood)
+		local panel = block(model, "LBPanel_" .. d.key, Vector3.new(6.6, 11, 0.4), at(d.z, 7.4), d.color:Lerp(Color3.new(0, 0, 0), 0.55), Enum.Material.SmoothPlastic)
+		panel:SetAttribute("Accent", d.color)
+		panels[d.key] = panel
+	end
+	for _, z in ipairs({ -17.6, -9.8, -2.2, 5.6 }) do
+		block(model, "LBPost", Vector3.new(0.9, 14.6, 0.9), CFrame.new(x + 0.2, 7.7, z), WOOD_DARK, Enum.Material.Wood)
+	end
+	local header = block(model, "LBHeader", Vector3.new(23.4, 2.6, 0.6), at(-6, 14.6), Color3.fromRGB(255, 205, 60), Enum.Material.SmoothPlastic)
+	surfaceText(header, "🏆 MELHORES JOGADORES", Color3.fromRGB(120, 60, 160), Color3.fromRGB(255, 235, 120))
+	block(model, "LBRoof", Vector3.new(4.2, 0.8, 25), CFrame.new(x, 16.3, -6), ROOF_RED, Enum.Material.Plastic)
+	deco(model, "LBRoofSnow", Vector3.new(4.4, 0.4, 25.2), CFrame.new(x, 16.8, -6), SNOW, Enum.Material.Snow)
+	return panels
+end
+
 local function buildPlaza(map)
 	local hub = Instance.new("Folder")
 	hub.Name = "Hub"
@@ -666,7 +701,9 @@ local function buildPlaza(map)
 		end
 	end
 
-	return prompts, sellPad
+	local leaderboard = buildLeaderboard(hub)
+
+	return prompts, sellPad, leaderboard
 end
 
 ----------------------------------------------------------------------
@@ -1174,13 +1211,14 @@ function MapBuilder.Build()
 	spawn.TopSurface = Enum.SurfaceType.Smooth
 	spawn.Parent = map
 
-	local prompts, sellPad = buildPlaza(map)
+	local prompts, sellPad, leaderboard = buildPlaza(map)
 	buildZones(map)
 
 	return {
 		Map = map,
 		Prompts = prompts,
 		SellPad = sellPad,
+		Leaderboard = leaderboard, -- { Strength = Part, Speed = Part, Coins = Part } (frente = +X)
 	}
 end
 
