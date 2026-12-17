@@ -1,6 +1,6 @@
 --!nocheck
 -- Esteira: correr em cima da esteira do SEU terreno dá ⚡ Velocidade (GRÁTIS).
--- Cada tick também enche TreadProgress; com a barra cheia a esteira melhora de graça.
+-- Os níveis da esteira (Velocidade por tick) são comprados com moedas (GameService).
 -- O modelo da esteira (attrs Treadmill=true, Owner=UserId, peça "Belt") é criado pelo
 -- PlotService; aqui só procuramos por atributo e toleramos que ele ainda não exista.
 local Players = game:GetService("Players")
@@ -92,9 +92,7 @@ local function step(player, now)
 	setOn(player, true)
 
 	local gain = S.Game.TreadGain(data)
-	local wasReady = S.Game.TreadReady(data)
 	data.Speed = (data.Speed or 0) + gain
-	data.TreadProgress = (data.TreadProgress or 0) + gain
 	S.Game.UpdateSpeed(player, data)
 
 	effectAmount[player] = (effectAmount[player] or 0) + gain
@@ -104,11 +102,10 @@ local function step(player, now)
 		effectAmount[player] = 0
 	end
 
-	local becameReady = not wasReady and S.Game.TreadReady(data)
-	if becameReady then
-		S.Game.Notify(player, "⚡ Esteira pronta para melhorar — GRÁTIS!", Color3.fromRGB(120, 255, 120))
-	end
-	if becameReady or now - (lastSync[player] or 0) >= SYNC_INTERVAL then
+	-- novas zonas liberadas? (precisam de Força E Velocidade)
+	local unlocked = S.Game.SyncZones(data)
+	S.Game.NotifyUnlocked(player, unlocked)
+	if #unlocked > 0 or now - (lastSync[player] or 0) >= SYNC_INTERVAL then
 		lastSync[player] = now
 		S.Game.Sync(player)
 	end

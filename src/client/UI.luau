@@ -167,6 +167,11 @@ end
 
 -- Preço do PRÓXIMO nível: snapshot (TrainNextCost/TreadNextCost) ou Config.levels[nível+1].cost.
 local function trackCost(t)
+	-- atributo TrainNextCost/TreadNextCost: 0 = nível máximo
+	local a = player:GetAttribute(t.cost)
+	if type(a) == "number" then
+		return a > 0 and a or nil
+	end
 	if data and type(data[t.cost]) == "number" then
 		return data[t.cost]
 	end
@@ -442,7 +447,8 @@ local function readIncubators()
 		return
 	end
 	for k, inc in pairs(data.Incubators) do
-		local slot = tonumber(k)
+		-- lista { slot = n, remaining = s, ... } ou mapa [slot] = {...}
+		local slot = type(inc) == "table" and tonumber(inc.slot) or tonumber(k)
 		if slot and type(inc) == "table" then
 			local remaining = tonumber(inc.remaining or inc.left or inc.timeLeft or inc.Remaining)
 			if remaining == nil and tonumber(inc.startedAt) and tonumber(inc.duration) then
@@ -1092,8 +1098,14 @@ local function buildPets()
 			if newMode then
 				local following = isFollowing(pet.u)
 				local farming = inPen[tostring(pet.u)] == true
+				local subtitle = "Fora do cercado"
+				if following then
+					subtitle = "⭐ +" .. income -- quem segue também rende
+				elseif farming then
+					subtitle = "🏡 +" .. income
+				end
 				local card = petCard(panel.grid, def, i, {
-					subtitle = farming and ("🏡 +" .. income) or "Fora do cercado",
+					subtitle = subtitle,
 					badge = following and "⭐" or (farming and "🏡" or nil),
 				})
 				card.MouseButton1Click:Connect(function()
@@ -1645,7 +1657,7 @@ local function createHud()
 	-- Presente e renascer (direita): botões quadrados com legenda embaixo
 	local right = new("Frame", {
 		Name = "RightMenu",
-		Size = UDim2.fromOffset(96, 222),
+		Size = UDim2.fromOffset(96, 336),
 		Position = UDim2.new(1, -16, 0.52, 0),
 		AnchorPoint = Vector2.new(1, 0.5),
 		BackgroundTransparency = 1,
@@ -1664,6 +1676,10 @@ local function createHud()
 	end)
 	refs.sideRebirth = squareButton("Rebirth", "♻️", "Renascer", PURPLE, 2, function()
 		UI.Open("Rebirth")
+	end)
+	-- ovos recolhidos (mochila de ovos)
+	refs.sideEggs, refs.eggsCaption = squareButton("Eggs", "🥚", "Ovos", Color3.fromRGB(255, 200, 70), 3, function()
+		UI.Open("Eggs")
 	end)
 
 	-- Progresso do ovo (embaixo, acima da barra de itens do Roblox)
@@ -1757,6 +1773,101 @@ local function createHud()
 	refs.trainWait.Visible = false
 	refs.trainMax = Widgets.pill({ Text = "⭐ TREINO NO MÁXIMO", Color = GOLD, Size = UDim2.new(1, -24, 0, 46), Position = UDim2.new(0.5, 0, 1, -8), AnchorPoint = Vector2.new(0.5, 1), Parent = card })
 	refs.trainMax.Visible = false
+
+	-- Painel "Conteúdo do ovo" (aparece perto do seu ninho)
+	local eggPanel = new("Frame", {
+		Name = "EggContents",
+		Size = UDim2.fromOffset(270, 420),
+		Position = UDim2.new(1, -122, 0.5, 0),
+		AnchorPoint = Vector2.new(1, 0.5),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		Visible = false,
+		Parent = gui,
+	}, {
+		corner(20),
+		border(4.5),
+		new("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(70, 60, 120), Color3.fromRGB(35, 30, 70)), Rotation = 90 }),
+		new("UIScale", { Name = "Pop" }),
+	})
+	refs.eggPanel = eggPanel
+	local eggHead = new("Frame", {
+		Name = "Head",
+		Size = UDim2.new(1, -16, 0, 38),
+		Position = UDim2.fromOffset(8, 8),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		Parent = eggPanel,
+	}, { corner(14), border(3), new("UIGradient", { Name = "Gradient", Color = Widgets.shade(PINK), Rotation = 90 }) })
+	label({ Size = UDim2.new(1, -16, 0, 28), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), Text = "🥚 Conteúdo do ovo", StrokeThickness = 3, Parent = eggHead })
+	local eggIconBox = new("Frame", {
+		Size = UDim2.fromOffset(64, 64),
+		Position = UDim2.fromOffset(12, 54),
+		BackgroundColor3 = Color3.fromRGB(190, 220, 255),
+		Parent = eggPanel,
+	}, { corner(14), border(3) })
+	refs.eggPanelIcon = eggIconBox
+	refs.eggPanelTier = label({ Size = UDim2.new(1, -96, 0, 32), Position = UDim2.fromOffset(86, 54), Text = "", TextXAlignment = Enum.TextXAlignment.Left, StrokeThickness = 3, Parent = eggPanel })
+	refs.eggPanelName = label({ Size = UDim2.new(1, -96, 0, 22), Position = UDim2.fromOffset(86, 88), Text = "", TextColor3 = Color3.fromRGB(220, 220, 255), TextXAlignment = Enum.TextXAlignment.Left, StrokeThickness = 2.5, Parent = eggPanel })
+	local _, setEggBar = Widgets.progressBar({ Size = UDim2.new(1, -24, 0, 30), Position = UDim2.fromOffset(12, 126), Color = GREEN, Radius = 14, Parent = eggPanel })
+	refs.setEggPanelBar = setEggBar
+	refs.eggPanelLuck = label({ Size = UDim2.new(1, -24, 0, 20), Position = UDim2.fromOffset(12, 160), Text = "", TextColor3 = Color3.fromRGB(150, 255, 140), StrokeThickness = 2.5, Parent = eggPanel })
+	local odds = new("Frame", {
+		Name = "Odds",
+		Size = UDim2.new(1, -24, 0, 170),
+		Position = UDim2.fromOffset(12, 184),
+		BackgroundColor3 = Color3.fromRGB(20, 18, 40),
+		BackgroundTransparency = 0.35,
+		Parent = eggPanel,
+	}, {
+		corner(12),
+		new("UIListLayout", { Padding = UDim.new(0, 1), SortOrder = Enum.SortOrder.LayoutOrder }),
+		new("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }),
+	})
+	refs.eggOdds = odds
+	local collect = button({ Name = "Collect", Text = "Recolher ovo", Icon = "🧺", Color = GREEN, Size = UDim2.new(1, -24, 0, 50), Position = UDim2.new(0.5, 0, 1, -10), AnchorPoint = Vector2.new(0.5, 1), Parent = eggPanel })
+	collect.MouseButton1Click:Connect(function()
+		local st = nestState()
+		if st and st.points <= 0 then
+			UI.Toast("Alimente o ovo com frutas antes de recolher! 🍎", Color3.fromRGB(255, 200, 120))
+			return
+		end
+		action("CollectEgg")
+	end)
+	refs.eggCollect = collect
+
+	-- Cartão do cercado (aparece perto do seu cercado)
+	local pen = new("Frame", {
+		Name = "PenCard",
+		Size = UDim2.fromOffset(340, 236),
+		Position = UDim2.new(1, -16, 1, -16),
+		AnchorPoint = Vector2.new(1, 1),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		Visible = false,
+		Parent = gui,
+	}, {
+		corner(20),
+		border(4.5),
+		new("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(230, 255, 225), Color3.fromRGB(150, 225, 140)), Rotation = 90 }),
+		new("UIScale", { Name = "Pop" }),
+	})
+	refs.penCard = pen
+	local penHead = new("Frame", {
+		Size = UDim2.new(1, -16, 0, 40),
+		Position = UDim2.fromOffset(8, 8),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		Parent = pen,
+	}, { corner(14), border(3), new("UIGradient", { Color = Widgets.shade(GREEN), Rotation = 90 }) })
+	refs.penTitle = label({ Size = UDim2.new(1, -16, 0, 30), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), Text = "🏡 Cercado", StrokeThickness = 3, Parent = penHead })
+	refs.penInfo = label({ Size = UDim2.new(1, -24, 0, 24), Position = UDim2.fromOffset(12, 54), Text = "", StrokeThickness = 2.5, Parent = pen })
+	refs.penNext = label({ Size = UDim2.new(1, -24, 0, 20), Position = UDim2.fromOffset(12, 80), Text = "", TextColor3 = GOLD, StrokeThickness = 2.5, Parent = pen })
+	refs.penTimers = label({ Size = UDim2.new(1, -24, 0, 40), Position = UDim2.fromOffset(12, 104), Text = "", TextWrapped = true, TextColor3 = Color3.fromRGB(255, 245, 225), StrokeThickness = 2.5, Parent = pen })
+	refs.penEggs = label({ Size = UDim2.new(1, -24, 0, 20), Position = UDim2.fromOffset(12, 146), Text = "", TextColor3 = Color3.fromRGB(200, 240, 255), StrokeThickness = 2.5, Parent = pen })
+	local penUp = button({ Name = "Upgrade", Text = "Melhorar", Icon = "⬆️", Color = GREEN, Size = UDim2.new(1, -24, 0, 48), Position = UDim2.new(0.5, 0, 1, -10), AnchorPoint = Vector2.new(0.5, 1), Parent = pen })
+	penUp.MouseButton1Click:Connect(function()
+		action("UpgradePen")
+	end)
+	refs.penUpgrade = penUp
+	refs.penMax = Widgets.pill({ Text = "⭐ CERCADO NO MÁXIMO", Color = GOLD, Size = UDim2.new(1, -24, 0, 46), Position = UDim2.new(0.5, 0, 1, -10), AnchorPoint = Vector2.new(0.5, 1), Parent = pen })
+	refs.penMax.Visible = false
 end
 
 ----------------------------------------------------------------------
@@ -1939,39 +2050,179 @@ local function refreshTrainCard()
 		refs.cardLevel.Text = ("%s Nível %d"):format(style.name, st.level)
 	end
 
-	-- barra: progresso do nível atual (verde, como na referência)
-	if st.need then
-		refs.setTrainBar(st.progress / st.need, ("%s %s / %s"):format(style.icon, Format.Short(st.progress), Format.Short(st.need)), st.ready and Color3.fromRGB(110, 255, 90) or GREEN)
-	elseif mode == "train" then
-		refs.setTrainBar(1, style.icon .. " " .. Format.Short(getStrength()), GOLD)
+	-- barra: progresso para a PRÓXIMA ZONA (Força no tronco, Velocidade na esteira)
+	local strength, speed = getStrength(), getSpeed()
+	local zoneIndex, req, sreq = nextLockedZone(strength, speed)
+	if zoneIndex then
+		local zoneName = Config.Zones[zoneIndex].name
+		local have, goal, what
+		if mode == "train" then
+			have, goal, what = strength, req or 0, "Força"
+		else
+			have, goal, what = speed, sreq or 0, "Velocidade"
+		end
+		local done = have >= goal
+		local text = ("%s %s para %s: %s / %s%s"):format(style.icon, what, zoneName, Format.Short(have), Format.Short(goal), done and " ✔" or "")
+		refs.setTrainBar(goal > 0 and have / goal or 1, text, done and Color3.fromRGB(110, 255, 90) or GREEN)
 	else
-		refs.setTrainBar(1, style.icon .. " " .. Format.Short(getSpeed()), GOLD)
+		local text = hasZoneStrength() and (style.icon .. " Todas as zonas liberadas! 🌲") or (style.icon .. " " .. Format.Short(mode == "train" and strength or speed))
+		refs.setTrainBar(1, text, GOLD)
 	end
 
 	local gain = trackGain(t)
+	local levels = trackLevels(t)
+	local nextGain = levels and levelGain(levels[st.level + 1]) or nil
 	if mode == "train" then
 		refs.trainGain.Text = gain and ("+%s Força por golpe no tronco"):format(Format.Short(gain)) or "Golpeie o tronco para ganhar Força!"
-		local strength = getStrength()
-		local zoneIndex, req = nextLockedZone(strength)
-		if zoneIndex then
-			refs.trainNext.Text = ("Próxima zona: %s 💪 %s"):format(Config.Zones[zoneIndex].name, Format.Short(req))
+		if nextGain and not st.maxed then
+			refs.trainNext.Text = ("Próximo nível: +%s Força por golpe"):format(Format.Short(nextGain))
 		else
-			refs.trainNext.Text = hasZoneStrength() and "Todas as zonas liberadas! 🌲" or ""
+			refs.trainNext.Text = ("💪 Força %s"):format(Format.Short(strength))
 		end
 	else
 		local tickSec = (Config.Treadmill and Config.Treadmill.tick) or 0.5
 		refs.trainGain.Text = gain and ("+%s Velocidade a cada %ss correndo"):format(Format.Short(gain), tostring(tickSec)) or "Corra na esteira para ganhar Velocidade!"
-		refs.trainNext.Text = ("⚡ Velocidade %s • vel. %s"):format(Format.Short(getSpeed()), roundSpeed(getWalkBase()))
+		if nextGain and not st.maxed then
+			refs.trainNext.Text = ("Próximo: +%s ⚡ • vel. %s"):format(Format.Short(nextGain), roundSpeed(getWalkBase()))
+		else
+			refs.trainNext.Text = ("⚡ Velocidade %s • vel. %s"):format(Format.Short(speed), roundSpeed(getWalkBase()))
+		end
 	end
 
-	refs.trainUpgrade.Visible = st.ready and not st.maxed
+	-- botão: "Melhorar $X" (verde se dá para pagar, vermelho se não); servidor antigo: GRÁTIS
+	local canUpgrade = not st.maxed and (st.cost ~= nil or st.ready)
+	refs.trainUpgrade.Visible = canUpgrade
+	if st.cost then
+		refs.trainUpgradeButton.Label.Text = "Melhorar $" .. Format.Short(st.cost)
+		Widgets.setButtonColor(refs.trainUpgradeButton, st.ready and GREEN or RED)
+	else
+		refs.trainUpgradeButton.Label.Text = "Melhorar GRÁTIS!"
+		Widgets.setButtonColor(refs.trainUpgradeButton, GREEN)
+	end
 	refs.trainMax.Visible = st.maxed
 	refs.trainMax.Label.Text = style.max
-	refs.trainWait.Visible = not st.ready and not st.maxed
+	refs.trainWait.Visible = not canUpgrade and not st.maxed
 	if st.need then
 		refs.trainWait.Label.Text = ("Faltam %s %s"):format(Format.Short(math.max(0, st.need - st.progress)), style.icon)
 	else
 		refs.trainWait.Label.Text = style.wait
+	end
+end
+
+-- Mostra/esconde um cartão flutuante com o "pop" de escala.
+local function popVisible(frame, visible, refresh)
+	if not frame or frame.Visible == visible then
+		return
+	end
+	frame.Visible = visible
+	if visible then
+		local pop = frame:FindFirstChild("Pop")
+		if pop then
+			pop.Scale = 0.6
+			TweenService:Create(pop, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+		end
+		if refresh then
+			refresh()
+		end
+	end
+end
+
+-- Painel "Conteúdo do ovo": nível (nome + cor), pontos / próximo nível, sorte e chances.
+local lastOddsKey = nil
+local lastEggIconKey = nil
+local function refreshEggPanel()
+	local panel = refs.eggPanel
+	if not panel or not panel.Visible then
+		return
+	end
+	local st = nestState()
+	if not st then
+		refs.eggPanelTier.Text = "Ovo"
+		refs.eggPanelName.Text = ""
+		refs.setEggPanelBar(0, "Alimente com frutas!", GREEN)
+		refs.eggPanelLuck.Text = ""
+		return
+	end
+	local color = tierColor(st.tier)
+	refs.eggPanelTier.Text = tierName(st.tier)
+	refs.eggPanelTier.TextColor3 = color
+	refs.eggPanelName.Text = (st.eggDef and st.eggDef.name or "Ovo") .. ("  •  %s pts"):format(Format.Short(st.points))
+	if st.nextPoints and st.nextPoints > st.curPoints then
+		local ratio = (st.points - st.curPoints) / (st.nextPoints - st.curPoints)
+		local nextName = tierName(st.tier + 1)
+		refs.setEggPanelBar(ratio, ("%s / %s ➜ %s"):format(Format.Short(st.points), Format.Short(st.nextPoints), nextName), tierColor(st.tier + 1))
+	else
+		refs.setEggPanelBar(1, "⭐ Nível máximo! Frutas dão sorte", color)
+	end
+	refs.eggPanelLuck.Text = st.luck > 0 and ("🍀 Sorte +%s"):format(Format.Short(st.luck)) or "🍎 Mais frutas = ovo mais raro!"
+	Widgets.setButtonColor(refs.eggCollect, st.points > 0 and GREEN or GRAY)
+
+	local iconKey = tostring(st.egg)
+	if iconKey ~= lastEggIconKey then
+		lastEggIconKey = iconKey
+		clear(refs.eggPanelIcon)
+		Widgets.eggViewport(st.eggDef, { Parent = refs.eggPanelIcon })
+	end
+	refs.eggPanelIcon.BackgroundColor3 = color:Lerp(Color3.new(1, 1, 1), 0.4)
+
+	-- a lista de chances só é refeita quando muda o ovo, o nível ou a sorte
+	local oddsKey = ("%s|%d|%s"):format(tostring(st.egg), st.tier, tostring(math.floor(st.luck * 100)))
+	if oddsKey == lastOddsKey then
+		return
+	end
+	lastOddsKey = oddsKey
+	clear(refs.eggOdds)
+	local odds = eggOdds(st.egg, st.tier, st.luck, st.odds)
+	local rowH = math.clamp(math.floor(160 / math.max(1, #odds)), 16, 26)
+	for i, e in ipairs(odds) do
+		local row = new("Frame", { Size = UDim2.new(1, 0, 0, rowH), BackgroundTransparency = 1, LayoutOrder = i, Parent = refs.eggOdds })
+		local name = e.rarity
+		if e.pet and Config.Pets[e.pet] then
+			name = Config.Pets[e.pet].name
+		end
+		label({ Size = UDim2.new(0.62, 0, 1, -2), Text = name, TextColor3 = rarityColor(e.rarity), TextXAlignment = Enum.TextXAlignment.Left, StrokeThickness = 2, Parent = row })
+		label({ Size = UDim2.new(0.38, 0, 1, -2), Position = UDim2.fromScale(0.62, 0), Text = Format.Percent(e.chance), TextColor3 = rarityColor(e.rarity), TextXAlignment = Enum.TextXAlignment.Right, StrokeThickness = 2, Parent = row })
+	end
+end
+
+-- Cartão do cercado: nível, chocadeiras, pets e "Melhorar $Z" (ou MAX).
+local function refreshPenCard()
+	local card = refs.penCard
+	if not card or not card.Visible or not data then
+		return
+	end
+	local level = tonumber(data.PenLevel) or 1
+	local maxLevel = tonumber(data.PenMaxLevel) or (Config.Pen and Config.Pen.levels and #Config.Pen.levels) or level
+	local slots = penSlots()
+	local cap = penCap()
+	refs.penTitle.Text = ("🏡 Cercado Nível %d"):format(level)
+	refs.penInfo.Text = ("Chocadeiras: %d • Pets: %s"):format(slots, cap and tostring(cap) or "?")
+	local nextLvl = Config.Pen and Config.Pen.levels and Config.Pen.levels[level + 1]
+	local cost = tonumber(data.PenNextCost) or (type(nextLvl) == "table" and nextLvl.cost) or nil
+	local maxed = level >= maxLevel or cost == nil
+	if not maxed and type(nextLvl) == "table" then
+		refs.penNext.Text = ("Próximo: %s chocadeiras • %s pets"):format(tostring(nextLvl.slots or "?"), tostring(nextLvl.pets or "?"))
+	else
+		refs.penNext.Text = maxed and "⭐ Nível máximo!" or ""
+	end
+	-- cronômetros das chocadeiras
+	local parts = {}
+	for slot = 1, slots do
+		local inc = incubators[slot]
+		if inc then
+			local left = inc.readyAt - os.clock()
+			table.insert(parts, ("%d: %s"):format(slot, left <= 0 and "PRONTO!" or Format.Time(left)))
+		else
+			table.insert(parts, ("%d: vazia"):format(slot))
+		end
+	end
+	refs.penTimers.Text = #parts > 0 and ("🥚 " .. table.concat(parts, "   ")) or ""
+	refs.penEggs.Text = ("Ovos na mochila: %d"):format(#eggInv())
+	refs.penUpgrade.Visible = not maxed
+	refs.penMax.Visible = maxed
+	if not maxed then
+		refs.penUpgrade.Label.Text = "Melhorar $" .. Format.Short(cost)
+		Widgets.setButtonColor(refs.penUpgrade, getCoins() >= cost and GREEN or RED)
 	end
 end
 
@@ -2035,6 +2286,42 @@ local function mineFinder(attr)
 end
 local findTrainStump = mineFinder("TrainingStump")
 local findTreadmill = mineFinder("Treadmill")
+local findPen = mineFinder("Pen")
+
+-- Perto do cercado: dentro do piso (PenFloor) com folga, ou perto do centro do modelo.
+local function nearPen(pen, pos, margin)
+	local floor = pen:FindFirstChild("PenFloor", true)
+	if floor and floor:IsA("BasePart") then
+		local o = floor.CFrame:PointToObjectSpace(pos)
+		return math.abs(o.X) <= floor.Size.X / 2 + margin and math.abs(o.Z) <= floor.Size.Z / 2 + margin and math.abs(o.Y) < 20
+	end
+	return (pen:GetPivot().Position - pos).Magnitude <= 18 + margin
+end
+
+-- Ovo do ninho no terreno (parte "Egg" com o EggGui)
+local eggCache = { plot = nil, egg = nil }
+local function plotEgg(plot)
+	if not plot then
+		return nil
+	end
+	if eggCache.plot == plot and eggCache.egg and eggCache.egg:IsDescendantOf(plot) then
+		return eggCache.egg
+	end
+	local found = nil
+	local egg = plot:FindFirstChild("Egg")
+	if egg and egg:IsA("BasePart") then
+		found = egg
+	else
+		for _, d in ipairs(plot:GetDescendants()) do
+			if d.Name == "Egg" and d:IsA("BasePart") and d:FindFirstChild("EggGui") then
+				found = d
+				break
+			end
+		end
+	end
+	eggCache.plot, eggCache.egg = plot, found
+	return found
+end
 
 -- Perto da esteira: dentro do retângulo da esteira (Belt) com uma folga.
 local function nearTreadmill(treadmill, pos, margin)
@@ -2062,9 +2349,16 @@ local function refreshBanner()
 		return
 	end
 	local carrying = player:GetAttribute("Carrying")
-	local eggReady = data and data.Growth >= data.EggRequired
+	local newEggs = data ~= nil and type(data.NestEgg) == "table"
+	local eggReady = data and not newEggs and type(data.Growth) == "number" and type(data.EggRequired) == "number" and data.Growth >= data.EggRequired
 	local text, color, sub
-	if eggReady then
+	if newEggs and not carrying and anyIncubatorReady() then
+		text, color = "UM OVO ESTÁ PRONTO PARA CHOCAR!", Color3.fromRGB(150, 255, 120)
+		sub = "Vá ao cercado 🏡 e toque na chocadeira"
+	elseif newEggs and not carrying and inBase and #eggInv() > 0 and freeIncubators() > 0 then
+		text, color = "COLOQUE SEU OVO NA CHOCADEIRA!", Color3.fromRGB(255, 220, 120)
+		sub = "As chocadeiras ficam no cercado 🏡 da sua base"
+	elseif eggReady then
 		text, color = "SEU OVO ESTÁ PRONTO! VOLTE AO NINHO!", Color3.fromRGB(150, 255, 120)
 		if carrying then
 			sub = "ou venda a fruta no 💰 mercado"
@@ -2074,17 +2368,27 @@ local function refreshBanner()
 		text, color = "LEVE A FRUTA ATÉ O SEU NINHO!", Color3.new(1, 1, 1)
 		sub = ("🍎 %s  (+%s)"):format(name or carrying, value or "?")
 	else
-		local zoneIndex, req = nextLockedZone()
+		local zoneIndex, req, sreq = nextLockedZone()
 		local trainSt, treadSt = trackState(TRACKS.train), trackState(TRACKS.tread)
-		if inBase and trainSt.ready and not trainSt.maxed then
+		-- aviso de melhoria grátis só no servidor antigo (agora as melhorias custam moedas)
+		if inBase and trainSt.cost == nil and trainSt.ready and not trainSt.maxed then
 			text, color = "MELHORE SEU TREINO DE GRAÇA!", Color3.fromRGB(120, 255, 100)
 			sub = "Vá até a placa do tronco e toque em Melhorar ⬆️"
-		elseif inBase and treadSt.ready and not treadSt.maxed then
+		elseif inBase and treadSt.cost == nil and treadSt.ready and not treadSt.maxed then
 			text, color = "MELHORE SUA ESTEIRA DE GRAÇA!", Color3.fromRGB(120, 255, 100)
 			sub = "Vá até a placa da esteira e toque em Melhorar ⬆️"
 		elseif zoneIndex and inBase then
-			text, color = "TREINE SUA FORÇA NO TRONCO!", Color3.fromRGB(255, 175, 60)
-			sub = ("💪 %s / %s para liberar %s"):format(Format.Short(getStrength()), Format.Short(req), Config.Zones[zoneIndex].name)
+			local zoneName = Config.Zones[zoneIndex].name
+			if getStrength() < (req or 0) then
+				text, color = "TREINE SUA FORÇA NO TRONCO!", Color3.fromRGB(255, 175, 60)
+			else
+				text, color = "CORRA NA ESTEIRA PARA GANHAR VELOCIDADE!", Color3.fromRGB(120, 220, 255)
+			end
+			sub = ("💪 %s / %s"):format(Format.Short(getStrength()), Format.Short(req or 0))
+			if sreq and sreq > 0 then
+				sub ..= ("   ⚡ %s / %s"):format(Format.Short(getSpeed()), Format.Short(sreq))
+			end
+			sub ..= " para liberar " .. zoneName
 		else
 			text = isTouch and "TOQUE E SEGURE PARA CORTAR A ÁRVORE!" or "SEGURE O CLIQUE PARA CORTAR A ÁRVORE!"
 			color = Color3.new(1, 1, 1)
@@ -2103,17 +2407,41 @@ end
 function UI.Update(newData)
 	data = newData
 	giftReadyAt = os.clock() + (data.GiftReadyIn or 0)
-	local egg = Config.Eggs[data.Egg]
-	local ratio = math.clamp(data.Growth / data.EggRequired, 0, 1)
-	TweenService:Create(refs.eggClip, TweenInfo.new(0.35, Enum.EasingStyle.Quad), { Size = UDim2.fromScale(ratio, 1) }):Play()
-	refs.eggGradient.Color = Widgets.shade(ratio >= 1 and Color3.fromRGB(80, 225, 80) or Color3.fromRGB(255, 195, 40))
-	refs.eggIcon.Text = ratio >= 1 and "🐣" or "🥚"
-	refs.eggText.Text = ratio >= 1 and "PRONTO! Volte ao ninho!" or (("%s  %s / %s"):format(egg.name, Format.Short(data.Growth), Format.Short(data.EggRequired)))
+	readIncubators()
+	local nest = nestState()
+	if nest then
+		-- barra de baixo: nível de raridade do ovo no ninho (sem limite de frutas)
+		local ratio, text
+		if nest.nextPoints and nest.nextPoints > nest.curPoints then
+			ratio = math.clamp((nest.points - nest.curPoints) / (nest.nextPoints - nest.curPoints), 0, 1)
+			text = ("%s  %s / %s"):format(tierName(nest.tier), Format.Short(nest.points), Format.Short(nest.nextPoints))
+		else
+			ratio = 1
+			text = ("%s MÁX  🍀 +%s"):format(tierName(nest.tier), Format.Short(nest.luck))
+		end
+		TweenService:Create(refs.eggClip, TweenInfo.new(0.35, Enum.EasingStyle.Quad), { Size = UDim2.fromScale(ratio, 1) }):Play()
+		refs.eggGradient.Color = Widgets.shade(tierColor(nest.tier + (ratio < 1 and 1 or 0)))
+		refs.eggIcon.Text = "🥚"
+		refs.eggText.Text = text
+	elseif type(data.Growth) == "number" and type(data.EggRequired) == "number" then
+		local egg = Config.Eggs[data.Egg] or Config.Eggs[1]
+		local ratio = math.clamp(data.Growth / math.max(1, data.EggRequired), 0, 1)
+		TweenService:Create(refs.eggClip, TweenInfo.new(0.35, Enum.EasingStyle.Quad), { Size = UDim2.fromScale(ratio, 1) }):Play()
+		refs.eggGradient.Color = Widgets.shade(ratio >= 1 and Color3.fromRGB(80, 225, 80) or Color3.fromRGB(255, 195, 40))
+		refs.eggIcon.Text = ratio >= 1 and "🐣" or "🥚"
+		refs.eggText.Text = ratio >= 1 and "PRONTO! Volte ao ninho!" or (("%s  %s / %s"):format(egg.name, Format.Short(data.Growth), Format.Short(data.EggRequired)))
+	end
+	if refs.eggsCaption then
+		local n = #eggInv()
+		refs.eggsCaption.Text = n > 0 and ("Ovos (%d)"):format(n) or "Ovos"
+	end
 	refs.stats.Text = ("%s  •  ⚔ %s  •  x%s"):format(Config.Axes[data.Axe].name, Format.Short(data.Damage), tostring(data.Mult))
 	refreshCoins()
 	refreshStrength()
 	refreshSpeed()
 	refreshTrainCard()
+	refreshEggPanel()
+	refreshPenCard()
 	refreshBanner()
 	if currentPanel and panels[currentPanel] then
 		panels[currentPanel].build()
@@ -2146,13 +2474,13 @@ function UI.Init()
 			refs.egg.Position = UDim2.new(0.5, 0, 1, -eggOffset)
 		end
 		-- no celular o canto direito tem o botão de pular: o cartão fica acima da barra do ovo
-		if refs.trainCard then
+		for _, card in ipairs({ refs.trainCard, refs.penCard }) do
 			if isTouch then
-				refs.trainCard.AnchorPoint = Vector2.new(0.5, 1)
-				refs.trainCard.Position = UDim2.new(0.5, 0, 1, -(eggOffset + 62))
+				card.AnchorPoint = Vector2.new(0.5, 1)
+				card.Position = UDim2.new(0.5, 0, 1, -(eggOffset + 62))
 			else
-				refs.trainCard.AnchorPoint = Vector2.new(1, 1)
-				refs.trainCard.Position = UDim2.new(1, -16, 1, -16)
+				card.AnchorPoint = Vector2.new(1, 1)
+				card.Position = UDim2.new(1, -16, 1, -16)
 			end
 		end
 	end
@@ -2162,6 +2490,7 @@ function UI.Init()
 	createPets()
 	createIndex()
 	createRebirth()
+	createEggs()
 
 	rescale()
 	if Workspace.CurrentCamera then
@@ -2170,6 +2499,8 @@ function UI.Init()
 
 	player:GetAttributeChangedSignal("Coins"):Connect(function()
 		refreshCoins()
+		refreshTrainCard()
+		refreshPenCard()
 		-- atualiza só as cores dos preços (as moedas mudam todo segundo)
 		if currentPanel == "Shop" then
 			refreshShopPrices()
@@ -2187,6 +2518,18 @@ function UI.Init()
 			buildShop()
 		end
 	end)
+	player:GetAttributeChangedSignal("Following"):Connect(function()
+		if currentPanel == "Pets" then
+			buildPets()
+		end
+	end)
+	player:GetAttributeChangedSignal("Speed"):Connect(function()
+		refreshBanner()
+		local shop = panels.Shop
+		if currentPanel == "Shop" and shopTab == "Zones" and shop and shop.zoneCount ~= unlockedCount() then
+			buildShop()
+		end
+	end)
 	-- níveis e progresso do treino/esteira (atributos novos; podem não existir em servidores antigos)
 	local function onTrackChanged(levelChanged)
 		refreshStrength()
@@ -2197,7 +2540,7 @@ function UI.Init()
 			buildShop()
 		end
 	end
-	for _, key in ipairs({ "TrainLevel", "TreadLevel", "TrainNeed", "TreadNeed" }) do
+	for _, key in ipairs({ "TrainLevel", "TreadLevel", "TrainNeed", "TreadNeed", "TrainNextCost", "TreadNextCost" }) do
 		player:GetAttributeChangedSignal(key):Connect(function()
 			onTrackChanged(true)
 		end)
@@ -2227,8 +2570,10 @@ function UI.Init()
 	-- perto do tronco de treino? dentro do terreno? (a cada 0,25 s)
 	task.spawn(function()
 		local range = (Config.Training and Config.Training.range) or 14
+		local lastIncReady = false
 		while gui.Parent do
 			local near, nearTread, base = false, false, false
+			local nearNest, nearPenNow = false, false
 			local character = player.Character
 			local root = character and character:FindFirstChild("HumanoidRootPart")
 			if root then
@@ -2240,6 +2585,15 @@ function UI.Init()
 				local treadmill = findTreadmill()
 				nearTread = player:GetAttribute("OnTreadmill") == true or (treadmill ~= nil and nearTreadmill(treadmill, root.Position, 6))
 				local plot = (stump and stumpPlot(stump)) or findHomePlot()
+				local eggPart = plotEgg(plot)
+				if eggPart then
+					local d = eggPart.Position - root.Position
+					nearNest = Vector3.new(d.X, 0, d.Z).Magnitude <= 16 and math.abs(d.Y) < 20
+				end
+				local pen = findPen()
+				if pen then
+					nearPenNow = nearPen(pen, root.Position, 6)
+				end
 				local pad = plot and plotPad(plot)
 				if pad then
 					local offset = pad.CFrame:PointToObjectSpace(root.Position)
@@ -2247,7 +2601,8 @@ function UI.Init()
 				end
 			end
 			local mode = nil
-			if data ~= nil then
+			local penVisible = data ~= nil and nearPenNow and (data.PenLevel ~= nil or Config.Pen ~= nil)
+			if data ~= nil and not penVisible then
 				if player:GetAttribute("OnTreadmill") == true then
 					mode = "tread"
 				elseif near then
@@ -2257,6 +2612,13 @@ function UI.Init()
 				end
 			end
 			showTrainCard(mode)
+			popVisible(refs.penCard, penVisible, refreshPenCard)
+			refreshPenCard() -- cronômetros das chocadeiras
+			popVisible(refs.eggPanel, data ~= nil and nearNest and type(data.NestEgg) == "table" and currentPanel == nil, refreshEggPanel)
+			if anyIncubatorReady() ~= lastIncReady then
+				lastIncReady = anyIncubatorReady()
+				refreshBanner()
+			end
 			if base ~= inBase then
 				inBase = base
 				refreshBanner()

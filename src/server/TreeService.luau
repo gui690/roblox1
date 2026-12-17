@@ -489,12 +489,12 @@ function TreeService.Chop(player, tree)
 		return
 	end
 	local zoneIndex = tree:GetAttribute("Zone")
-	local need = S.Game.ZoneStrength(zoneIndex)
-	if (data.Strength or 0) < need then
+	local missing = S.Game.ZoneMissing(data, zoneIndex)
+	if missing then
 		-- evita spam de aviso enquanto o jogador segura o clique
 		if not lastLockedNotice[player] or now - lastLockedNotice[player] > 3 then
 			lastLockedNotice[player] = now
-			S.Game.Notify(player, ("💪 Você precisa de %s de Força para cortar aqui! Treine na sua base."):format(Format.Short(need)), Color3.fromRGB(255, 90, 90))
+			S.Game.Notify(player, ("🔒 Você precisa de %s para cortar aqui! Treine no tronco e corra na esteira da sua base."):format(missing), Color3.fromRGB(255, 90, 90))
 		end
 		return
 	end

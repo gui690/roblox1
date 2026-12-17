@@ -1,5 +1,6 @@
 --!nocheck
--- Regras do jogo: moedas, machados, ovos, pets, presentes e renascimento.
+-- Regras do jogo: moedas, machados, ovo do ninho, chocadeiras, cercado, pets,
+-- presentes e renascimento.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -11,25 +12,21 @@ local Remotes = require(Shared.Remotes)
 local GameService = {}
 local S
 
+local GREEN = Color3.fromRGB(120, 255, 120)
+local RED = Color3.fromRGB(255, 90, 90)
+local YELLOW = Color3.fromRGB(255, 220, 120)
+
 ----------------------------------------------------------------------
--- Cálculos
+-- Pets
 ----------------------------------------------------------------------
 function GameService.Mult(data)
 	return 1 + data.Rebirths * Config.RebirthBonus
 end
 
-function GameService.CPS(data)
-	local total = 0
-	for _, pet in ipairs(data.Pets) do
-		local def = Config.Pets[pet.k]
-		if def then
-			total += def.cps
-		end
-	end
-	return total * GameService.Mult(data)
-end
-
 local function petByUid(data, uid)
+	if uid == nil then
+		return nil
+	end
 	for i, pet in ipairs(data.Pets) do
 		if pet.u == uid then
 			return pet, i
@@ -37,6 +34,7 @@ local function petByUid(data, uid)
 	end
 	return nil
 end
+GameService.PetByUid = petByUid
 
 local function isEquipped(data, uid)
 	for i, u in ipairs(data.Equipped) do
@@ -45,6 +43,72 @@ local function isEquipped(data, uid)
 		end
 	end
 	return false
+end
+
+-- Moedas por segundo de UM pet (com o bônus de renascimento)
+function GameService.PetCPS(data, pet)
+	local def = pet and Config.Pets[pet.k]
+	return def and def.cps * GameService.Mult(data) or 0
+end
+
+----------------------------------------------------------------------
+-- Cercado (pen): chocadeiras e pets farmando
+----------------------------------------------------------------------
+function GameService.PenDef(data)
+	return Config.Pen.levels[data.PenLevel or 1] or Config.Pen.levels[1]
+end
+
+function GameService.PenSlots(data)
+	return GameService.PenDef(data).slots
+end
+
+function GameService.PenPetCap(data)
+	return GameService.PenDef(data).pets
+end
+
+-- Preço do próximo nível do cercado (nil no máximo)
+function GameService.PenNextCost(data)
+	local nextLevel = Config.Pen.levels[(data.PenLevel or 1) + 1]
+	return nextLevel and nextLevel.cost or nil
+end
+
+-- Pets que farmam no cercado: os melhores (cps), sem o que segue o jogador,
+-- até a capacidade do cercado. Devolve a lista de uids.
+function GameService.PetsInPen(data)
+	local list = {}
+	for _, pet in ipairs(data.Pets) do
+		if pet.u ~= data.Following and Config.Pets[pet.k] then
+			table.insert(list, pet)
+		end
+	end
+	table.sort(list, function(a, b)
+		local ca, cb = Config.Pets[a.k].cps, Config.Pets[b.k].cps
+		if ca ~= cb then
+			return ca > cb
+		end
+		return a.u < b.u
+	end)
+	local uids = {}
+	for i = 1, math.min(#list, GameService.PenPetCap(data)) do
+		table.insert(uids, list[i].u)
+	end
+	return uids
+end
+
+-- Renda por segundo: pets no cercado (até a capacidade) + o pet que segue o jogador
+function GameService.CPS(data)
+	local total = 0
+	for _, uid in ipairs(GameService.PetsInPen(data)) do
+		local def = Config.Pets[(petByUid(data, uid) or {}).k]
+		if def then
+			total += def.cps
+		end
+	end
+	local follower = petByUid(data, data.Following)
+	if follower and Config.Pets[follower.k] then
+		total += Config.Pets[follower.k].cps
+	end
+	return total * GameService.Mult(data)
 end
 
 function GameService.PetPower(data)
@@ -68,12 +132,90 @@ function GameService.Damage(data)
 end
 
 ----------------------------------------------------------------------
--- Força e treino
+-- Zonas: precisam de 💪 Força E ⚡ Velocidade (nunca moedas)
 ----------------------------------------------------------------------
 function GameService.ZoneStrength(zoneIndex)
 	return (Config.ZoneStrength and Config.ZoneStrength[zoneIndex]) or 0
 end
 
+function GameService.ZoneSpeed(zoneIndex)
+	return (Config.ZoneSpeed and Config.ZoneSpeed[zoneIndex]) or 0
+end
+
+function GameService.ZoneUnlocked(data, zoneIndex)
+	return (data.Strength or 0) >= GameService.ZoneStrength(zoneIndex) and (data.Speed or 0) >= GameService.ZoneSpeed(zoneIndex)
+end
+
+-- Texto do que falta para a zona ("💪 1K de Força e ⚡ 350 de Velocidade"); nil se liberada
+function GameService.ZoneMissing(data, zoneIndex)
+	local parts = {}
+	local needStrength = GameService.ZoneStrength(zoneIndex)
+	local needSpeed = GameService.ZoneSpeed(zoneIndex)
+	if (data.Strength or 0) < needStrength then
+		table.insert(parts, ("💪 %s de Força"):format(Format.Short(needStrength)))
+	end
+	if (data.Speed or 0) < needSpeed then
+		table.insert(parts, ("⚡ %s de Velocidade"):format(Format.Short(needSpeed)))
+	end
+	if #parts == 0 then
+		return nil
+	end
+	return table.concat(parts, " e ")
+end
+
+-- Primeira zona ainda trancada (nil se todas liberadas)
+function GameService.NextZone(data)
+	for i in ipairs(Config.Zones) do
+		if not GameService.ZoneUnlocked(data, i) then
+			return i
+		end
+	end
+	return nil
+end
+
+-- Recalcula data.Zones (e os tipos de ovo liberados). Devolve as zonas recém-liberadas.
+function GameService.SyncZones(data)
+	local unlocked = {}
+	local zones = { ["1"] = true }
+	local best = 1
+	for i in ipairs(Config.Zones) do
+		local key = tostring(i)
+		if i == 1 or GameService.ZoneUnlocked(data, i) then
+			zones[key] = true
+			best = i
+			if not data.Zones[key] then
+				table.insert(unlocked, i)
+			end
+		end
+	end
+	data.Zones = zones
+	-- cada zona libera o ovo dela (ovos comprados em saves antigos continuam)
+	for i in ipairs(Config.Eggs) do
+		if zones[tostring(i)] then
+			data.Eggs[tostring(i)] = true
+		end
+	end
+	-- zona nova: o ninho passa a usar o ovo dela (o ovo atual troca se estiver vazio)
+	if #unlocked > 0 and Config.Eggs[best] and best > (data.Egg or 1) then
+		data.Egg = best
+		if data.NestEgg and (data.NestEgg.points or 0) <= 0 then
+			data.NestEgg.egg = best
+		end
+	end
+	return unlocked
+end
+
+-- Avisa as zonas recém-liberadas (usado pelo treino e pela esteira)
+function GameService.NotifyUnlocked(player, unlocked)
+	for _, zoneIndex in ipairs(unlocked) do
+		local zone = Config.Zones[zoneIndex]
+		GameService.Notify(player, ("🌲 %s liberada! Você já tem Força e Velocidade para ir lá."):format(zone.name), GREEN)
+	end
+end
+
+----------------------------------------------------------------------
+-- Treino (Força) e esteira (Velocidade): níveis comprados com moedas
+----------------------------------------------------------------------
 -- Força ganha por golpe no Tronco de Treino (com todos os bônus)
 function GameService.TrainGain(data)
 	local level = Config.Training.levels[data.TrainLevel] or Config.Training.levels[1]
@@ -81,45 +223,41 @@ function GameService.TrainGain(data)
 	return level.gain * axeMult * GameService.Mult(data) * (1 + GameService.PetPower(data))
 end
 
--- Progresso necessário para liberar o próximo nível do treino (nil no máximo)
-function GameService.TrainNeed(data)
-	local level = Config.Training.levels[data.TrainLevel]
-	if not level or not Config.Training.levels[data.TrainLevel + 1] then
-		return nil
-	end
-	return level.need
-end
-
--- OBSOLETO (o treino não custa mais moedas): mantido só para não quebrar código antigo
+-- Preço do próximo nível do treino (nil no máximo)
 function GameService.TrainNextCost(data)
-	return GameService.TrainNeed(data) and 0 or nil
+	local nextLevel = Config.Training.levels[(data.TrainLevel or 1) + 1]
+	return nextLevel and nextLevel.cost or nil
 end
 
+-- OBSOLETO (não existe mais barra de progresso): sempre nil
+function GameService.TrainNeed(_data)
+	return nil
+end
+
+-- Tem moedas para o próximo nível do treino?
 function GameService.TrainReady(data)
-	local need = GameService.TrainNeed(data)
-	return need ~= nil and (data.TrainProgress or 0) >= need
+	local cost = GameService.TrainNextCost(data)
+	return cost ~= nil and data.Coins >= cost
 end
 
-----------------------------------------------------------------------
--- Velocidade e esteira
-----------------------------------------------------------------------
 -- ⚡ Velocidade ganha por tick na esteira (com o bônus de renascimento)
 function GameService.TreadGain(data)
 	local level = Config.Treadmill.levels[data.TreadLevel] or Config.Treadmill.levels[1]
 	return level.gain * GameService.Mult(data)
 end
 
-function GameService.TreadNeed(data)
-	local level = Config.Treadmill.levels[data.TreadLevel]
-	if not level or not Config.Treadmill.levels[data.TreadLevel + 1] then
-		return nil
-	end
-	return level.need
+function GameService.TreadNextCost(data)
+	local nextLevel = Config.Treadmill.levels[(data.TreadLevel or 1) + 1]
+	return nextLevel and nextLevel.cost or nil
+end
+
+function GameService.TreadNeed(_data)
+	return nil
 end
 
 function GameService.TreadReady(data)
-	local need = GameService.TreadNeed(data)
-	return need ~= nil and (data.TreadProgress or 0) >= need
+	local cost = GameService.TreadNextCost(data)
+	return cost ~= nil and data.Coins >= cost
 end
 
 function GameService.WalkBase(data)
@@ -142,33 +280,113 @@ function GameService.ApplyWalkSpeed(player, data)
 	end
 end
 
--- Recalcula data.Zones a partir da Força. Devolve a lista de zonas recém-liberadas.
-function GameService.SyncZones(data)
-	local unlocked = {}
-	local zones = { ["1"] = true }
-	for i in ipairs(Config.Zones) do
-		local key = tostring(i)
-		if (data.Strength or 0) >= GameService.ZoneStrength(i) then
-			zones[key] = true
-			if not data.Zones[key] then
-				table.insert(unlocked, i)
-			end
-		end
-	end
-	data.Zones = zones
-	return unlocked
+function GameService.RebirthCost(data)
+	return Config.RebirthBaseCost * Config.RebirthCostGrowth ^ data.Rebirths
 end
 
+----------------------------------------------------------------------
+-- Ovo do ninho (alimentação sem limite -> tier/sorte)
+----------------------------------------------------------------------
+-- tier, luck do ovo do ninho
+function GameService.NestTier(data)
+	return Config.EggTierFor(data.NestEgg and data.NestEgg.points or 0)
+end
+
+-- Resumo do ovo do ninho (vai no snapshot)
+function GameService.NestInfo(data)
+	local nest = data.NestEgg or { egg = data.Egg or 1, points = 0 }
+	local tier, luck = Config.EggTierFor(nest.points)
+	local tierDef = Config.EggTiers[tier]
+	return {
+		egg = nest.egg,
+		points = nest.points,
+		tier = tier,
+		tierName = tierDef.name,
+		luck = luck,
+		tierPoints = tierDef.points,
+		nextTierPoints = Config.EggNextTierPoints(nest.points),
+		maxTier = #Config.EggTiers,
+	}
+end
+
+-- COMPATIBILIDADE (código antigo do ninho/HUD): pontos do ovo e alvo do próximo tier
 function GameService.Growth(data)
-	return data.Growth[tostring(data.Egg)] or 0
+	return data.NestEgg and data.NestEgg.points or 0
 end
 
 function GameService.EggRequired(data)
-	return Config.Eggs[data.Egg].growth
+	local points = GameService.Growth(data)
+	return Config.EggNextTierPoints(points) or math.max(points, 1)
 end
 
-function GameService.RebirthCost(data)
-	return Config.RebirthBaseCost * Config.RebirthCostGrowth ^ data.Rebirths
+-- Melhor ovo do inventário (maior tier, depois maior sorte, depois ovo mais avançado)
+function GameService.BestEgg(data)
+	local best, bestIndex
+	for i, e in ipairs(data.EggInv) do
+		if not best or e.tier > best.tier or (e.tier == best.tier and (e.luck > best.luck or (e.luck == best.luck and e.egg > best.egg))) then
+			best, bestIndex = e, i
+		end
+	end
+	return best, bestIndex
+end
+
+local function eggInvIndex(data, id)
+	for i, e in ipairs(data.EggInv) do
+		if e.id == id then
+			return e, i
+		end
+	end
+	return nil
+end
+
+-- Estado de uma chocadeira: "locked" | "empty" | "running" | "ready", entrada, segundos restantes
+function GameService.IncubatorState(data, slot)
+	slot = tonumber(slot)
+	if not slot or slot < 1 then
+		return "locked"
+	end
+	if slot > GameService.PenSlots(data) then
+		return "locked"
+	end
+	local entry = data.Incubators[tostring(slot)]
+	if not entry then
+		return "empty"
+	end
+	local remaining = math.max(0, entry.startedAt + entry.duration - os.time())
+	return remaining > 0 and "running" or "ready", entry, remaining
+end
+
+-- Lista das chocadeiras ocupadas para o cliente
+function GameService.IncubatorList(data)
+	local list = {}
+	for key, entry in pairs(data.Incubators) do
+		local slot = tonumber(key)
+		local remaining = math.max(0, entry.startedAt + entry.duration - os.time())
+		table.insert(list, {
+			slot = slot,
+			id = entry.id,
+			egg = entry.egg,
+			tier = entry.tier,
+			luck = entry.luck,
+			duration = entry.duration,
+			remaining = remaining,
+			ready = remaining <= 0,
+		})
+	end
+	table.sort(list, function(a, b)
+		return a.slot < b.slot
+	end)
+	return list
+end
+
+-- Primeira vez que morre para um boss? Marca e devolve true só na primeira.
+function GameService.ConsumeBossScare(player)
+	local data = S.Data.Get(player)
+	if not data or data.BossScareSeen then
+		return false
+	end
+	data.BossScareSeen = true
+	return true
 end
 
 ----------------------------------------------------------------------
@@ -199,8 +417,7 @@ end
 function GameService.UpdateStrength(player, data)
 	player:SetAttribute("Strength", data.Strength)
 	player:SetAttribute("TrainLevel", data.TrainLevel)
-	player:SetAttribute("TrainProgress", data.TrainProgress)
-	player:SetAttribute("TrainNeed", GameService.TrainNeed(data) or 0)
+	player:SetAttribute("TrainNextCost", GameService.TrainNextCost(data) or 0)
 	local stats = player:FindFirstChild("leaderstats")
 	local strength = stats and stats:FindFirstChild("💪 Força")
 	if strength then
@@ -212,8 +429,7 @@ end
 function GameService.UpdateSpeed(player, data)
 	player:SetAttribute("Speed", data.Speed)
 	player:SetAttribute("TreadLevel", data.TreadLevel)
-	player:SetAttribute("TreadProgress", data.TreadProgress)
-	player:SetAttribute("TreadNeed", GameService.TreadNeed(data) or 0)
+	player:SetAttribute("TreadNextCost", GameService.TreadNextCost(data) or 0)
 	GameService.ApplyWalkSpeed(player, data)
 end
 
@@ -226,6 +442,9 @@ local function updateEquippedAttribute(player, data)
 		end
 	end
 	player:SetAttribute("EquippedPets", table.concat(keys, ","))
+	local follower = petByUid(data, data.Following)
+	player:SetAttribute("Following", follower and tostring(follower.u) or "")
+	player:SetAttribute("FollowingKey", follower and follower.k or "")
 end
 
 function GameService.Sync(player)
@@ -241,14 +460,26 @@ function GameService.Sync(player)
 	updateLeaderstats(player, data)
 	updateEquippedAttribute(player, data)
 	S.Plot.Refresh(player)
+	local nest = GameService.NestInfo(data)
 	Remotes.Data:FireClient(player, {
 		Coins = data.Coins,
 		Axe = data.Axe,
 		Zones = data.Zones,
 		Eggs = data.Eggs,
 		Egg = data.Egg,
-		Growth = GameService.Growth(data),
-		EggRequired = GameService.EggRequired(data),
+		Growth = GameService.Growth(data), -- compatibilidade (= NestEgg.points)
+		EggRequired = GameService.EggRequired(data), -- compatibilidade (= NestEgg.nextTierPoints)
+		NestEgg = nest,
+		EggInv = data.EggInv,
+		EggInvMax = Config.EggInvMax,
+		Incubators = GameService.IncubatorList(data),
+		PenLevel = data.PenLevel,
+		PenMaxLevel = #Config.Pen.levels,
+		PenSlots = GameService.PenSlots(data),
+		PenPetCap = GameService.PenPetCap(data),
+		PenNextCost = GameService.PenNextCost(data),
+		PetsInPen = GameService.PetsInPen(data),
+		Following = data.Following,
 		Pets = data.Pets,
 		Equipped = data.Equipped,
 		Index = data.Index,
@@ -265,16 +496,18 @@ function GameService.Sync(player)
 		TrainLevel = data.TrainLevel,
 		TrainMaxLevel = #Config.Training.levels,
 		TrainGain = GameService.TrainGain(data),
-		TrainProgress = data.TrainProgress,
-		TrainNeed = GameService.TrainNeed(data),
+		TrainNextCost = GameService.TrainNextCost(data),
 		Speed = data.Speed,
 		TreadLevel = data.TreadLevel,
 		TreadMaxLevel = #Config.Treadmill.levels,
 		TreadGain = GameService.TreadGain(data),
-		TreadProgress = data.TreadProgress,
-		TreadNeed = GameService.TreadNeed(data),
+		TreadNextCost = GameService.TreadNextCost(data),
 		WalkBase = GameService.WalkBase(data),
 		ZoneStrength = Config.ZoneStrength,
+		ZoneSpeed = Config.ZoneSpeed,
+		NextZone = GameService.NextZone(data),
+		BossScareSeen = data.BossScareSeen,
+		ServerTime = os.time(),
 	})
 end
 
@@ -293,7 +526,7 @@ end
 
 local function spend(player, data, amount)
 	if data.Coins < amount then
-		GameService.Notify(player, "Moedas insuficientes! Faltam $" .. Format.Short(amount - data.Coins), Color3.fromRGB(255, 90, 90))
+		GameService.Notify(player, "Moedas insuficientes! Faltam $" .. Format.Short(amount - data.Coins), RED)
 		return false
 	end
 	data.Coins -= amount
@@ -395,38 +628,55 @@ function GameService.SimpleAxeHead(tool, handle, axeDef)
 	weld2.Parent = back
 end
 
+
 ----------------------------------------------------------------------
--- Frutas: alimentar e vender
+-- Frutas: alimentar o ovo (sem limite) e vender
 ----------------------------------------------------------------------
+local function nestPosition(player)
+	local plot = S.Plot.Get(player)
+	local egg = plot and plot.egg
+	if egg and egg:IsA("BasePart") then
+		return egg.Position + Vector3.new(0, 4, 0)
+	end
+	return nil
+end
+
 function GameService.Feed(player)
 	local data = S.Data.Get(player)
 	if not data then
 		return
 	end
 	if not S.Fruit.IsCarrying(player) then
-		GameService.Notify(player, "Corte uma árvore e traga a fruta até o ninho!", Color3.fromRGB(255, 220, 120))
-		return
-	end
-	local required = GameService.EggRequired(data)
-	if GameService.Growth(data) >= required then
-		GameService.Notify(player, "O ovo já está pronto! Aperte E para chocar.", Color3.fromRGB(255, 230, 80))
+		GameService.Notify(player, "Corte uma árvore e traga a fruta até o ninho!", YELLOW)
 		return
 	end
 	local info = S.Fruit.Consume(player)
 	if not info then
 		return
 	end
-	local amount = info.value * GameService.Mult(data)
-	local key = tostring(data.Egg)
-	data.Growth[key] = math.min(required, (data.Growth[key] or 0) + amount)
-	local plot = S.Plot.Get(player)
-	if plot then
-		Remotes.Effect:FireClient(player, "Growth", plot.egg.Position + Vector3.new(0, 4, 0), amount)
+	local nest = data.NestEgg
+	local oldTier = Config.EggTierFor(nest.points)
+	local gained = Config.EggPointsFor(nest.egg, info.zone, info.value) * GameService.Mult(data)
+	nest.points += gained
+	local newTier = Config.EggTierFor(nest.points)
+	local pos = nestPosition(player)
+	if pos then
+		Remotes.Effect:FireClient(player, "Growth", pos, gained)
+		Remotes.Effect:FireClient(player, "EggFeed", pos, newTier)
 	end
-	if data.Growth[key] >= required then
-		GameService.Notify(player, "🥚 Seu ovo está pronto para chocar!", Color3.fromRGB(120, 255, 120))
+	if newTier > oldTier then
+		local tierDef = Config.EggTiers[newTier]
+		if pos then
+			Remotes.Effect:FireClient(player, "EggTierUp", pos, newTier)
+		end
+		GameService.Notify(player, ("🥚 Seu ovo ficou %s! Continue alimentando ou recolha o ovo."):format(tierDef.name), tierDef.color)
 	end
 	GameService.Sync(player)
+end
+
+-- Compatibilidade: o antigo "chocar no ninho" agora recolhe o ovo
+function GameService.Hatch(player)
+	return GameService.RunAction(player, "CollectEgg")
 end
 
 function GameService.Sell(player)
@@ -435,7 +685,7 @@ function GameService.Sell(player)
 		return
 	end
 	if not S.Fruit.IsCarrying(player) then
-		GameService.Notify(player, "Você não está carregando nenhuma fruta.", Color3.fromRGB(255, 220, 120))
+		GameService.Notify(player, "Você não está carregando nenhuma fruta.", YELLOW)
 		return
 	end
 	local info = S.Fruit.Consume(player)
@@ -449,64 +699,50 @@ function GameService.Sell(player)
 end
 
 ----------------------------------------------------------------------
--- Chocar
+-- Chocar (sorteio com as chances do tier/sorte do ovo)
 ----------------------------------------------------------------------
-local function rollPet(eggIndex)
-	local egg = Config.Eggs[eggIndex]
-	local total = 0
-	for _, entry in ipairs(egg.pets) do
-		total += entry[2]
-	end
-	local r = math.random() * total
-	for _, entry in ipairs(egg.pets) do
-		r -= entry[2]
+local function rollPet(eggIndex, tier, luck)
+	local odds = Config.EggOdds(eggIndex, tier, luck)
+	local r = math.random() * 100
+	for _, entry in ipairs(odds) do
+		r -= entry.chance
 		if r <= 0 then
-			return entry[1]
+			return entry.key
 		end
 	end
-	return egg.pets[1][1]
+	return odds[#odds].key
 end
+GameService.RollPet = rollPet
 
-function GameService.Hatch(player)
-	local data = S.Data.Get(player)
-	if not data then
-		return
-	end
-	if GameService.Growth(data) < GameService.EggRequired(data) then
-		GameService.Notify(player, "O ovo ainda não está pronto.", Color3.fromRGB(255, 220, 120))
-		return
-	end
-	if #data.Pets >= Config.MaxPets then
-		GameService.Notify(player, "Inventário de pets cheio! Libere alguns pets.", Color3.fromRGB(255, 90, 90))
-		return
-	end
-	local key = rollPet(data.Egg)
+-- Cria o pet no inventário e avisa o cliente (Remotes.Hatched). Devolve key, uid.
+local function givePet(player, data, key, eggIndex, tier)
 	local uid = data.NextUid
 	data.NextUid += 1
 	table.insert(data.Pets, { u = uid, k = key })
 	local isNew = not data.Index[key]
 	data.Index[key] = true
-	data.Growth[tostring(data.Egg)] = 0
 	data.TotalHatched += 1
 	if #data.Equipped < Config.MaxEquipped then
 		table.insert(data.Equipped, uid)
 	end
-	S.Plot.PlayHatch(player)
-	Remotes.Hatched:FireClient(player, key, isNew, data.Egg)
-
+	if data.Following == nil then
+		data.Following = uid
+	end
+	Remotes.Hatched:FireClient(player, key, isNew, eggIndex, tier)
 	local def = Config.Pets[key]
 	if Config.Rarities[def.rarity].rank >= 4 then
 		for _, other in ipairs(Players:GetPlayers()) do
 			GameService.Notify(other, ("🌟 %s chocou um %s %s!"):format(player.DisplayName, def.rarity, def.name), Config.Rarities[def.rarity].color)
 		end
 	end
-	GameService.Sync(player)
+	return key, uid
 end
 
 ----------------------------------------------------------------------
 -- Ações vindas da interface
 ----------------------------------------------------------------------
 local Actions = {}
+GameService.Actions = Actions
 
 function Actions.BuyAxe(player, data, index)
 	local axe = Config.Axes[index]
@@ -527,17 +763,17 @@ function Actions.BuyAxe(player, data, index)
 	return true, "🪓 Comprou " .. axe.name .. "!"
 end
 
--- Zonas não são mais compradas: liberam sozinhas com a Força.
+-- Zonas não são compradas: liberam com Força E Velocidade.
 function Actions.BuyZone(player, data, index)
 	local zone = Config.Zones[index]
 	if not zone then
 		return false
 	end
-	local need = GameService.ZoneStrength(index)
-	if (data.Strength or 0) >= need then
+	local missing = GameService.ZoneMissing(data, index)
+	if not missing then
 		return true, "🌲 " .. zone.name .. " já está liberada!"
 	end
-	return false, ("💪 %s libera com %s de Força! Treine no Tronco de Treino da sua base."):format(zone.name, Format.Short(need))
+	return false, ("🔒 %s precisa de %s! Treine no tronco e corra na esteira da sua base."):format(zone.name, missing)
 end
 
 -- Procura no workspace.Plots o modelo do jogador com o atributo pedido
@@ -565,54 +801,180 @@ local function fireLevelUp(player, attribute, partName, level)
 	Remotes.Effect:FireClient(player, "LevelUp", pos + Vector3.new(0, 4, 0), level)
 end
 
--- Treino GRÁTIS: libera quando o progresso enche a barra
+-- Nível do treino: comprado com moedas
 function Actions.UpgradeTraining(player, data)
-	local need = GameService.TrainNeed(data)
-	if not need then
+	local cost = GameService.TrainNextCost(data)
+	if not cost then
 		return false, "🪓 Seu treino já está no nível máximo!"
 	end
-	if (data.TrainProgress or 0) < need then
-		return false, ("🪓 Treine mais! %s / %s"):format(Format.Short(data.TrainProgress or 0), Format.Short(need))
+	if not spend(player, data, cost) then
+		return false
 	end
 	data.TrainLevel += 1
-	data.TrainProgress = 0
 	fireLevelUp(player, "TrainingStump", nil, data.TrainLevel)
 	return true, ("🪓 Treino nível %d! Agora +%s 💪 por golpe."):format(data.TrainLevel, Format.Short(GameService.TrainGain(data)))
 end
 
--- Esteira GRÁTIS: mesma regra do treino
+-- Nível da esteira: comprado com moedas
 function Actions.UpgradeTreadmill(player, data)
-	local need = GameService.TreadNeed(data)
-	if not need then
+	local cost = GameService.TreadNextCost(data)
+	if not cost then
 		return false, "⚡ Sua esteira já está no nível máximo!"
 	end
-	if (data.TreadProgress or 0) < need then
-		return false, ("⚡ Corra mais na esteira! %s / %s"):format(Format.Short(data.TreadProgress or 0), Format.Short(need))
+	if not spend(player, data, cost) then
+		return false
 	end
 	data.TreadLevel += 1
-	data.TreadProgress = 0
 	fireLevelUp(player, "Treadmill", "Belt", data.TreadLevel)
 	return true, ("⚡ Esteira nível %d! Agora +%s ⚡ por passo."):format(data.TreadLevel, Format.Short(GameService.TreadGain(data)))
 end
 
-function Actions.BuyEgg(player, data, index)
-	local egg = Config.Eggs[index]
+-- Escolhe qual tipo de ovo fica no ninho (precisa da zona liberada).
+-- Se o ovo atual já tem pontos, a troca vale para o próximo ovo.
+function Actions.SelectEgg(player, data, index)
+	index = tonumber(index)
+	local egg = index and Config.Eggs[index]
 	if not egg then
 		return false
 	end
-	if data.Eggs[tostring(index)] then
-		data.Egg = index
+	if not data.Eggs[tostring(index)] then
+		local zone = Config.Zones[index]
+		local missing = GameService.ZoneMissing(data, index)
+		return false, ("🔒 %s libera junto com %s%s."):format(egg.name, zone and zone.name or "a zona", missing and (" (" .. missing .. ")") or "")
+	end
+	data.Egg = index
+	if (data.NestEgg.points or 0) <= 0 then
+		data.NestEgg.egg = index
 		return true, "🥚 " .. egg.name .. " no ninho!"
 	end
-	if not data.Eggs[tostring(index - 1)] then
-		return false, "Compre o ovo anterior primeiro."
+	return true, "🥚 O próximo ovo do ninho será " .. egg.name .. "."
+end
+
+-- Compatibilidade: ovos não são mais comprados
+Actions.BuyEgg = Actions.SelectEgg
+
+-- Recolhe o ovo do ninho para o inventário (um ovo novo e vazio aparece)
+function Actions.CollectEgg(player, data)
+	local nest = data.NestEgg
+	if (nest.points or 0) <= 0 then
+		return false, "🍎 Alimente o ovo com frutas antes de recolher!"
 	end
-	if not spend(player, data, egg.price) then
+	if #data.EggInv >= Config.EggInvMax then
+		return false, ("🥚 Inventário de ovos cheio (%d)! Coloque ovos nas chocadeiras."):format(Config.EggInvMax)
+	end
+	local tier, luck = Config.EggTierFor(nest.points)
+	local id = "e" .. data.NextEggId
+	data.NextEggId += 1
+	table.insert(data.EggInv, { id = id, egg = nest.egg, tier = tier, luck = luck })
+	data.NestEgg = { egg = data.Egg, points = 0 }
+	local pos = nestPosition(player)
+	if pos then
+		Remotes.Effect:FireClient(player, "EggCollect", pos, tier)
+	end
+	if S.Plot.PlayCollect then
+		task.spawn(S.Plot.PlayCollect, player)
+	end
+	local tierDef = Config.EggTiers[tier]
+	return true, ("🥚 Recolheu %s %s! Coloque numa chocadeira do cercado."):format(Config.Eggs[nest.egg].name, tierDef.name)
+end
+
+-- Coloca um ovo do inventário numa chocadeira. slot nil/0 = primeira livre;
+-- eggId nil/"" = melhor ovo (maior tier).
+function Actions.PlaceEgg(player, data, slot, eggId)
+	slot = tonumber(slot)
+	if not slot or slot < 1 then
+		slot = nil
+		for i = 1, GameService.PenSlots(data) do
+			if not data.Incubators[tostring(i)] then
+				slot = i
+				break
+			end
+		end
+		if not slot then
+			return false, "🥚 Todas as chocadeiras estão ocupadas! Melhore o cercado para ter mais."
+		end
+	end
+	slot = math.floor(slot)
+	local state = GameService.IncubatorState(data, slot)
+	if state == "locked" then
+		local cost = GameService.PenNextCost(data)
+		return false, cost and ("🔒 Chocadeira trancada! Melhore o cercado por $%s."):format(Format.Short(cost)) or "🔒 Chocadeira trancada!"
+	end
+	if state ~= "empty" then
+		return false, "🥚 Essa chocadeira já tem um ovo."
+	end
+	local entry, index
+	if eggId ~= nil and eggId ~= "" and eggId ~= 0 then
+		entry, index = eggInvIndex(data, tostring(eggId))
+	else
+		entry, index = GameService.BestEgg(data)
+	end
+	if not entry then
+		return false, "🥚 Você não tem ovos! Alimente o ovo do ninho e recolha."
+	end
+	table.remove(data.EggInv, index)
+	local duration = Config.EggTierHatchTime[entry.tier] or Config.EggTierHatchTime[#Config.EggTierHatchTime]
+	data.Incubators[tostring(slot)] = {
+		id = entry.id,
+		egg = entry.egg,
+		tier = entry.tier,
+		luck = entry.luck,
+		startedAt = os.time(),
+		duration = duration,
+	}
+	return true, ("🥚 %s %s chocando! Pronto em %s."):format(Config.Eggs[entry.egg].name, Config.EggTiers[entry.tier].name, Format.Time(duration))
+end
+
+-- Choca o ovo de uma chocadeira (só com o tempo terminado)
+function Actions.HatchSlot(player, data, slot)
+	slot = tonumber(slot)
+	local state, entry, remaining = GameService.IncubatorState(data, slot)
+	if state == "locked" or state == "empty" then
 		return false
 	end
-	data.Eggs[tostring(index)] = true
-	data.Egg = index
-	return true, "🥚 Comprou " .. egg.name .. "!"
+	if state == "running" then
+		return false, "⏳ Ainda falta " .. Format.Time(remaining) .. " para chocar."
+	end
+	if #data.Pets >= Config.MaxPets then
+		return false, "Inventário de pets cheio! Libere alguns pets."
+	end
+	data.Incubators[tostring(math.floor(slot))] = nil
+	local key = rollPet(entry.egg, entry.tier, entry.luck)
+	givePet(player, data, key, entry.egg, entry.tier)
+	if S.Plot.PlayHatch then
+		task.spawn(S.Plot.PlayHatch, player, math.floor(slot))
+	end
+	return true
+end
+
+-- Melhora o cercado (mais chocadeiras e mais pets farmando)
+function Actions.UpgradePen(player, data)
+	local cost = GameService.PenNextCost(data)
+	if not cost then
+		return false, "🏡 Seu cercado já está no nível máximo!"
+	end
+	if not spend(player, data, cost) then
+		return false
+	end
+	data.PenLevel += 1
+	fireLevelUp(player, "Pen", "PenFloor", data.PenLevel)
+	local def = GameService.PenDef(data)
+	return true, ("🏡 Cercado nível %d! %d chocadeiras e %d pets farmando."):format(data.PenLevel, def.slots, def.pets)
+end
+
+-- Escolhe o pet que acompanha o jogador (nil/0/"" = nenhum)
+function Actions.FollowPet(player, data, uid)
+	uid = tonumber(uid)
+	if not uid or uid == 0 then
+		data.Following = nil
+		return true
+	end
+	local pet = petByUid(data, uid)
+	if not pet then
+		return false
+	end
+	data.Following = uid
+	return true, "🐾 " .. Config.Pets[pet.k].name .. " está te acompanhando!"
 end
 
 function Actions.Equip(player, data, uid)
@@ -665,6 +1027,9 @@ function Actions.DeletePet(player, data, uid)
 	if equipped then
 		table.remove(data.Equipped, ei)
 	end
+	if data.Following == uid then
+		data.Following = nil
+	end
 	table.remove(data.Pets, index)
 	local refund = Config.Pets[pet.k].cps * Config.DeletePetRefund * GameService.Mult(data)
 	data.Coins += refund
@@ -701,39 +1066,64 @@ function Actions.Rebirth(player, data)
 	S.Fruit.Drop(player)
 	GameService.GiveAxe(player)
 	S.Plot.TeleportHome(player)
-	return true, ("♻️ Renasceu! Bônus agora x%s (Força, Velocidade, treino e esteira zerados, pets mantidos)"):format(tostring(GameService.Mult(data)))
+	return true, ("♻️ Renasceu! Bônus agora x%s (Força, Velocidade, treino e esteira zerados; pets, ovos e cercado mantidos)"):format(tostring(GameService.Mult(data)))
+end
+
+local function validArg(v)
+	local t = type(v)
+	return v == nil or t == "number" and v == v or (t == "string" and #v <= 40)
 end
 
 -- Executa uma ação (como se viesse da interface): avisa o resultado e sincroniza.
-function GameService.RunAction(player, action, arg)
+function GameService.RunAction(player, action, arg, arg2)
 	local handler = Actions[action]
 	local data = S.Data.Get(player)
 	if not handler or not data then
 		return false
 	end
-	local ok, message = handler(player, data, arg)
+	local ok, message = handler(player, data, arg, arg2)
 	if message then
-		GameService.Notify(player, message, ok and Color3.fromRGB(120, 255, 120) or Color3.fromRGB(255, 120, 120))
+		GameService.Notify(player, message, ok and GREEN or Color3.fromRGB(255, 120, 120))
 	end
 	GameService.Sync(player)
 	return ok
 end
 
+-- Avisa quando um ovo termina de chocar (uma vez por ovo, enquanto o jogador está no servidor)
+local readyNotified = setmetatable({}, { __mode = "k" }) -- [entry] = true
+local function checkIncubators()
+	for player, data in pairs(S.Data.All()) do
+		if player.Parent and type(data.Incubators) == "table" then
+			local changed = false
+			for _, entry in pairs(data.Incubators) do
+				if not readyNotified[entry] and os.time() >= entry.startedAt + entry.duration then
+					readyNotified[entry] = true
+					changed = true
+					GameService.Notify(player, ("🐣 %s %s pronto para chocar! Vá ao cercado."):format(Config.Eggs[entry.egg].name, Config.EggTiers[entry.tier].name), GREEN)
+				end
+			end
+			if changed then
+				GameService.Sync(player)
+			end
+		end
+	end
+end
+
 function GameService.Init(services)
 	S = services
 
-	Remotes.Action.OnServerInvoke = function(player, action, arg)
+	Remotes.Action.OnServerInvoke = function(player, action, arg, arg2)
 		local handler = Actions[action]
 		local data = S.Data.Get(player)
 		if type(action) ~= "string" or not handler or not data then
 			return false
 		end
-		if arg ~= nil and type(arg) ~= "number" then
+		if not validArg(arg) or not validArg(arg2) then
 			return false
 		end
-		local ok, message = handler(player, data, arg)
+		local ok, message = handler(player, data, arg, arg2)
 		if message then
-			GameService.Notify(player, message, ok and Color3.fromRGB(120, 255, 120) or Color3.fromRGB(255, 120, 120))
+			GameService.Notify(player, message, ok and GREEN or Color3.fromRGB(255, 120, 120))
 		end
 		GameService.Sync(player)
 		return ok
@@ -759,6 +1149,16 @@ function GameService.Init(services)
 		task.spawn(hookPlayer, player)
 	end
 
+	task.spawn(function()
+		while true do
+			task.wait(1)
+			local ok, err = pcall(checkIncubators)
+			if not ok then
+				warn("[Game] " .. tostring(err))
+			end
+		end
+	end)
+
 	-- Barracas da praça
 	local prompts = S.MapRefs.Prompts
 	prompts.Sell.Triggered:Connect(function(player)
@@ -774,7 +1174,7 @@ function GameService.Init(services)
 		local data = S.Data.Get(player)
 		if data then
 			local ok, message = Actions.ClaimGift(player, data)
-			GameService.Notify(player, message, ok and Color3.fromRGB(120, 255, 120) or Color3.fromRGB(255, 220, 120))
+			GameService.Notify(player, message, ok and GREEN or YELLOW)
 			GameService.Sync(player)
 		end
 	end)

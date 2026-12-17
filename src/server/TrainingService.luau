@@ -1,6 +1,6 @@
 --!nocheck
 -- Treino de Força: golpear o Tronco de Treino do seu terreno dá 💪 Força (GRÁTIS).
--- Cada golpe também enche TrainProgress; com a barra cheia o treino melhora de graça.
+-- Os níveis do tronco (Força por golpe) são comprados com moedas (GameService).
 -- Reaproveita o remote Chop (o cliente manda o modelo do tronco no lugar de uma árvore).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -99,21 +99,13 @@ function TrainingService.Hit(player, target)
 	lastHit[player] = now
 
 	local gain = S.Game.TrainGain(data)
-	local wasReady = S.Game.TrainReady(data)
 	data.Strength += gain
-	data.TrainProgress = (data.TrainProgress or 0) + gain
 	S.Game.UpdateStrength(player, data)
-	local becameReady = not wasReady and S.Game.TrainReady(data)
-	if becameReady then
-		S.Game.Notify(player, "🪓 Treino pronto para melhorar — GRÁTIS!", Color3.fromRGB(120, 255, 120))
-	end
 
-	-- novas zonas liberadas?
+	-- novas zonas liberadas? (precisam de Força E Velocidade)
 	local unlocked = S.Game.SyncZones(data)
-	for _, zoneIndex in ipairs(unlocked) do
-		S.Game.Notify(player, ("🌲 %s liberada! Você já tem Força para cortar lá."):format(Config.Zones[zoneIndex].name), Color3.fromRGB(120, 255, 120))
-	end
-	if #unlocked > 0 or becameReady then
+	S.Game.NotifyUnlocked(player, unlocked)
+	if #unlocked > 0 then
 		S.Game.Sync(player)
 	else
 		scheduleSync(player)

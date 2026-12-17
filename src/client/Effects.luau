@@ -248,24 +248,38 @@ function Effects.Handle(kind, position, amount, ui)
 		task.delay(0.12, play, "LevelUp2", "rbxasset://sounds/electronicpingshort.wav", 0.5, 0.82)
 		task.delay(0.24, play, "LevelUp3", "rbxasset://sounds/electronicpingshort.wav", 0.5, 1.1)
 	elseif kind == "EggFeed" and position then
-		-- brilho pequeno + "+N" no ovo (amount = pontos ganhos ou novo nível do ovo)
-		local n = amount
-		local tierIndex = nil
+		-- brilho pequeno na cor do nível do ovo. amount = nível novo (número) ou { points, tier };
+		-- o "+N 🥚" vem do efeito "Growth" (ou daqui, se vierem pontos numa tabela)
+		local tierIndex, points = amount, nil
 		if type(amount) == "table" then
-			n = amount.points or amount.amount or amount.gain
-			tierIndex = amount.tier
+			tierIndex, points = amount.tier, amount.points or amount.gain
 		end
 		local _, tierColor = eggTierInfo(tierIndex, ui)
-		floatingText(position + Vector3.new(0, 2, 0), "+" .. Format.Short(tonumber(n) or 0) .. " 🥚", Color3.fromRGB(150, 255, 150), {
-			pop = 1.8,
-			hold = 0.04,
-			size = 180,
-			rise = 4.5,
-			life = 1,
-			spread = 1.2,
+		if points then
+			floatingText(position + Vector3.new(0, 2, 0), "+" .. Format.Short(tonumber(points) or 0) .. " 🥚", Color3.fromRGB(150, 255, 150), {
+				pop = 1.8,
+				hold = 0.04,
+				size = 180,
+				rise = 4.5,
+				life = 1,
+				spread = 1.2,
+			})
+		end
+		burst(position + Vector3.new(0, 1, 0), tierColor, 14)
+		burst(position + Vector3.new(0, 2.5, 0), Color3.new(1, 1, 1), 6)
+	elseif kind == "EggCollect" and position then
+		local tier, color = eggTierInfo(amount, ui)
+		floatingText(position + Vector3.new(0, 3, 0), "🥚 " .. tier .. " recolhido!", color, {
+			pop = 2.4,
+			hold = 0.1,
+			size = 280,
+			rise = 6,
+			life = 1.6,
+			stroke = 3.5,
+			spread = 0.3,
 		})
-		burst(position + Vector3.new(0, 1, 0), tierColor, 12)
-		playCoin()
+		burst(position + Vector3.new(0, 1, 0), color, 30)
+		play("EggCollect", "rbxasset://sounds/electronicpingshort.wav", 0.5, 0.9)
 	elseif kind == "EggTierUp" and position then
 		-- explosão grande na cor do nível + nome do nível
 		local tier, color = eggTierInfo(type(amount) == "table" and amount.tier or amount, ui)
