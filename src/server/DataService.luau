@@ -36,6 +36,10 @@ local function defaultData()
 		TotalHatched = 0,
 		Strength = 0, -- 💪 Força (libera zonas e aumenta o dano)
 		TrainLevel = 1, -- nível do Tronco de Treino
+		TrainProgress = 0, -- Força ganha desde o nível atual do treino
+		Speed = 0, -- ⚡ Velocidade (sobe na esteira)
+		TreadLevel = 1, -- nível da Esteira
+		TreadProgress = 0, -- Velocidade ganha desde o nível atual da esteira
 	}
 end
 
@@ -103,6 +107,20 @@ local function reconcile(data, template)
 		data.TrainLevel = 1
 	end
 	data.TrainLevel = math.clamp(math.floor(data.TrainLevel), 1, maxTrain)
+	local function nonNegative(field)
+		local v = data[field]
+		if type(v) ~= "number" or v ~= v or v < 0 or v == math.huge then
+			data[field] = 0
+		end
+	end
+	nonNegative("TrainProgress")
+	nonNegative("Speed")
+	nonNegative("TreadProgress")
+	local maxTread = Config.Treadmill and #Config.Treadmill.levels or 1
+	if type(data.TreadLevel) ~= "number" or data.TreadLevel ~= data.TreadLevel then
+		data.TreadLevel = 1
+	end
+	data.TreadLevel = math.clamp(math.floor(data.TreadLevel), 1, maxTread)
 	-- zonas acompanham a Força (o cliente ainda lê data.Zones)
 	if Config.ZoneStrength then
 		for i, need in ipairs(Config.ZoneStrength) do

@@ -521,22 +521,70 @@ Config.ZoneTreeHP = { 10, 800, 60000, 2500000 }
 Config.AxeTrainMult = { 1, 1.5, 2, 3, 5, 8, 12, 20 }
 
 -- Força por golpe no tronco = nível.gain * AxeTrainMult * renasc. * (1 + poder dos pets)
+-- O treino é GRÁTIS: cada golpe soma a Força ganha em TrainProgress; quando
+-- TrainProgress >= need, o jogador melhora o tronco de graça (need = nil no máximo).
+-- Com ~2.5 golpes/s e machado de madeira, cada nível leva ~1 a 6 min
+-- (bem menos com machados melhores e pets). Zona 2 ~3 min, zona 3 ~12 min, zona 4 ~33 min.
 Config.Training = {
 	cooldown = 0.35,
 	range = 14,
 	levels = {
-		{ gain = 1, cost = 0 },
-		{ gain = 2, cost = 100 },
-		{ gain = 4, cost = 400 },
-		{ gain = 7, cost = 1500 },
-		{ gain = 12, cost = 5000 },
-		{ gain = 20, cost = 15000 },
-		{ gain = 35, cost = 50000 },
-		{ gain = 60, cost = 150000 },
-		{ gain = 100, cost = 500000 },
-		{ gain = 170, cost = 1500000 },
+		{ gain = 1, need = 150 },
+		{ gain = 2, need = 500 },
+		{ gain = 4, need = 1300 },
+		{ gain = 7, need = 3000 },
+		{ gain = 12, need = 6500 },
+		{ gain = 20, need = 13000 },
+		{ gain = 35, need = 26000 },
+		{ gain = 60, need = 52000 },
+		{ gain = 100, need = 100000 },
+		{ gain = 170, need = nil },
 	},
 }
+
+----------------------------------------------------------------------
+-- Velocidade e Esteira
+-- Correr na esteira da base dá ⚡ Velocidade a cada `tick` segundos
+-- (gain * renasc.). Melhorias da esteira são GRÁTIS, como o treino.
+-- O personagem começa LENTO (10) e chega a ~20 em ~3 min de esteira,
+-- ~27 em ~6 min, ~34 em ~11 min e 36 (máximo) em ~17 min.
+----------------------------------------------------------------------
+Config.Treadmill = {
+	tick = 0.5,
+	levels = {
+		{ gain = 1, need = 60 },
+		{ gain = 2, need = 240 },
+		{ gain = 3, need = 600 },
+		{ gain = 5, need = 1400 },
+		{ gain = 8, need = 3000 },
+		{ gain = 12, need = 6000 },
+		{ gain = 18, need = 11000 },
+		{ gain = 26, need = nil },
+	},
+}
+
+Config.BaseWalkSpeed = 10
+Config.MaxWalkSpeed = 36
+Config.WalkSpeedK = 1500 -- Velocidade em que se ganha metade dos +28
+
+-- WalkSpeed a partir da Velocidade: 10 com 0, retornos decrescentes, máximo 36
+function Config.WalkSpeedFor(speed)
+	speed = math.max(0, tonumber(speed) or 0)
+	local walk = Config.BaseWalkSpeed + 28 * speed / (speed + Config.WalkSpeedK)
+	return math.floor(math.min(Config.MaxWalkSpeed, walk) * 10 + 0.5) / 10
+end
+
+-- Correr (Shift) = WalkBase + SprintBonus
+Config.SprintBonus = 6
+
+-- Velocidade base dos bosses por zona (sobe até +15% numa perseguição longa)
+--   zona 1 (11 -> 12.7): foge correndo desde o começo (10 + 6 = 16)
+--   zona 2 (18 -> 20.7): precisa andar ~15+ (Velocidade ~330)
+--   zona 3 (26 -> 29.9): precisa andar ~24+ (Velocidade ~1500)
+--   zona 4 (34 -> 39.1): precisa andar ~33+ (Velocidade ~7100)
+Config.BossSpeed = { 11, 18, 26, 34 }
+Config.BossRamp = 0.15 -- +15% no máximo
+Config.BossRampTime = 8 -- segundos de perseguição contínua até o máximo
 
 return Config
 ]]></string>
@@ -1589,6 +1637,14 @@ local function faceToward(boss, point, dt)
 	end
 end
 
+-- velocidade base vem de Config.BossSpeed[zona]; sobe até +BossRamp em BossRampTime segundos
+local function chaseSpeed(boss)
+	local base = (Config.BossSpeed and Config.BossSpeed[boss.zoneIndex]) or boss.def.speed
+	local ramp = Config.BossRamp or 0.15
+	local rampTime = Config.BossRampTime or 8
+	return base * (1 + ramp * math.clamp((boss.chaseTime or 0) / rampTime, 0, 1))
+end
+
 local function updateBoss(boss, dt, t)
 	local zone = zoneOf(boss)
 	if not zone then
@@ -1598,6 +1654,12 @@ local function updateBoss(boss, dt, t)
 	refreshAggro(boss)
 
 	local hasAggro = next(boss.aggro) ~= nil
+	-- perseguição contínua deixa o boss mais rápido (zera quando ele desiste)
+	if hasAggro then
+		boss.chaseTime = (boss.chaseTime or 0) + dt
+	else
+		boss.chaseTime = 0
+	end
 	local state = boss.state
 	if (state == "chase" or state == "wake" or state == "stun") and not hasAggro then
 		setState(boss, "return")
@@ -1634,7 +1696,7 @@ local function updateBoss(boss, dt, t)
 		local root = boss.target and characterRoot(boss.target)
 		if root then
 			local remaining
-			remaining, speedNow = stepToward(boss, root.Position, boss.def.speed, dt)
+			remaining, speedNow = stepToward(boss, root.Position, chaseSpeed(boss), dt)
 			local reach = (flat(root.Position) - flat(boss.pos)).Magnitude
 			if reach <= HIT_RANGE * boss.def.scale then
 				local victim = boss.target
@@ -1809,6 +1871,10 @@ local function defaultData()
 		TotalHatched = 0,
 		Strength = 0, -- 💪 Força (libera zonas e aumenta o dano)
 		TrainLevel = 1, -- nível do Tronco de Treino
+		TrainProgress = 0, -- Força ganha desde o nível atual do treino
+		Speed = 0, -- ⚡ Velocidade (sobe na esteira)
+		TreadLevel = 1, -- nível da Esteira
+		TreadProgress = 0, -- Velocidade ganha desde o nível atual da esteira
 	}
 end
 
@@ -1876,6 +1942,20 @@ local function reconcile(data, template)
 		data.TrainLevel = 1
 	end
 	data.TrainLevel = math.clamp(math.floor(data.TrainLevel), 1, maxTrain)
+	local function nonNegative(field)
+		local v = data[field]
+		if type(v) ~= "number" or v ~= v or v < 0 or v == math.huge then
+			data[field] = 0
+		end
+	end
+	nonNegative("TrainProgress")
+	nonNegative("Speed")
+	nonNegative("TreadProgress")
+	local maxTread = Config.Treadmill and #Config.Treadmill.levels or 1
+	if type(data.TreadLevel) ~= "number" or data.TreadLevel ~= data.TreadLevel then
+		data.TreadLevel = 1
+	end
+	data.TreadLevel = math.clamp(math.floor(data.TreadLevel), 1, maxTread)
 	-- zonas acompanham a Força (o cliente ainda lê data.Zones)
 	if Config.ZoneStrength then
 		for i, need in ipairs(Config.ZoneStrength) do
@@ -2376,9 +2456,65 @@ function GameService.TrainGain(data)
 	return level.gain * axeMult * GameService.Mult(data) * (1 + GameService.PetPower(data))
 end
 
+-- Progresso necessário para liberar o próximo nível do treino (nil no máximo)
+function GameService.TrainNeed(data)
+	local level = Config.Training.levels[data.TrainLevel]
+	if not level or not Config.Training.levels[data.TrainLevel + 1] then
+		return nil
+	end
+	return level.need
+end
+
+-- OBSOLETO (o treino não custa mais moedas): mantido só para não quebrar código antigo
 function GameService.TrainNextCost(data)
-	local nextLevel = Config.Training.levels[data.TrainLevel + 1]
-	return nextLevel and nextLevel.cost or nil
+	return GameService.TrainNeed(data) and 0 or nil
+end
+
+function GameService.TrainReady(data)
+	local need = GameService.TrainNeed(data)
+	return need ~= nil and (data.TrainProgress or 0) >= need
+end
+
+----------------------------------------------------------------------
+-- Velocidade e esteira
+----------------------------------------------------------------------
+-- ⚡ Velocidade ganha por tick na esteira (com o bônus de renascimento)
+function GameService.TreadGain(data)
+	local level = Config.Treadmill.levels[data.TreadLevel] or Config.Treadmill.levels[1]
+	return level.gain * GameService.Mult(data)
+end
+
+function GameService.TreadNeed(data)
+	local level = Config.Treadmill.levels[data.TreadLevel]
+	if not level or not Config.Treadmill.levels[data.TreadLevel + 1] then
+		return nil
+	end
+	return level.need
+end
+
+function GameService.TreadReady(data)
+	local need = GameService.TreadNeed(data)
+	return need ~= nil and (data.TreadProgress or 0) >= need
+end
+
+function GameService.WalkBase(data)
+	return Config.WalkSpeedFor(data.Speed or 0)
+end
+
+-- Aplica WalkBase no Humanoid (só quando muda, para não atrapalhar o Shift do cliente)
+function GameService.ApplyWalkSpeed(player, data)
+	data = data or S.Data.Get(player)
+	if not data then
+		return
+	end
+	local walk = GameService.WalkBase(data)
+	player:SetAttribute("WalkBase", walk)
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if humanoid and humanoid:GetAttribute("AppliedWalkBase") ~= walk then
+		humanoid:SetAttribute("AppliedWalkBase", walk)
+		humanoid.WalkSpeed = walk
+	end
 end
 
 -- Recalcula data.Zones a partir da Força. Devolve a lista de zonas recém-liberadas.
@@ -2438,11 +2574,22 @@ end
 function GameService.UpdateStrength(player, data)
 	player:SetAttribute("Strength", data.Strength)
 	player:SetAttribute("TrainLevel", data.TrainLevel)
+	player:SetAttribute("TrainProgress", data.TrainProgress)
+	player:SetAttribute("TrainNeed", GameService.TrainNeed(data) or 0)
 	local stats = player:FindFirstChild("leaderstats")
 	local strength = stats and stats:FindFirstChild("💪 Força")
 	if strength then
 		strength.Value = Format.Short(data.Strength)
 	end
+end
+
+-- Atualização leve da Velocidade (a cada tick na esteira)
+function GameService.UpdateSpeed(player, data)
+	player:SetAttribute("Speed", data.Speed)
+	player:SetAttribute("TreadLevel", data.TreadLevel)
+	player:SetAttribute("TreadProgress", data.TreadProgress)
+	player:SetAttribute("TreadNeed", GameService.TreadNeed(data) or 0)
+	GameService.ApplyWalkSpeed(player, data)
 end
 
 local function updateEquippedAttribute(player, data)
@@ -2464,8 +2611,8 @@ function GameService.Sync(player)
 	GameService.SyncZones(data)
 	player:SetAttribute("Coins", data.Coins)
 	player:SetAttribute("CPS", GameService.CPS(data))
-	player:SetAttribute("Strength", data.Strength)
-	player:SetAttribute("TrainLevel", data.TrainLevel)
+	GameService.UpdateStrength(player, data)
+	GameService.UpdateSpeed(player, data)
 	updateLeaderstats(player, data)
 	updateEquippedAttribute(player, data)
 	S.Plot.Refresh(player)
@@ -2493,7 +2640,15 @@ function GameService.Sync(player)
 		TrainLevel = data.TrainLevel,
 		TrainMaxLevel = #Config.Training.levels,
 		TrainGain = GameService.TrainGain(data),
-		TrainNextCost = GameService.TrainNextCost(data),
+		TrainProgress = data.TrainProgress,
+		TrainNeed = GameService.TrainNeed(data),
+		Speed = data.Speed,
+		TreadLevel = data.TreadLevel,
+		TreadMaxLevel = #Config.Treadmill.levels,
+		TreadGain = GameService.TreadGain(data),
+		TreadProgress = data.TreadProgress,
+		TreadNeed = GameService.TreadNeed(data),
+		WalkBase = GameService.WalkBase(data),
 		ZoneStrength = Config.ZoneStrength,
 	})
 end
@@ -2760,16 +2915,59 @@ function Actions.BuyZone(player, data, index)
 	return false, ("💪 %s libera com %s de Força! Treine no Tronco de Treino da sua base."):format(zone.name, Format.Short(need))
 end
 
+-- Procura no workspace.Plots o modelo do jogador com o atributo pedido
+local function findOwnedModel(player, attribute)
+	local plots = workspace:FindFirstChild("Plots")
+	if not plots then
+		return nil
+	end
+	for _, inst in ipairs(plots:GetDescendants()) do
+		if inst:IsA("Model") and inst:GetAttribute(attribute) and inst:GetAttribute("Owner") == player.UserId then
+			return inst
+		end
+	end
+	return nil
+end
+GameService.FindOwnedModel = findOwnedModel
+
+local function fireLevelUp(player, attribute, partName, level)
+	local model = findOwnedModel(player, attribute)
+	if not model then
+		return
+	end
+	local part = (partName and model:FindFirstChild(partName, true)) or model.PrimaryPart
+	local pos = part and part:IsA("BasePart") and part.Position or model:GetPivot().Position
+	Remotes.Effect:FireClient(player, "LevelUp", pos + Vector3.new(0, 4, 0), level)
+end
+
+-- Treino GRÁTIS: libera quando o progresso enche a barra
 function Actions.UpgradeTraining(player, data)
-	local nextLevel = Config.Training.levels[data.TrainLevel + 1]
-	if not nextLevel then
+	local need = GameService.TrainNeed(data)
+	if not need then
 		return false, "🪓 Seu treino já está no nível máximo!"
 	end
-	if not spend(player, data, nextLevel.cost) then
-		return false
+	if (data.TrainProgress or 0) < need then
+		return false, ("🪓 Treine mais! %s / %s"):format(Format.Short(data.TrainProgress or 0), Format.Short(need))
 	end
 	data.TrainLevel += 1
+	data.TrainProgress = 0
+	fireLevelUp(player, "TrainingStump", nil, data.TrainLevel)
 	return true, ("🪓 Treino nível %d! Agora +%s 💪 por golpe."):format(data.TrainLevel, Format.Short(GameService.TrainGain(data)))
+end
+
+-- Esteira GRÁTIS: mesma regra do treino
+function Actions.UpgradeTreadmill(player, data)
+	local need = GameService.TreadNeed(data)
+	if not need then
+		return false, "⚡ Sua esteira já está no nível máximo!"
+	end
+	if (data.TreadProgress or 0) < need then
+		return false, ("⚡ Corra mais na esteira! %s / %s"):format(Format.Short(data.TreadProgress or 0), Format.Short(need))
+	end
+	data.TreadLevel += 1
+	data.TreadProgress = 0
+	fireLevelUp(player, "Treadmill", "Belt", data.TreadLevel)
+	return true, ("⚡ Esteira nível %d! Agora +%s ⚡ por passo."):format(data.TreadLevel, Format.Short(GameService.TreadGain(data)))
 end
 
 function Actions.BuyEgg(player, data, index)
@@ -2871,10 +3069,14 @@ function Actions.Rebirth(player, data)
 	data.Zones = { ["1"] = true }
 	data.Strength = 0
 	data.TrainLevel = 1
+	data.TrainProgress = 0
+	data.Speed = 0
+	data.TreadLevel = 1
+	data.TreadProgress = 0
 	S.Fruit.Drop(player)
 	GameService.GiveAxe(player)
 	S.Plot.TeleportHome(player)
-	return true, ("♻️ Renasceu! Bônus agora x%s (Força e treino zerados, pets mantidos)"):format(tostring(GameService.Mult(data)))
+	return true, ("♻️ Renasceu! Bônus agora x%s (Força, Velocidade, treino e esteira zerados, pets mantidos)"):format(tostring(GameService.Mult(data)))
 end
 
 -- Executa uma ação (como se viesse da interface): avisa o resultado e sincroniza.
@@ -2910,6 +3112,26 @@ function GameService.Init(services)
 		end
 		GameService.Sync(player)
 		return ok
+	end
+
+	-- WalkSpeed vem da ⚡ Velocidade (o personagem começa lento)
+	local function hookPlayer(player)
+		player.CharacterAdded:Connect(function(character)
+			local humanoid = character:WaitForChild("Humanoid", 10)
+			if humanoid then
+				humanoid:SetAttribute("AppliedWalkBase", nil)
+				GameService.ApplyWalkSpeed(player)
+			end
+		end)
+		local character = player.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if humanoid then
+			GameService.ApplyWalkSpeed(player)
+		end
+	end
+	Players.PlayerAdded:Connect(hookPlayer)
+	for _, player in ipairs(Players:GetPlayers()) do
+		task.spawn(hookPlayer, player)
 	end
 
 	-- Barracas da praça
@@ -2959,6 +3181,7 @@ local PlotService = require(Server.PlotService)
 local GameService = require(Server.GameService)
 local BossService = require(Server.BossService)
 local TrainingService = require(Server.TrainingService)
+local TreadmillService = require(Server.TreadmillService)
 
 local services = {
 	Data = DataService,
@@ -2969,6 +3192,7 @@ local services = {
 	Game = GameService,
 	Boss = BossService,
 	Training = TrainingService,
+	Treadmill = TreadmillService,
 }
 
 services.MapRefs = MapBuilder.Build()
@@ -2978,6 +3202,7 @@ TreeService.Init(services)
 BossService.Init(services)
 GameService.Init(services)
 TrainingService.Init(services)
+TreadmillService.Init(services)
 
 local function setupLeaderstats(player)
 	local stats = Instance.new("Folder")
@@ -4741,7 +4966,8 @@ return PlotService
         <Properties>
           <string name="Name">TrainingService</string>
           <string name="Source"><![CDATA[--!nocheck
--- Treino de Força: golpear o Tronco de Treino do seu terreno dá 💪 Força.
+-- Treino de Força: golpear o Tronco de Treino do seu terreno dá 💪 Força (GRÁTIS).
+-- Cada golpe também enche TrainProgress; com a barra cheia o treino melhora de graça.
 -- Reaproveita o remote Chop (o cliente manda o modelo do tronco no lugar de uma árvore).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -4840,15 +5066,21 @@ function TrainingService.Hit(player, target)
 	lastHit[player] = now
 
 	local gain = S.Game.TrainGain(data)
+	local wasReady = S.Game.TrainReady(data)
 	data.Strength += gain
+	data.TrainProgress = (data.TrainProgress or 0) + gain
 	S.Game.UpdateStrength(player, data)
+	local becameReady = not wasReady and S.Game.TrainReady(data)
+	if becameReady then
+		S.Game.Notify(player, "🪓 Treino pronto para melhorar — GRÁTIS!", Color3.fromRGB(120, 255, 120))
+	end
 
 	-- novas zonas liberadas?
 	local unlocked = S.Game.SyncZones(data)
 	for _, zoneIndex in ipairs(unlocked) do
 		S.Game.Notify(player, ("🌲 %s liberada! Você já tem Força para cortar lá."):format(Config.Zones[zoneIndex].name), Color3.fromRGB(120, 255, 120))
 	end
-	if #unlocked > 0 then
+	if #unlocked > 0 or becameReady then
 		S.Game.Sync(player)
 	else
 		scheduleSync(player)
@@ -4885,6 +5117,156 @@ return TrainingService
         </Properties>
       </Item>
       <Item class="ModuleScript" referent="19">
+        <Properties>
+          <string name="Name">TreadmillService</string>
+          <string name="Source"><![CDATA[--!nocheck
+-- Esteira: correr em cima da esteira do SEU terreno dá ⚡ Velocidade (GRÁTIS).
+-- Cada tick também enche TreadProgress; com a barra cheia a esteira melhora de graça.
+-- O modelo da esteira (attrs Treadmill=true, Owner=UserId, peça "Belt") é criado pelo
+-- PlotService; aqui só procuramos por atributo e toleramos que ele ainda não exista.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared.Config)
+local Remotes = require(Shared.Remotes)
+
+local TreadmillService = {}
+local S
+
+local SYNC_INTERVAL = 1.5
+local EFFECT_INTERVAL = 1
+local SEARCH_INTERVAL = 2
+local MAX_HEIGHT = 6
+
+local belts = {} -- [Player] = BasePart
+local nextSearch = {} -- [Player] = os.clock()
+local lastSync = {} -- [Player] = os.clock()
+local effectAt = {} -- [Player] = os.clock()
+local effectAmount = {} -- [Player] = Velocidade acumulada desde o último efeito
+
+local function findBelt(player)
+	local plots = workspace:FindFirstChild("Plots")
+	if not plots then
+		return nil
+	end
+	for _, inst in ipairs(plots:GetDescendants()) do
+		if inst:IsA("Model") and inst:GetAttribute("Treadmill") and inst:GetAttribute("Owner") == player.UserId then
+			local belt = inst:FindFirstChild("Belt", true)
+			if belt and belt:IsA("BasePart") then
+				return belt
+			end
+		end
+	end
+	return nil
+end
+
+-- esteira do jogador (com cache; revalida dono e se ainda existe)
+local function beltOf(player, now)
+	local belt = belts[player]
+	if belt then
+		local model = belt.Parent
+		while model and not (model:IsA("Model") and model:GetAttribute("Treadmill")) do
+			model = model.Parent
+		end
+		if belt:IsDescendantOf(workspace) and model and model:GetAttribute("Owner") == player.UserId then
+			return belt
+		end
+		belts[player] = nil
+	end
+	if now < (nextSearch[player] or 0) then
+		return nil
+	end
+	nextSearch[player] = now + SEARCH_INTERVAL
+	belt = findBelt(player)
+	belts[player] = belt
+	return belt
+end
+
+local function isOnBelt(belt, root)
+	local rel = belt.CFrame:PointToObjectSpace(root.Position)
+	local size = belt.Size
+	local y = rel.Y - size.Y / 2
+	return math.abs(rel.X) <= size.X / 2 and math.abs(rel.Z) <= size.Z / 2 and y > 0 and y < MAX_HEIGHT
+end
+
+local function setOn(player, on)
+	if player:GetAttribute("OnTreadmill") ~= on then
+		player:SetAttribute("OnTreadmill", on)
+	end
+end
+
+local function step(player, now)
+	local data = S.Data.Get(player)
+	if not data then
+		return
+	end
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local belt = root and humanoid and humanoid.Health > 0 and beltOf(player, now)
+	if not belt or not isOnBelt(belt, root) then
+		setOn(player, false)
+		effectAmount[player] = 0
+		return
+	end
+	setOn(player, true)
+
+	local gain = S.Game.TreadGain(data)
+	local wasReady = S.Game.TreadReady(data)
+	data.Speed = (data.Speed or 0) + gain
+	data.TreadProgress = (data.TreadProgress or 0) + gain
+	S.Game.UpdateSpeed(player, data)
+
+	effectAmount[player] = (effectAmount[player] or 0) + gain
+	if now - (effectAt[player] or 0) >= EFFECT_INTERVAL then
+		effectAt[player] = now
+		Remotes.Effect:FireClient(player, "Speed", belt.Position + Vector3.new(0, belt.Size.Y / 2 + 6, 0), effectAmount[player])
+		effectAmount[player] = 0
+	end
+
+	local becameReady = not wasReady and S.Game.TreadReady(data)
+	if becameReady then
+		S.Game.Notify(player, "⚡ Esteira pronta para melhorar — GRÁTIS!", Color3.fromRGB(120, 255, 120))
+	end
+	if becameReady or now - (lastSync[player] or 0) >= SYNC_INTERVAL then
+		lastSync[player] = now
+		S.Game.Sync(player)
+	end
+end
+
+function TreadmillService.IsOnTreadmill(player)
+	return player:GetAttribute("OnTreadmill") == true
+end
+
+function TreadmillService.Init(services)
+	S = services
+	Players.PlayerRemoving:Connect(function(player)
+		belts[player] = nil
+		nextSearch[player] = nil
+		lastSync[player] = nil
+		effectAt[player] = nil
+		effectAmount[player] = nil
+	end)
+	task.spawn(function()
+		while true do
+			task.wait(Config.Treadmill.tick)
+			local now = os.clock()
+			for _, player in ipairs(Players:GetPlayers()) do
+				local ok, err = pcall(step, player, now)
+				if not ok then
+					warn("[Treadmill] " .. tostring(err))
+				end
+			end
+		end
+	end)
+end
+
+return TreadmillService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="20">
         <Properties>
           <string name="Name">TreeService</string>
           <string name="Source"><![CDATA[--!nocheck
@@ -5324,19 +5706,19 @@ return TreeService
       </Item>
     </Item>
   </Item>
-  <Item class="StarterPlayer" referent="20">
+  <Item class="StarterPlayer" referent="21">
     <Properties>
       <string name="Name">StarterPlayer</string>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="21">
+    <Item class="StarterPlayerScripts" referent="22">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="22">
+      <Item class="Folder" referent="23">
         <Properties>
           <string name="Name">Client</string>
         </Properties>
-        <Item class="ModuleScript" referent="23">
+        <Item class="ModuleScript" referent="24">
           <Properties>
             <string name="Name">AnimationController</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -5619,7 +6001,7 @@ return AnimationController
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="24">
+        <Item class="ModuleScript" referent="25">
           <Properties>
             <string name="Name">AxeController</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -5813,7 +6195,7 @@ return AxeController
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="25">
+        <Item class="ModuleScript" referent="26">
           <Properties>
             <string name="Name">BossClient</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -5984,7 +6366,7 @@ return BossClient
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="26">
+        <Item class="ModuleScript" referent="27">
           <Properties>
             <string name="Name">Effects</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -6162,7 +6544,7 @@ return Effects
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="27">
+        <Item class="LocalScript" referent="28">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -6217,7 +6599,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="28">
+        <Item class="ModuleScript" referent="29">
           <Properties>
             <string name="Name">PetFollow</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -6327,7 +6709,7 @@ return PetFollow
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="29">
+        <Item class="ModuleScript" referent="30">
           <Properties>
             <string name="Name">Sprint</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -6467,7 +6849,7 @@ return Sprint
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="30">
+        <Item class="ModuleScript" referent="31">
           <Properties>
             <string name="Name">UI</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -6544,10 +6926,6 @@ local function levelGain(lvl)
 	return type(lvl) == "table" and (lvl.gain or lvl.strength or lvl[1]) or nil
 end
 
-local function levelPrice(lvl)
-	return type(lvl) == "table" and (lvl.cost or lvl.price or lvl[2]) or nil
-end
-
 -- Força por golpe: o servidor já manda com machado/renascimento/pets aplicados.
 local function trainGain()
 	if data and data.TrainGain then
@@ -6557,14 +6935,121 @@ local function trainGain()
 	return levels and levelGain(levels[getTrainLevel()]) or nil
 end
 
--- Preço do próximo nível (nil = nível máximo ou desconhecido).
-local function trainNextCost()
-	local level = getTrainLevel()
-	if data and data.TrainLevel ~= nil and data.TrainLevel == level then
-		return data.TrainNextCost
+----------------------------------------------------------------------
+-- Trilhas de melhoria GRÁTIS (treino do machado e esteira): mesmo formato,
+-- progresso / meta; quando enche, o próximo nível é de graça.
+----------------------------------------------------------------------
+local TRACKS = {
+	train = {
+		level = "TrainLevel",
+		progress = "TrainProgress",
+		need = "TrainNeed",
+		max = "TrainMaxLevel",
+		gain = "TrainGain",
+		action = "UpgradeTraining",
+		config = function()
+			return Config.Training
+		end,
+	},
+	tread = {
+		level = "TreadLevel",
+		progress = "TreadProgress",
+		need = "TreadNeed",
+		max = "TreadMaxLevel",
+		gain = "TreadGain",
+		action = "UpgradeTreadmill",
+		config = function()
+			return Config.Treadmill
+		end,
+	},
+}
+
+local function stat(key)
+	local v = player:GetAttribute(key)
+	if v == nil and data then
+		v = data[key]
 	end
-	local levels = trainLevels()
-	return levels and levelPrice(levels[level + 1]) or nil
+	return v
+end
+
+local function trackLevels(t)
+	local cfg = t.config()
+	return type(cfg) == "table" and type(cfg.levels) == "table" and cfg.levels or nil
+end
+
+local function trackLevel(t)
+	local v = stat(t.level)
+	return type(v) == "number" and v or 1
+end
+
+local function trackMaxLevel(t)
+	if data and type(data[t.max]) == "number" then
+		return data[t.max]
+	end
+	local levels = trackLevels(t)
+	return levels and #levels or nil
+end
+
+-- Meta do nível atual (nil = máximo ou desconhecido). Atributo 0/nil no máximo.
+local function trackNeed(t)
+	local a = player:GetAttribute(t.need)
+	if type(a) == "number" then
+		return a > 0 and a or nil
+	end
+	if data and type(data[t.need]) == "number" then
+		return data[t.need] > 0 and data[t.need] or nil
+	end
+	local levels = trackLevels(t)
+	local lvl = levels and levels[trackLevel(t)]
+	return type(lvl) == "table" and lvl.need or nil
+end
+
+local function trackGain(t)
+	if data and type(data[t.gain]) == "number" then
+		return data[t.gain]
+	end
+	local levels = trackLevels(t)
+	return levels and levelGain(levels[trackLevel(t)]) or nil
+end
+
+-- Estado completo: nível, progresso, meta, no máximo?, pronto para melhorar?, conhecido?
+local function trackState(t)
+	local level = trackLevel(t)
+	local progress = stat(t.progress)
+	progress = type(progress) == "number" and progress or 0
+	local need = trackNeed(t)
+	local maxLevel = trackMaxLevel(t)
+	local known = need ~= nil or maxLevel ~= nil or stat(t.level) ~= nil
+	local maxed = need == nil and maxLevel ~= nil and level >= maxLevel
+	local ready = need ~= nil and progress >= need
+	return { level = level, progress = progress, need = need, maxed = maxed, ready = ready, known = known }
+end
+
+local function getSpeed()
+	local v = stat("Speed")
+	return type(v) == "number" and v or 0
+end
+
+local function getWalkBase()
+	local v = stat("WalkBase")
+	if type(v) == "number" then
+		return v
+	end
+	if type(Config.WalkSpeedFor) == "function" then
+		local ok, r = pcall(Config.WalkSpeedFor, getSpeed())
+		if ok and type(r) == "number" then
+			return r
+		end
+	end
+	return 10
+end
+
+local function sprintBonus()
+	return type(Config.SprintBonus) == "number" and Config.SprintBonus or 6
+end
+
+local function roundSpeed(x)
+	return tostring(math.floor(x + 0.5))
 end
 
 local function zoneStrength(i)
@@ -6808,9 +7293,10 @@ end
 -- Loja
 ----------------------------------------------------------------------
 -- isInfo = true: no lugar do botão aparece só uma etiqueta (sem clique).
-local function shopRow(list, order, swatch, title, subtitle, buttonText, buttonColor, onClick, isInfo)
+-- extra = { text, color }: terceira linha pequena (a linha fica mais alta).
+local function shopRow(list, order, swatch, title, subtitle, buttonText, buttonColor, onClick, isInfo, extra)
 	local row = new("Frame", {
-		Size = UDim2.new(1, -14, 0, 84),
+		Size = UDim2.new(1, -14, 0, extra and 106 or 84),
 		BackgroundColor3 = Color3.new(1, 1, 1),
 		LayoutOrder = order,
 		Parent = list,
@@ -6844,6 +7330,17 @@ local function shopRow(list, order, swatch, title, subtitle, buttonText, buttonC
 		StrokeThickness = 2.5,
 		Parent = row,
 	})
+	if extra then
+		label({
+			Size = UDim2.new(1, -280, 0, 22),
+			Position = UDim2.fromOffset(86, 75),
+			Text = extra[1],
+			TextColor3 = extra[2] or Color3.new(1, 1, 1),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			StrokeThickness = 2.5,
+			Parent = row,
+		})
+	end
 	if isInfo then
 		local pill = Widgets.pill({ Text = buttonText, Color = buttonColor, Size = UDim2.fromOffset(172, 52), Position = UDim2.new(1, -12, 0.5, 0), AnchorPoint = Vector2.new(1, 0.5), Parent = row })
 		return row, pill
@@ -6927,42 +7424,62 @@ local function buildShop()
 			end
 		end
 	elseif shopTab == "Train" then
-		local levels = trainLevels()
-		if not levels then
-			label({ Size = UDim2.new(1, -20, 0, 40), Text = "Treino em breve! 🪓", TextColor3 = GOLD, StrokeThickness = 3, Parent = list })
-			return
-		end
-		local level = getTrainLevel()
+		-- Treino e esteira: só informação. Os níveis sobem DE GRAÇA enchendo a barra.
 		local axeMult = (Config.AxeTrainMult and Config.AxeTrainMult[data.Axe]) or 1
-		for i, lvl in ipairs(levels) do
-			local text, color, click
-			local price = levelPrice(lvl) or 0
-			if i < level then
-				text, color = "✔ Tem", GRAY
-			elseif i == level then
-				text, color = "Atual", BLUE
-			elseif i == level + 1 then
-				text = "$" .. Format.Short(price)
-				color = coins >= price and GREEN or RED
-				click = function()
-					action("UpgradeTraining")
+		local order = 0
+		local function header(text, color)
+			order += 1
+			label({ Size = UDim2.new(1, -20, 0, 34), Text = text, TextColor3 = color, StrokeThickness = 3, LayoutOrder = order, Parent = list })
+		end
+		local function section(t, titleFmt, swatch, describe)
+			local levels = trackLevels(t)
+			if not levels then
+				order += 1
+				label({ Size = UDim2.new(1, -20, 0, 30), Text = "Em breve!", TextColor3 = GOLD, StrokeThickness = 3, LayoutOrder = order, Parent = list })
+				return
+			end
+			local st = trackState(t)
+			for i, lvl in ipairs(levels) do
+				local text, color
+				if i < st.level then
+					text, color = "✔ Tem", GRAY
+				elseif i == st.level then
+					text, color = "Atual", BLUE
+				elseif i == st.level + 1 and st.ready then
+					text, color = "GRÁTIS!", GREEN
+				else
+					text, color = "🔒", GRAY
 				end
-			else
-				text, color = "🔒", GRAY
-			end
-			local gain = levelGain(lvl) or 0
-			local subtitle = ("+%s Força por golpe"):format(Format.Short(gain))
-			if axeMult ~= 1 then
-				subtitle ..= (" • com seu machado: +%s"):format(Format.Short(gain * axeMult))
-			end
-			local _, b = shopRow(list, i, { color = Color3.fromRGB(255, 190, 110), emoji = "💪" }, "Treino Nível " .. i, subtitle, text, color, click)
-			if i == level + 1 then
-				table.insert(panel.prices, { button = b, price = price })
+				local need = type(lvl) == "table" and lvl.need or nil
+				local extra
+				if i == st.level and need then
+					extra = { ("Progresso: %s / %s"):format(Format.Short(st.progress), Format.Short(st.need or need)), st.ready and GREEN or Color3.fromRGB(200, 225, 255) }
+				elseif i == st.level and st.maxed then
+					extra = { "⭐ Nível máximo!", GOLD }
+				elseif need then
+					extra = { ("Meta para o próximo nível: %s"):format(Format.Short(need)), Color3.fromRGB(200, 225, 255) }
+				end
+				order += 1
+				shopRow(list, order, swatch, titleFmt:format(i), describe(levelGain(lvl) or 0), text, color, nil, true, extra)
 			end
 		end
+		header("💪 TREINO DO MACHADO: golpeie o tronco!", Color3.fromRGB(255, 175, 60))
+		section(TRACKS.train, "Treino Nível %d", { color = Color3.fromRGB(255, 190, 110), emoji = "💪" }, function(gain)
+			local sub = ("+%s Força por golpe"):format(Format.Short(gain))
+			if axeMult ~= 1 then
+				sub ..= (" • com seu machado: +%s"):format(Format.Short(gain * axeMult))
+			end
+			return sub
+		end)
+		local tickSec = (Config.Treadmill and Config.Treadmill.tick) or 0.5
+		header("⚡ ESTEIRA: corra para ganhar Velocidade!", Color3.fromRGB(120, 220, 255))
+		section(TRACKS.tread, "Esteira Nível %d", { color = Color3.fromRGB(130, 200, 255), emoji = "🏃" }, function(gain)
+			return ("+%s Velocidade a cada %ss correndo"):format(Format.Short(gain), tostring(tickSec))
+		end)
 	else
 		-- Zonas: liberadas pela Força (só informação, sem compra)
 		local strength = getStrength()
+		local myMax = getWalkBase() + sprintBonus()
 		panel.zoneCount = unlockedCount(strength)
 		for i, zone in ipairs(Config.Zones) do
 			local req = zoneStrength(i)
@@ -6976,7 +7493,16 @@ local function buildShop()
 			local hp = (Config.ZoneTreeHP and Config.ZoneTreeHP[i]) or zone.treeHP
 			local info = ("%s +%s • Vida: %s"):format(zone.fruit, Format.Short(zone.fruitValue), Format.Short(hp))
 			local subtitle = req and (("💪 %s de Força • %s"):format(Format.Short(req), info)) or info
-			shopRow(list, i, { color = zone.ground, emoji = "🌲" }, zone.name, subtitle, text, color, nil, true)
+			local extra
+			local bossSpeed = type(Config.BossSpeed) == "table" and Config.BossSpeed[i] or nil
+			if type(bossSpeed) == "number" then
+				if myMax < bossSpeed then
+					extra = { ("👹 Chefe: vel. %s • Treine na esteira para fugir!"):format(roundSpeed(bossSpeed)), Color3.fromRGB(255, 140, 120) }
+				else
+					extra = { ("👹 Chefe: vel. %s • Você: vel. %s ✔"):format(roundSpeed(bossSpeed), roundSpeed(myMax)), Color3.fromRGB(170, 255, 160) }
+				end
+			end
+			shopRow(list, i, { color = zone.ground, emoji = "🌲" }, zone.name, subtitle, text, color, nil, true, extra)
 		end
 	end
 end
@@ -7359,7 +7885,7 @@ local function createHud()
 	-- Dinheiro (canto inferior esquerdo)
 	local money = new("Frame", {
 		Name = "Money",
-		Size = UDim2.fromOffset(360, 170),
+		Size = UDim2.fromOffset(360, 206),
 		Position = UDim2.new(0, 16, 1, -12),
 		AnchorPoint = Vector2.new(0, 1),
 		BackgroundTransparency = 1,
@@ -7429,10 +7955,47 @@ local function createHud()
 		LayoutOrder = 3,
 		Parent = strengthRow,
 	})
-	label({ Size = UDim2.fromOffset(34, 34), Position = UDim2.fromOffset(16, 134), Text = "🪓", StrokeThickness = 0, Parent = money })
+	-- Velocidade: número azul + "vel. X" (velocidade de andar) logo ao lado
+	local speedRow = new("Frame", {
+		Name = "SpeedRow",
+		Size = UDim2.fromOffset(360, 38),
+		Position = UDim2.fromOffset(0, 134),
+		BackgroundTransparency = 1,
+		Parent = money,
+	}, {
+		new("UIScale", { Name = "Bounce" }),
+		new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }),
+	})
+	refs.speedRow = speedRow
+	label({ Size = UDim2.fromOffset(48, 38), Text = "⚡", Rotation = -8, StrokeThickness = 0, LayoutOrder = 1, Parent = speedRow })
+	refs.speed = label({
+		Size = UDim2.fromOffset(0, 36),
+		AutomaticSize = Enum.AutomaticSize.X,
+		TextScaled = false,
+		TextSize = 32,
+		Text = "0",
+		TextColor3 = Color3.fromRGB(110, 215, 255),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		StrokeThickness = 3.5,
+		LayoutOrder = 2,
+		Parent = speedRow,
+	})
+	refs.walkSpeed = label({
+		Size = UDim2.fromOffset(0, 24),
+		AutomaticSize = Enum.AutomaticSize.X,
+		TextScaled = false,
+		TextSize = 20,
+		Text = "",
+		TextColor3 = Color3.fromRGB(200, 240, 255),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		StrokeThickness = 2.5,
+		LayoutOrder = 3,
+		Parent = speedRow,
+	})
+	label({ Size = UDim2.fromOffset(34, 34), Position = UDim2.fromOffset(16, 172), Text = "🪓", StrokeThickness = 0, Parent = money })
 	refs.stats = label({
 		Size = UDim2.fromOffset(310, 26),
-		Position = UDim2.fromOffset(54, 138),
+		Position = UDim2.fromOffset(54, 176),
 		Text = "",
 		TextXAlignment = Enum.TextXAlignment.Left,
 		StrokeThickness = 3,
@@ -7558,10 +8121,10 @@ local function createHud()
 	refs.eggText = label({ Size = UDim2.new(1, -90, 0, 30), Position = UDim2.new(0.5, 20, 0.5, 0), AnchorPoint = Vector2.new(0.5, 0.5), Text = "", StrokeThickness = 3, ZIndex = 2, Parent = bar })
 	refs.eggIcon = label({ Size = UDim2.fromOffset(70, 70), Position = UDim2.new(0, -22, 0.5, 0), AnchorPoint = Vector2.new(0, 0.5), Text = "🥚", Rotation = -10, StrokeThickness = 0, ZIndex = 3, Parent = egg })
 
-	-- Cartão do treino (aparece perto do seu tronco de treino)
+	-- Cartão do treino / esteira (aparece perto do seu tronco de treino ou da sua esteira)
 	local card = new("Frame", {
 		Name = "TrainCard",
-		Size = UDim2.fromOffset(340, 196),
+		Size = UDim2.fromOffset(340, 214),
 		Position = UDim2.new(1, -16, 1, -16),
 		AnchorPoint = Vector2.new(1, 1),
 		BackgroundColor3 = Color3.new(1, 1, 1),
@@ -7570,36 +8133,49 @@ local function createHud()
 	}, {
 		corner(20),
 		border(4.5),
-		Widgets.gradient(Color3.fromRGB(255, 246, 228), Color3.fromRGB(255, 205, 150)),
+		new("UIGradient", { Name = "Back", Color = ColorSequence.new(Color3.fromRGB(255, 246, 228), Color3.fromRGB(255, 205, 150)), Rotation = 90 }),
 		new("UIScale", { Name = "Pop" }),
 	})
 	refs.trainCard = card
-	-- faixa do título
+	-- faixa do título ("Treine sua força!" / "Corra na esteira!")
 	local head = new("Frame", {
 		Name = "Head",
 		Size = UDim2.new(1, -16, 0, 40),
 		Position = UDim2.fromOffset(8, 8),
 		BackgroundColor3 = Color3.new(1, 1, 1),
 		Parent = card,
-	}, { corner(14), border(3), new("UIGradient", { Color = Widgets.shade(ORANGE), Rotation = 90 }) })
-	refs.trainTitle = label({ Size = UDim2.new(1, -16, 0, 30), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), Text = "🪓 Treino Nível 1", StrokeThickness = 3, Parent = head })
-	local trainBar, setBar = Widgets.progressBar({ Size = UDim2.new(1, -24, 0, 32), Position = UDim2.fromOffset(12, 56), Color = ORANGE, Parent = card })
+	}, { corner(14), border(3), new("UIGradient", { Name = "Gradient", Color = Widgets.shade(ORANGE), Rotation = 90 }) })
+	refs.cardHead = head
+	refs.trainTitle = label({ Size = UDim2.new(1, -16, 0, 30), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), Text = "💪 Treine sua força!", StrokeThickness = 3, Parent = head })
+	refs.cardLevel = label({ Size = UDim2.new(1, -24, 0, 22), Position = UDim2.fromOffset(12, 52), Text = "", StrokeThickness = 2.5, Parent = card })
+	local trainBar, setBar = Widgets.progressBar({ Size = UDim2.new(1, -24, 0, 36), Position = UDim2.fromOffset(12, 78), Color = GREEN, Radius = 16, Parent = card })
 	refs.trainBar = trainBar
 	refs.setTrainBar = setBar
-	refs.trainNext = label({ Size = UDim2.new(1, -24, 0, 22), Position = UDim2.fromOffset(12, 92), Text = "", TextColor3 = GOLD, StrokeThickness = 2.5, Parent = card })
-	refs.trainGain = label({ Size = UDim2.new(1, -24, 0, 22), Position = UDim2.fromOffset(12, 116), Text = "", TextColor3 = Color3.fromRGB(255, 225, 190), StrokeThickness = 2.5, Parent = card })
-	local upgrade = button({ Name = "Upgrade", Text = "Melhorar treino", Icon = "⬆️", Color = GREEN, Size = UDim2.new(1, -24, 0, 46), Position = UDim2.new(0.5, 0, 1, -8), AnchorPoint = Vector2.new(0.5, 1), Parent = card })
+	refs.trainGain = label({ Size = UDim2.new(1, -24, 0, 20), Position = UDim2.fromOffset(12, 118), Text = "", TextColor3 = Color3.fromRGB(255, 240, 210), StrokeThickness = 2.5, Parent = card })
+	refs.trainNext = label({ Size = UDim2.new(1, -24, 0, 20), Position = UDim2.fromOffset(12, 139), Text = "", TextColor3 = GOLD, StrokeThickness = 2.5, Parent = card })
+	-- botão "Melhorar GRÁTIS" dentro de um suporte que pulsa (o botão já tem seu próprio UIScale de apertar)
+	local holder = new("Frame", {
+		Name = "UpgradeHolder",
+		Size = UDim2.new(1, -24, 0, 46),
+		Position = UDim2.new(0.5, 0, 1, -8),
+		AnchorPoint = Vector2.new(0.5, 1),
+		BackgroundTransparency = 1,
+		Visible = false,
+		Parent = card,
+	})
+	local pulse = new("UIScale", { Name = "Pulse", Parent = holder })
+	TweenService:Create(pulse, TweenInfo.new(0.45, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.07 }):Play()
+	local upgrade = button({ Name = "Upgrade", Text = "Melhorar GRÁTIS!", Icon = "⬆️", Color = GREEN, Size = UDim2.fromOffset(316, 46), Parent = holder })
+	upgrade.Size = UDim2.fromScale(1, 1)
 	upgrade.MouseButton1Click:Connect(function()
-		local cost = trainNextCost()
-		local coins = player:GetAttribute("Coins") or (data and data.Coins) or 0
-		if cost and coins < cost then
-			UI.Toast(("Faltam $%s para melhorar o treino!"):format(Format.Short(cost - coins)), Color3.fromRGB(255, 140, 120))
-			return
-		end
-		action("UpgradeTraining")
+		local t = TRACKS[refs.cardMode or "train"] or TRACKS.train
+		action(t.action)
 	end)
-	refs.trainUpgrade = upgrade
-	refs.trainMax = Widgets.pill({ Text = "⭐ TREINO NO MÁXIMO!", Color = GOLD, Size = UDim2.new(1, -24, 0, 46), Position = UDim2.new(0.5, 0, 1, -8), AnchorPoint = Vector2.new(0.5, 1), Parent = card })
+	refs.trainUpgrade = holder
+	refs.trainUpgradeButton = upgrade
+	refs.trainWait = Widgets.pill({ Text = "Continue treinando!", Color = GRAY, Size = UDim2.new(1, -24, 0, 42), Position = UDim2.new(0.5, 0, 1, -10), AnchorPoint = Vector2.new(0.5, 1), Parent = card })
+	refs.trainWait.Visible = false
+	refs.trainMax = Widgets.pill({ Text = "⭐ TREINO NO MÁXIMO", Color = GOLD, Size = UDim2.new(1, -24, 0, 46), Position = UDim2.new(0.5, 0, 1, -8), AnchorPoint = Vector2.new(0.5, 1), Parent = card })
 	refs.trainMax.Visible = false
 end
 
@@ -7715,40 +8291,124 @@ local function refreshStrength()
 	lastStrength = strength
 end
 
+local lastSpeed = nil
+local function refreshSpeed()
+	if not refs.speed then
+		return
+	end
+	local speed = getSpeed()
+	refs.speed.Text = Format.Short(speed)
+	refs.walkSpeed.Text = "vel. " .. roundSpeed(getWalkBase())
+	if lastSpeed and speed > lastSpeed then
+		local scale = refs.speedRow:FindFirstChild("Bounce")
+		if scale then
+			scale.Scale = 1.12
+			TweenService:Create(scale, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+		end
+	end
+	lastSpeed = speed
+end
+
+local CARD_STYLE = {
+	train = {
+		title = "💪 Treine sua força!",
+		name = "Treino",
+		icon = "💪",
+		head = ORANGE,
+		top = Color3.fromRGB(255, 246, 228),
+		bottom = Color3.fromRGB(255, 205, 150),
+		max = "⭐ TREINO NO MÁXIMO",
+		wait = "Golpeie o tronco para encher!",
+	},
+	tread = {
+		title = "⚡ Corra na esteira!",
+		name = "Esteira",
+		icon = "⚡",
+		head = BLUE,
+		top = Color3.fromRGB(230, 246, 255),
+		bottom = Color3.fromRGB(150, 200, 255),
+		max = "⭐ ESTEIRA NO MÁXIMO",
+		wait = "Corra na esteira para encher!",
+	},
+}
+
 local function refreshTrainCard()
 	local card = refs.trainCard
 	if not card or not card.Visible then
 		return
 	end
-	local strength = getStrength()
-	local level = getTrainLevel()
-	refs.trainTitle.Text = ("🪓 Treino Nível %d"):format(level)
-	local zoneIndex, req = nextLockedZone(strength)
-	if zoneIndex then
-		local prev = zoneIndex > 1 and (zoneStrength(zoneIndex - 1) or 0) or 0
-		local ratio = (req > prev) and (strength - prev) / (req - prev) or 1
-		refs.setTrainBar(ratio, ("💪 %s / %s"):format(Format.Short(strength), Format.Short(req)), ORANGE)
-		refs.trainNext.Text = ("Próxima zona: %s 💪 %s"):format(Config.Zones[zoneIndex].name, Format.Short(req))
-	else
-		refs.setTrainBar(1, "💪 " .. Format.Short(strength), GREEN)
-		refs.trainNext.Text = hasZoneStrength() and "Todas as zonas liberadas! 🌲" or ""
+	local mode = refs.cardMode or "train"
+	local t = TRACKS[mode]
+	local style = CARD_STYLE[mode]
+	local st = trackState(t)
+	refs.trainTitle.Text = style.title
+	local headGradient = refs.cardHead:FindFirstChild("Gradient")
+	if headGradient then
+		headGradient.Color = Widgets.shade(style.head)
 	end
-	local gain = trainGain()
-	refs.trainGain.Text = gain and ("+%s Força por golpe no tronco"):format(Format.Short(gain)) or "Golpeie o tronco para ganhar Força!"
-	local cost = trainNextCost()
-	local maxed = cost == nil
-	refs.trainUpgrade.Visible = not maxed
-	refs.trainMax.Visible = maxed and (data ~= nil and (data.TrainLevel ~= nil or trainLevels() ~= nil))
-	if cost then
-		local coins = player:GetAttribute("Coins") or (data and data.Coins) or 0
-		refs.trainUpgrade.Label.Text = "Melhorar treino $" .. Format.Short(cost)
-		Widgets.setButtonColor(refs.trainUpgrade, coins >= cost and GREEN or RED)
+	local back = card:FindFirstChild("Back")
+	if back then
+		back.Color = ColorSequence.new(style.top, style.bottom)
+	end
+
+	if st.maxed then
+		refs.cardLevel.Text = ("%s Nível %d (máximo)"):format(style.name, st.level)
+	elseif st.known then
+		refs.cardLevel.Text = ("%s Nível %d ➜ %d"):format(style.name, st.level, st.level + 1)
+	else
+		refs.cardLevel.Text = ("%s Nível %d"):format(style.name, st.level)
+	end
+
+	-- barra: progresso do nível atual (verde, como na referência)
+	if st.need then
+		refs.setTrainBar(st.progress / st.need, ("%s %s / %s"):format(style.icon, Format.Short(st.progress), Format.Short(st.need)), st.ready and Color3.fromRGB(110, 255, 90) or GREEN)
+	elseif mode == "train" then
+		refs.setTrainBar(1, style.icon .. " " .. Format.Short(getStrength()), GOLD)
+	else
+		refs.setTrainBar(1, style.icon .. " " .. Format.Short(getSpeed()), GOLD)
+	end
+
+	local gain = trackGain(t)
+	if mode == "train" then
+		refs.trainGain.Text = gain and ("+%s Força por golpe no tronco"):format(Format.Short(gain)) or "Golpeie o tronco para ganhar Força!"
+		local strength = getStrength()
+		local zoneIndex, req = nextLockedZone(strength)
+		if zoneIndex then
+			refs.trainNext.Text = ("Próxima zona: %s 💪 %s"):format(Config.Zones[zoneIndex].name, Format.Short(req))
+		else
+			refs.trainNext.Text = hasZoneStrength() and "Todas as zonas liberadas! 🌲" or ""
+		end
+	else
+		local tickSec = (Config.Treadmill and Config.Treadmill.tick) or 0.5
+		refs.trainGain.Text = gain and ("+%s Velocidade a cada %ss correndo"):format(Format.Short(gain), tostring(tickSec)) or "Corra na esteira para ganhar Velocidade!"
+		refs.trainNext.Text = ("⚡ Velocidade %s • vel. %s"):format(Format.Short(getSpeed()), roundSpeed(getWalkBase()))
+	end
+
+	refs.trainUpgrade.Visible = st.ready and not st.maxed
+	refs.trainMax.Visible = st.maxed
+	refs.trainMax.Label.Text = style.max
+	refs.trainWait.Visible = not st.ready and not st.maxed
+	if st.need then
+		refs.trainWait.Label.Text = ("Faltam %s %s"):format(Format.Short(math.max(0, st.need - st.progress)), style.icon)
+	else
+		refs.trainWait.Label.Text = style.wait
 	end
 end
 
-local function showTrainCard(visible)
+-- mode: "train", "tread" ou nil (esconde)
+local function showTrainCard(mode)
 	local card = refs.trainCard
-	if not card or card.Visible == visible then
+	if not card then
+		return
+	end
+	local visible = mode ~= nil
+	if visible and refs.cardMode ~= mode then
+		refs.cardMode = mode
+		if card.Visible then
+			refreshTrainCard()
+		end
+	end
+	if card.Visible == visible then
 		return
 	end
 	card.Visible = visible
@@ -8002,7 +8662,7 @@ return UI
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="31">
+        <Item class="ModuleScript" referent="32">
           <Properties>
             <string name="Name">Widgets</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -8364,7 +9024,7 @@ return Widgets
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="32">
+        <Item class="ModuleScript" referent="33">
           <Properties>
             <string name="Name">ZoneWalls</string>
             <string name="Source"><![CDATA[--!nocheck

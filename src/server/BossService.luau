@@ -623,6 +623,14 @@ local function faceToward(boss, point, dt)
 	end
 end
 
+-- velocidade base vem de Config.BossSpeed[zona]; sobe até +BossRamp em BossRampTime segundos
+local function chaseSpeed(boss)
+	local base = (Config.BossSpeed and Config.BossSpeed[boss.zoneIndex]) or boss.def.speed
+	local ramp = Config.BossRamp or 0.15
+	local rampTime = Config.BossRampTime or 8
+	return base * (1 + ramp * math.clamp((boss.chaseTime or 0) / rampTime, 0, 1))
+end
+
 local function updateBoss(boss, dt, t)
 	local zone = zoneOf(boss)
 	if not zone then
@@ -632,6 +640,12 @@ local function updateBoss(boss, dt, t)
 	refreshAggro(boss)
 
 	local hasAggro = next(boss.aggro) ~= nil
+	-- perseguição contínua deixa o boss mais rápido (zera quando ele desiste)
+	if hasAggro then
+		boss.chaseTime = (boss.chaseTime or 0) + dt
+	else
+		boss.chaseTime = 0
+	end
 	local state = boss.state
 	if (state == "chase" or state == "wake" or state == "stun") and not hasAggro then
 		setState(boss, "return")
@@ -668,7 +682,7 @@ local function updateBoss(boss, dt, t)
 		local root = boss.target and characterRoot(boss.target)
 		if root then
 			local remaining
-			remaining, speedNow = stepToward(boss, root.Position, boss.def.speed, dt)
+			remaining, speedNow = stepToward(boss, root.Position, chaseSpeed(boss), dt)
 			local reach = (flat(root.Position) - flat(boss.pos)).Magnitude
 			if reach <= HIT_RANGE * boss.def.scale then
 				local victim = boss.target

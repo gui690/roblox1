@@ -258,21 +258,69 @@ Config.ZoneTreeHP = { 10, 800, 60000, 2500000 }
 Config.AxeTrainMult = { 1, 1.5, 2, 3, 5, 8, 12, 20 }
 
 -- Força por golpe no tronco = nível.gain * AxeTrainMult * renasc. * (1 + poder dos pets)
+-- O treino é GRÁTIS: cada golpe soma a Força ganha em TrainProgress; quando
+-- TrainProgress >= need, o jogador melhora o tronco de graça (need = nil no máximo).
+-- Com ~2.5 golpes/s e machado de madeira, cada nível leva ~1 a 6 min
+-- (bem menos com machados melhores e pets). Zona 2 ~3 min, zona 3 ~12 min, zona 4 ~33 min.
 Config.Training = {
 	cooldown = 0.35,
 	range = 14,
 	levels = {
-		{ gain = 1, cost = 0 },
-		{ gain = 2, cost = 100 },
-		{ gain = 4, cost = 400 },
-		{ gain = 7, cost = 1500 },
-		{ gain = 12, cost = 5000 },
-		{ gain = 20, cost = 15000 },
-		{ gain = 35, cost = 50000 },
-		{ gain = 60, cost = 150000 },
-		{ gain = 100, cost = 500000 },
-		{ gain = 170, cost = 1500000 },
+		{ gain = 1, need = 150 },
+		{ gain = 2, need = 500 },
+		{ gain = 4, need = 1300 },
+		{ gain = 7, need = 3000 },
+		{ gain = 12, need = 6500 },
+		{ gain = 20, need = 13000 },
+		{ gain = 35, need = 26000 },
+		{ gain = 60, need = 52000 },
+		{ gain = 100, need = 100000 },
+		{ gain = 170, need = nil },
 	},
 }
+
+----------------------------------------------------------------------
+-- Velocidade e Esteira
+-- Correr na esteira da base dá ⚡ Velocidade a cada `tick` segundos
+-- (gain * renasc.). Melhorias da esteira são GRÁTIS, como o treino.
+-- O personagem começa LENTO (10) e chega a ~20 em ~3 min de esteira,
+-- ~27 em ~6 min, ~34 em ~11 min e 36 (máximo) em ~17 min.
+----------------------------------------------------------------------
+Config.Treadmill = {
+	tick = 0.5,
+	levels = {
+		{ gain = 1, need = 60 },
+		{ gain = 2, need = 240 },
+		{ gain = 3, need = 600 },
+		{ gain = 5, need = 1400 },
+		{ gain = 8, need = 3000 },
+		{ gain = 12, need = 6000 },
+		{ gain = 18, need = 11000 },
+		{ gain = 26, need = nil },
+	},
+}
+
+Config.BaseWalkSpeed = 10
+Config.MaxWalkSpeed = 36
+Config.WalkSpeedK = 1500 -- Velocidade em que se ganha metade dos +28
+
+-- WalkSpeed a partir da Velocidade: 10 com 0, retornos decrescentes, máximo 36
+function Config.WalkSpeedFor(speed)
+	speed = math.max(0, tonumber(speed) or 0)
+	local walk = Config.BaseWalkSpeed + 28 * speed / (speed + Config.WalkSpeedK)
+	return math.floor(math.min(Config.MaxWalkSpeed, walk) * 10 + 0.5) / 10
+end
+
+-- Correr (Shift) = WalkBase + SprintBonus
+Config.SprintBonus = 6
+
+-- Velocidade base dos bosses por zona (sobe até +15% numa perseguição longa)
+--   zona 1 (11 -> 12.7): foge correndo desde o começo (10 + 6 = 16)
+--   zona 2 (18 -> 20.7): precisa andar ~15+ (Velocidade ~330)
+--   zona 3 (26 -> 29.9): precisa andar ~24+ (Velocidade ~1500)
+--   zona 4 (34 -> 39.1): precisa andar ~33+ (Velocidade ~7100)
+Config.BossSpeed = { 11, 18, 26, 34 }
+Config.BossRamp = 0.15 -- +15% no máximo
+Config.BossRampTime = 8 -- segundos de perseguição contínua até o máximo
 
 return Config

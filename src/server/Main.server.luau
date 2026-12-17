@@ -16,6 +16,7 @@ local PlotService = require(Server.PlotService)
 local GameService = require(Server.GameService)
 local BossService = require(Server.BossService)
 local TrainingService = require(Server.TrainingService)
+local TreadmillService = require(Server.TreadmillService)
 
 local services = {
 	Data = DataService,
@@ -26,6 +27,7 @@ local services = {
 	Game = GameService,
 	Boss = BossService,
 	Training = TrainingService,
+	Treadmill = TreadmillService,
 }
 
 services.MapRefs = MapBuilder.Build()
@@ -35,6 +37,7 @@ TreeService.Init(services)
 BossService.Init(services)
 GameService.Init(services)
 TrainingService.Init(services)
+TreadmillService.Init(services)
 
 local function setupLeaderstats(player)
 	local stats = Instance.new("Folder")

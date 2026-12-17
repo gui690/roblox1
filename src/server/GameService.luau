@@ -81,9 +81,65 @@ function GameService.TrainGain(data)
 	return level.gain * axeMult * GameService.Mult(data) * (1 + GameService.PetPower(data))
 end
 
+-- Progresso necessário para liberar o próximo nível do treino (nil no máximo)
+function GameService.TrainNeed(data)
+	local level = Config.Training.levels[data.TrainLevel]
+	if not level or not Config.Training.levels[data.TrainLevel + 1] then
+		return nil
+	end
+	return level.need
+end
+
+-- OBSOLETO (o treino não custa mais moedas): mantido só para não quebrar código antigo
 function GameService.TrainNextCost(data)
-	local nextLevel = Config.Training.levels[data.TrainLevel + 1]
-	return nextLevel and nextLevel.cost or nil
+	return GameService.TrainNeed(data) and 0 or nil
+end
+
+function GameService.TrainReady(data)
+	local need = GameService.TrainNeed(data)
+	return need ~= nil and (data.TrainProgress or 0) >= need
+end
+
+----------------------------------------------------------------------
+-- Velocidade e esteira
+----------------------------------------------------------------------
+-- ⚡ Velocidade ganha por tick na esteira (com o bônus de renascimento)
+function GameService.TreadGain(data)
+	local level = Config.Treadmill.levels[data.TreadLevel] or Config.Treadmill.levels[1]
+	return level.gain * GameService.Mult(data)
+end
+
+function GameService.TreadNeed(data)
+	local level = Config.Treadmill.levels[data.TreadLevel]
+	if not level or not Config.Treadmill.levels[data.TreadLevel + 1] then
+		return nil
+	end
+	return level.need
+end
+
+function GameService.TreadReady(data)
+	local need = GameService.TreadNeed(data)
+	return need ~= nil and (data.TreadProgress or 0) >= need
+end
+
+function GameService.WalkBase(data)
+	return Config.WalkSpeedFor(data.Speed or 0)
+end
+
+-- Aplica WalkBase no Humanoid (só quando muda, para não atrapalhar o Shift do cliente)
+function GameService.ApplyWalkSpeed(player, data)
+	data = data or S.Data.Get(player)
+	if not data then
+		return
+	end
+	local walk = GameService.WalkBase(data)
+	player:SetAttribute("WalkBase", walk)
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if humanoid and humanoid:GetAttribute("AppliedWalkBase") ~= walk then
+		humanoid:SetAttribute("AppliedWalkBase", walk)
+		humanoid.WalkSpeed = walk
+	end
 end
 
 -- Recalcula data.Zones a partir da Força. Devolve a lista de zonas recém-liberadas.
@@ -143,11 +199,22 @@ end
 function GameService.UpdateStrength(player, data)
 	player:SetAttribute("Strength", data.Strength)
 	player:SetAttribute("TrainLevel", data.TrainLevel)
+	player:SetAttribute("TrainProgress", data.TrainProgress)
+	player:SetAttribute("TrainNeed", GameService.TrainNeed(data) or 0)
 	local stats = player:FindFirstChild("leaderstats")
 	local strength = stats and stats:FindFirstChild("💪 Força")
 	if strength then
 		strength.Value = Format.Short(data.Strength)
 	end
+end
+
+-- Atualização leve da Velocidade (a cada tick na esteira)
+function GameService.UpdateSpeed(player, data)
+	player:SetAttribute("Speed", data.Speed)
+	player:SetAttribute("TreadLevel", data.TreadLevel)
+	player:SetAttribute("TreadProgress", data.TreadProgress)
+	player:SetAttribute("TreadNeed", GameService.TreadNeed(data) or 0)
+	GameService.ApplyWalkSpeed(player, data)
 end
 
 local function updateEquippedAttribute(player, data)
@@ -169,8 +236,8 @@ function GameService.Sync(player)
 	GameService.SyncZones(data)
 	player:SetAttribute("Coins", data.Coins)
 	player:SetAttribute("CPS", GameService.CPS(data))
-	player:SetAttribute("Strength", data.Strength)
-	player:SetAttribute("TrainLevel", data.TrainLevel)
+	GameService.UpdateStrength(player, data)
+	GameService.UpdateSpeed(player, data)
 	updateLeaderstats(player, data)
 	updateEquippedAttribute(player, data)
 	S.Plot.Refresh(player)
@@ -198,7 +265,15 @@ function GameService.Sync(player)
 		TrainLevel = data.TrainLevel,
 		TrainMaxLevel = #Config.Training.levels,
 		TrainGain = GameService.TrainGain(data),
-		TrainNextCost = GameService.TrainNextCost(data),
+		TrainProgress = data.TrainProgress,
+		TrainNeed = GameService.TrainNeed(data),
+		Speed = data.Speed,
+		TreadLevel = data.TreadLevel,
+		TreadMaxLevel = #Config.Treadmill.levels,
+		TreadGain = GameService.TreadGain(data),
+		TreadProgress = data.TreadProgress,
+		TreadNeed = GameService.TreadNeed(data),
+		WalkBase = GameService.WalkBase(data),
 		ZoneStrength = Config.ZoneStrength,
 	})
 end
@@ -465,16 +540,59 @@ function Actions.BuyZone(player, data, index)
 	return false, ("💪 %s libera com %s de Força! Treine no Tronco de Treino da sua base."):format(zone.name, Format.Short(need))
 end
 
+-- Procura no workspace.Plots o modelo do jogador com o atributo pedido
+local function findOwnedModel(player, attribute)
+	local plots = workspace:FindFirstChild("Plots")
+	if not plots then
+		return nil
+	end
+	for _, inst in ipairs(plots:GetDescendants()) do
+		if inst:IsA("Model") and inst:GetAttribute(attribute) and inst:GetAttribute("Owner") == player.UserId then
+			return inst
+		end
+	end
+	return nil
+end
+GameService.FindOwnedModel = findOwnedModel
+
+local function fireLevelUp(player, attribute, partName, level)
+	local model = findOwnedModel(player, attribute)
+	if not model then
+		return
+	end
+	local part = (partName and model:FindFirstChild(partName, true)) or model.PrimaryPart
+	local pos = part and part:IsA("BasePart") and part.Position or model:GetPivot().Position
+	Remotes.Effect:FireClient(player, "LevelUp", pos + Vector3.new(0, 4, 0), level)
+end
+
+-- Treino GRÁTIS: libera quando o progresso enche a barra
 function Actions.UpgradeTraining(player, data)
-	local nextLevel = Config.Training.levels[data.TrainLevel + 1]
-	if not nextLevel then
+	local need = GameService.TrainNeed(data)
+	if not need then
 		return false, "🪓 Seu treino já está no nível máximo!"
 	end
-	if not spend(player, data, nextLevel.cost) then
-		return false
+	if (data.TrainProgress or 0) < need then
+		return false, ("🪓 Treine mais! %s / %s"):format(Format.Short(data.TrainProgress or 0), Format.Short(need))
 	end
 	data.TrainLevel += 1
+	data.TrainProgress = 0
+	fireLevelUp(player, "TrainingStump", nil, data.TrainLevel)
 	return true, ("🪓 Treino nível %d! Agora +%s 💪 por golpe."):format(data.TrainLevel, Format.Short(GameService.TrainGain(data)))
+end
+
+-- Esteira GRÁTIS: mesma regra do treino
+function Actions.UpgradeTreadmill(player, data)
+	local need = GameService.TreadNeed(data)
+	if not need then
+		return false, "⚡ Sua esteira já está no nível máximo!"
+	end
+	if (data.TreadProgress or 0) < need then
+		return false, ("⚡ Corra mais na esteira! %s / %s"):format(Format.Short(data.TreadProgress or 0), Format.Short(need))
+	end
+	data.TreadLevel += 1
+	data.TreadProgress = 0
+	fireLevelUp(player, "Treadmill", "Belt", data.TreadLevel)
+	return true, ("⚡ Esteira nível %d! Agora +%s ⚡ por passo."):format(data.TreadLevel, Format.Short(GameService.TreadGain(data)))
 end
 
 function Actions.BuyEgg(player, data, index)
@@ -576,10 +694,14 @@ function Actions.Rebirth(player, data)
 	data.Zones = { ["1"] = true }
 	data.Strength = 0
 	data.TrainLevel = 1
+	data.TrainProgress = 0
+	data.Speed = 0
+	data.TreadLevel = 1
+	data.TreadProgress = 0
 	S.Fruit.Drop(player)
 	GameService.GiveAxe(player)
 	S.Plot.TeleportHome(player)
-	return true, ("♻️ Renasceu! Bônus agora x%s (Força e treino zerados, pets mantidos)"):format(tostring(GameService.Mult(data)))
+	return true, ("♻️ Renasceu! Bônus agora x%s (Força, Velocidade, treino e esteira zerados, pets mantidos)"):format(tostring(GameService.Mult(data)))
 end
 
 -- Executa uma ação (como se viesse da interface): avisa o resultado e sincroniza.
@@ -615,6 +737,26 @@ function GameService.Init(services)
 		end
 		GameService.Sync(player)
 		return ok
+	end
+
+	-- WalkSpeed vem da ⚡ Velocidade (o personagem começa lento)
+	local function hookPlayer(player)
+		player.CharacterAdded:Connect(function(character)
+			local humanoid = character:WaitForChild("Humanoid", 10)
+			if humanoid then
+				humanoid:SetAttribute("AppliedWalkBase", nil)
+				GameService.ApplyWalkSpeed(player)
+			end
+		end)
+		local character = player.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if humanoid then
+			GameService.ApplyWalkSpeed(player)
+		end
+	end
+	Players.PlayerAdded:Connect(hookPlayer)
+	for _, player in ipairs(Players:GetPlayers()) do
+		task.spawn(hookPlayer, player)
 	end
 
 	-- Barracas da praça

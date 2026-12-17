@@ -72,10 +72,6 @@ local function levelGain(lvl)
 	return type(lvl) == "table" and (lvl.gain or lvl.strength or lvl[1]) or nil
 end
 
-local function levelPrice(lvl)
-	return type(lvl) == "table" and (lvl.cost or lvl.price or lvl[2]) or nil
-end
-
 -- Força por golpe: o servidor já manda com machado/renascimento/pets aplicados.
 local function trainGain()
 	if data and data.TrainGain then
@@ -85,14 +81,121 @@ local function trainGain()
 	return levels and levelGain(levels[getTrainLevel()]) or nil
 end
 
--- Preço do próximo nível (nil = nível máximo ou desconhecido).
-local function trainNextCost()
-	local level = getTrainLevel()
-	if data and data.TrainLevel ~= nil and data.TrainLevel == level then
-		return data.TrainNextCost
+----------------------------------------------------------------------
+-- Trilhas de melhoria GRÁTIS (treino do machado e esteira): mesmo formato,
+-- progresso / meta; quando enche, o próximo nível é de graça.
+----------------------------------------------------------------------
+local TRACKS = {
+	train = {
+		level = "TrainLevel",
+		progress = "TrainProgress",
+		need = "TrainNeed",
+		max = "TrainMaxLevel",
+		gain = "TrainGain",
+		action = "UpgradeTraining",
+		config = function()
+			return Config.Training
+		end,
+	},
+	tread = {
+		level = "TreadLevel",
+		progress = "TreadProgress",
+		need = "TreadNeed",
+		max = "TreadMaxLevel",
+		gain = "TreadGain",
+		action = "UpgradeTreadmill",
+		config = function()
+			return Config.Treadmill
+		end,
+	},
+}
+
+local function stat(key)
+	local v = player:GetAttribute(key)
+	if v == nil and data then
+		v = data[key]
 	end
-	local levels = trainLevels()
-	return levels and levelPrice(levels[level + 1]) or nil
+	return v
+end
+
+local function trackLevels(t)
+	local cfg = t.config()
+	return type(cfg) == "table" and type(cfg.levels) == "table" and cfg.levels or nil
+end
+
+local function trackLevel(t)
+	local v = stat(t.level)
+	return type(v) == "number" and v or 1
+end
+
+local function trackMaxLevel(t)
+	if data and type(data[t.max]) == "number" then
+		return data[t.max]
+	end
+	local levels = trackLevels(t)
+	return levels and #levels or nil
+end
+
+-- Meta do nível atual (nil = máximo ou desconhecido). Atributo 0/nil no máximo.
+local function trackNeed(t)
+	local a = player:GetAttribute(t.need)
+	if type(a) == "number" then
+		return a > 0 and a or nil
+	end
+	if data and type(data[t.need]) == "number" then
+		return data[t.need] > 0 and data[t.need] or nil
+	end
+	local levels = trackLevels(t)
+	local lvl = levels and levels[trackLevel(t)]
+	return type(lvl) == "table" and lvl.need or nil
+end
+
+local function trackGain(t)
+	if data and type(data[t.gain]) == "number" then
+		return data[t.gain]
+	end
+	local levels = trackLevels(t)
+	return levels and levelGain(levels[trackLevel(t)]) or nil
+end
+
+-- Estado completo: nível, progresso, meta, no máximo?, pronto para melhorar?, conhecido?
+local function trackState(t)
+	local level = trackLevel(t)
+	local progress = stat(t.progress)
+	progress = type(progress) == "number" and progress or 0
+	local need = trackNeed(t)
+	local maxLevel = trackMaxLevel(t)
+	local known = need ~= nil or maxLevel ~= nil or stat(t.level) ~= nil
+	local maxed = need == nil and maxLevel ~= nil and level >= maxLevel
+	local ready = need ~= nil and progress >= need
+	return { level = level, progress = progress, need = need, maxed = maxed, ready = ready, known = known }
+end
+
+local function getSpeed()
+	local v = stat("Speed")
+	return type(v) == "number" and v or 0
+end
+
+local function getWalkBase()
+	local v = stat("WalkBase")
+	if type(v) == "number" then
+		return v
+	end
+	if type(Config.WalkSpeedFor) == "function" then
+		local ok, r = pcall(Config.WalkSpeedFor, getSpeed())
+		if ok and type(r) == "number" then
+			return r
+		end
+	end
+	return 10
+end
+
+local function sprintBonus()
+	return type(Config.SprintBonus) == "number" and Config.SprintBonus or 6
+end
+
+local function roundSpeed(x)
+	return tostring(math.floor(x + 0.5))
 end
 
 local function zoneStrength(i)
@@ -336,9 +439,10 @@ end
 -- Loja
 ----------------------------------------------------------------------
 -- isInfo = true: no lugar do botão aparece só uma etiqueta (sem clique).
-local function shopRow(list, order, swatch, title, subtitle, buttonText, buttonColor, onClick, isInfo)
+-- extra = { text, color }: terceira linha pequena (a linha fica mais alta).
+local function shopRow(list, order, swatch, title, subtitle, buttonText, buttonColor, onClick, isInfo, extra)
 	local row = new("Frame", {
-		Size = UDim2.new(1, -14, 0, 84),
+		Size = UDim2.new(1, -14, 0, extra and 106 or 84),
 		BackgroundColor3 = Color3.new(1, 1, 1),
 		LayoutOrder = order,
 		Parent = list,
@@ -372,6 +476,17 @@ local function shopRow(list, order, swatch, title, subtitle, buttonText, buttonC
 		StrokeThickness = 2.5,
 		Parent = row,
 	})
+	if extra then
+		label({
+			Size = UDim2.new(1, -280, 0, 22),
+			Position = UDim2.fromOffset(86, 75),
+			Text = extra[1],
+			TextColor3 = extra[2] or Color3.new(1, 1, 1),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			StrokeThickness = 2.5,
+			Parent = row,
+		})
+	end
 	if isInfo then
 		local pill = Widgets.pill({ Text = buttonText, Color = buttonColor, Size = UDim2.fromOffset(172, 52), Position = UDim2.new(1, -12, 0.5, 0), AnchorPoint = Vector2.new(1, 0.5), Parent = row })
 		return row, pill
@@ -455,42 +570,62 @@ local function buildShop()
 			end
 		end
 	elseif shopTab == "Train" then
-		local levels = trainLevels()
-		if not levels then
-			label({ Size = UDim2.new(1, -20, 0, 40), Text = "Treino em breve! 🪓", TextColor3 = GOLD, StrokeThickness = 3, Parent = list })
-			return
-		end
-		local level = getTrainLevel()
+		-- Treino e esteira: só informação. Os níveis sobem DE GRAÇA enchendo a barra.
 		local axeMult = (Config.AxeTrainMult and Config.AxeTrainMult[data.Axe]) or 1
-		for i, lvl in ipairs(levels) do
-			local text, color, click
-			local price = levelPrice(lvl) or 0
-			if i < level then
-				text, color = "✔ Tem", GRAY
-			elseif i == level then
-				text, color = "Atual", BLUE
-			elseif i == level + 1 then
-				text = "$" .. Format.Short(price)
-				color = coins >= price and GREEN or RED
-				click = function()
-					action("UpgradeTraining")
+		local order = 0
+		local function header(text, color)
+			order += 1
+			label({ Size = UDim2.new(1, -20, 0, 34), Text = text, TextColor3 = color, StrokeThickness = 3, LayoutOrder = order, Parent = list })
+		end
+		local function section(t, titleFmt, swatch, describe)
+			local levels = trackLevels(t)
+			if not levels then
+				order += 1
+				label({ Size = UDim2.new(1, -20, 0, 30), Text = "Em breve!", TextColor3 = GOLD, StrokeThickness = 3, LayoutOrder = order, Parent = list })
+				return
+			end
+			local st = trackState(t)
+			for i, lvl in ipairs(levels) do
+				local text, color
+				if i < st.level then
+					text, color = "✔ Tem", GRAY
+				elseif i == st.level then
+					text, color = "Atual", BLUE
+				elseif i == st.level + 1 and st.ready then
+					text, color = "GRÁTIS!", GREEN
+				else
+					text, color = "🔒", GRAY
 				end
-			else
-				text, color = "🔒", GRAY
-			end
-			local gain = levelGain(lvl) or 0
-			local subtitle = ("+%s Força por golpe"):format(Format.Short(gain))
-			if axeMult ~= 1 then
-				subtitle ..= (" • com seu machado: +%s"):format(Format.Short(gain * axeMult))
-			end
-			local _, b = shopRow(list, i, { color = Color3.fromRGB(255, 190, 110), emoji = "💪" }, "Treino Nível " .. i, subtitle, text, color, click)
-			if i == level + 1 then
-				table.insert(panel.prices, { button = b, price = price })
+				local need = type(lvl) == "table" and lvl.need or nil
+				local extra
+				if i == st.level and need then
+					extra = { ("Progresso: %s / %s"):format(Format.Short(st.progress), Format.Short(st.need or need)), st.ready and GREEN or Color3.fromRGB(200, 225, 255) }
+				elseif i == st.level and st.maxed then
+					extra = { "⭐ Nível máximo!", GOLD }
+				elseif need then
+					extra = { ("Meta para o próximo nível: %s"):format(Format.Short(need)), Color3.fromRGB(200, 225, 255) }
+				end
+				order += 1
+				shopRow(list, order, swatch, titleFmt:format(i), describe(levelGain(lvl) or 0), text, color, nil, true, extra)
 			end
 		end
+		header("💪 TREINO DO MACHADO: golpeie o tronco!", Color3.fromRGB(255, 175, 60))
+		section(TRACKS.train, "Treino Nível %d", { color = Color3.fromRGB(255, 190, 110), emoji = "💪" }, function(gain)
+			local sub = ("+%s Força por golpe"):format(Format.Short(gain))
+			if axeMult ~= 1 then
+				sub ..= (" • com seu machado: +%s"):format(Format.Short(gain * axeMult))
+			end
+			return sub
+		end)
+		local tickSec = (Config.Treadmill and Config.Treadmill.tick) or 0.5
+		header("⚡ ESTEIRA: corra para ganhar Velocidade!", Color3.fromRGB(120, 220, 255))
+		section(TRACKS.tread, "Esteira Nível %d", { color = Color3.fromRGB(130, 200, 255), emoji = "🏃" }, function(gain)
+			return ("+%s Velocidade a cada %ss correndo"):format(Format.Short(gain), tostring(tickSec))
+		end)
 	else
 		-- Zonas: liberadas pela Força (só informação, sem compra)
 		local strength = getStrength()
+		local myMax = getWalkBase() + sprintBonus()
 		panel.zoneCount = unlockedCount(strength)
 		for i, zone in ipairs(Config.Zones) do
 			local req = zoneStrength(i)
@@ -504,7 +639,16 @@ local function buildShop()
 			local hp = (Config.ZoneTreeHP and Config.ZoneTreeHP[i]) or zone.treeHP
 			local info = ("%s +%s • Vida: %s"):format(zone.fruit, Format.Short(zone.fruitValue), Format.Short(hp))
 			local subtitle = req and (("💪 %s de Força • %s"):format(Format.Short(req), info)) or info
-			shopRow(list, i, { color = zone.ground, emoji = "🌲" }, zone.name, subtitle, text, color, nil, true)
+			local extra
+			local bossSpeed = type(Config.BossSpeed) == "table" and Config.BossSpeed[i] or nil
+			if type(bossSpeed) == "number" then
+				if myMax < bossSpeed then
+					extra = { ("👹 Chefe: vel. %s • Treine na esteira para fugir!"):format(roundSpeed(bossSpeed)), Color3.fromRGB(255, 140, 120) }
+				else
+					extra = { ("👹 Chefe: vel. %s • Você: vel. %s ✔"):format(roundSpeed(bossSpeed), roundSpeed(myMax)), Color3.fromRGB(170, 255, 160) }
+				end
+			end
+			shopRow(list, i, { color = zone.ground, emoji = "🌲" }, zone.name, subtitle, text, color, nil, true, extra)
 		end
 	end
 end
@@ -887,7 +1031,7 @@ local function createHud()
 	-- Dinheiro (canto inferior esquerdo)
 	local money = new("Frame", {
 		Name = "Money",
-		Size = UDim2.fromOffset(360, 170),
+		Size = UDim2.fromOffset(360, 206),
 		Position = UDim2.new(0, 16, 1, -12),
 		AnchorPoint = Vector2.new(0, 1),
 		BackgroundTransparency = 1,
@@ -957,10 +1101,47 @@ local function createHud()
 		LayoutOrder = 3,
 		Parent = strengthRow,
 	})
-	label({ Size = UDim2.fromOffset(34, 34), Position = UDim2.fromOffset(16, 134), Text = "🪓", StrokeThickness = 0, Parent = money })
+	-- Velocidade: número azul + "vel. X" (velocidade de andar) logo ao lado
+	local speedRow = new("Frame", {
+		Name = "SpeedRow",
+		Size = UDim2.fromOffset(360, 38),
+		Position = UDim2.fromOffset(0, 134),
+		BackgroundTransparency = 1,
+		Parent = money,
+	}, {
+		new("UIScale", { Name = "Bounce" }),
+		new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }),
+	})
+	refs.speedRow = speedRow
+	label({ Size = UDim2.fromOffset(48, 38), Text = "⚡", Rotation = -8, StrokeThickness = 0, LayoutOrder = 1, Parent = speedRow })
+	refs.speed = label({
+		Size = UDim2.fromOffset(0, 36),
+		AutomaticSize = Enum.AutomaticSize.X,
+		TextScaled = false,
+		TextSize = 32,
+		Text = "0",
+		TextColor3 = Color3.fromRGB(110, 215, 255),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		StrokeThickness = 3.5,
+		LayoutOrder = 2,
+		Parent = speedRow,
+	})
+	refs.walkSpeed = label({
+		Size = UDim2.fromOffset(0, 24),
+		AutomaticSize = Enum.AutomaticSize.X,
+		TextScaled = false,
+		TextSize = 20,
+		Text = "",
+		TextColor3 = Color3.fromRGB(200, 240, 255),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		StrokeThickness = 2.5,
+		LayoutOrder = 3,
+		Parent = speedRow,
+	})
+	label({ Size = UDim2.fromOffset(34, 34), Position = UDim2.fromOffset(16, 172), Text = "🪓", StrokeThickness = 0, Parent = money })
 	refs.stats = label({
 		Size = UDim2.fromOffset(310, 26),
-		Position = UDim2.fromOffset(54, 138),
+		Position = UDim2.fromOffset(54, 176),
 		Text = "",
 		TextXAlignment = Enum.TextXAlignment.Left,
 		StrokeThickness = 3,
@@ -1086,10 +1267,10 @@ local function createHud()
 	refs.eggText = label({ Size = UDim2.new(1, -90, 0, 30), Position = UDim2.new(0.5, 20, 0.5, 0), AnchorPoint = Vector2.new(0.5, 0.5), Text = "", StrokeThickness = 3, ZIndex = 2, Parent = bar })
 	refs.eggIcon = label({ Size = UDim2.fromOffset(70, 70), Position = UDim2.new(0, -22, 0.5, 0), AnchorPoint = Vector2.new(0, 0.5), Text = "🥚", Rotation = -10, StrokeThickness = 0, ZIndex = 3, Parent = egg })
 
-	-- Cartão do treino (aparece perto do seu tronco de treino)
+	-- Cartão do treino / esteira (aparece perto do seu tronco de treino ou da sua esteira)
 	local card = new("Frame", {
 		Name = "TrainCard",
-		Size = UDim2.fromOffset(340, 196),
+		Size = UDim2.fromOffset(340, 214),
 		Position = UDim2.new(1, -16, 1, -16),
 		AnchorPoint = Vector2.new(1, 1),
 		BackgroundColor3 = Color3.new(1, 1, 1),
@@ -1098,36 +1279,49 @@ local function createHud()
 	}, {
 		corner(20),
 		border(4.5),
-		Widgets.gradient(Color3.fromRGB(255, 246, 228), Color3.fromRGB(255, 205, 150)),
+		new("UIGradient", { Name = "Back", Color = ColorSequence.new(Color3.fromRGB(255, 246, 228), Color3.fromRGB(255, 205, 150)), Rotation = 90 }),
 		new("UIScale", { Name = "Pop" }),
 	})
 	refs.trainCard = card
-	-- faixa do título
+	-- faixa do título ("Treine sua força!" / "Corra na esteira!")
 	local head = new("Frame", {
 		Name = "Head",
 		Size = UDim2.new(1, -16, 0, 40),
 		Position = UDim2.fromOffset(8, 8),
 		BackgroundColor3 = Color3.new(1, 1, 1),
 		Parent = card,
-	}, { corner(14), border(3), new("UIGradient", { Color = Widgets.shade(ORANGE), Rotation = 90 }) })
-	refs.trainTitle = label({ Size = UDim2.new(1, -16, 0, 30), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), Text = "🪓 Treino Nível 1", StrokeThickness = 3, Parent = head })
-	local trainBar, setBar = Widgets.progressBar({ Size = UDim2.new(1, -24, 0, 32), Position = UDim2.fromOffset(12, 56), Color = ORANGE, Parent = card })
+	}, { corner(14), border(3), new("UIGradient", { Name = "Gradient", Color = Widgets.shade(ORANGE), Rotation = 90 }) })
+	refs.cardHead = head
+	refs.trainTitle = label({ Size = UDim2.new(1, -16, 0, 30), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), Text = "💪 Treine sua força!", StrokeThickness = 3, Parent = head })
+	refs.cardLevel = label({ Size = UDim2.new(1, -24, 0, 22), Position = UDim2.fromOffset(12, 52), Text = "", StrokeThickness = 2.5, Parent = card })
+	local trainBar, setBar = Widgets.progressBar({ Size = UDim2.new(1, -24, 0, 36), Position = UDim2.fromOffset(12, 78), Color = GREEN, Radius = 16, Parent = card })
 	refs.trainBar = trainBar
 	refs.setTrainBar = setBar
-	refs.trainNext = label({ Size = UDim2.new(1, -24, 0, 22), Position = UDim2.fromOffset(12, 92), Text = "", TextColor3 = GOLD, StrokeThickness = 2.5, Parent = card })
-	refs.trainGain = label({ Size = UDim2.new(1, -24, 0, 22), Position = UDim2.fromOffset(12, 116), Text = "", TextColor3 = Color3.fromRGB(255, 225, 190), StrokeThickness = 2.5, Parent = card })
-	local upgrade = button({ Name = "Upgrade", Text = "Melhorar treino", Icon = "⬆️", Color = GREEN, Size = UDim2.new(1, -24, 0, 46), Position = UDim2.new(0.5, 0, 1, -8), AnchorPoint = Vector2.new(0.5, 1), Parent = card })
+	refs.trainGain = label({ Size = UDim2.new(1, -24, 0, 20), Position = UDim2.fromOffset(12, 118), Text = "", TextColor3 = Color3.fromRGB(255, 240, 210), StrokeThickness = 2.5, Parent = card })
+	refs.trainNext = label({ Size = UDim2.new(1, -24, 0, 20), Position = UDim2.fromOffset(12, 139), Text = "", TextColor3 = GOLD, StrokeThickness = 2.5, Parent = card })
+	-- botão "Melhorar GRÁTIS" dentro de um suporte que pulsa (o botão já tem seu próprio UIScale de apertar)
+	local holder = new("Frame", {
+		Name = "UpgradeHolder",
+		Size = UDim2.new(1, -24, 0, 46),
+		Position = UDim2.new(0.5, 0, 1, -8),
+		AnchorPoint = Vector2.new(0.5, 1),
+		BackgroundTransparency = 1,
+		Visible = false,
+		Parent = card,
+	})
+	local pulse = new("UIScale", { Name = "Pulse", Parent = holder })
+	TweenService:Create(pulse, TweenInfo.new(0.45, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.07 }):Play()
+	local upgrade = button({ Name = "Upgrade", Text = "Melhorar GRÁTIS!", Icon = "⬆️", Color = GREEN, Size = UDim2.fromOffset(316, 46), Parent = holder })
+	upgrade.Size = UDim2.fromScale(1, 1)
 	upgrade.MouseButton1Click:Connect(function()
-		local cost = trainNextCost()
-		local coins = player:GetAttribute("Coins") or (data and data.Coins) or 0
-		if cost and coins < cost then
-			UI.Toast(("Faltam $%s para melhorar o treino!"):format(Format.Short(cost - coins)), Color3.fromRGB(255, 140, 120))
-			return
-		end
-		action("UpgradeTraining")
+		local t = TRACKS[refs.cardMode or "train"] or TRACKS.train
+		action(t.action)
 	end)
-	refs.trainUpgrade = upgrade
-	refs.trainMax = Widgets.pill({ Text = "⭐ TREINO NO MÁXIMO!", Color = GOLD, Size = UDim2.new(1, -24, 0, 46), Position = UDim2.new(0.5, 0, 1, -8), AnchorPoint = Vector2.new(0.5, 1), Parent = card })
+	refs.trainUpgrade = holder
+	refs.trainUpgradeButton = upgrade
+	refs.trainWait = Widgets.pill({ Text = "Continue treinando!", Color = GRAY, Size = UDim2.new(1, -24, 0, 42), Position = UDim2.new(0.5, 0, 1, -10), AnchorPoint = Vector2.new(0.5, 1), Parent = card })
+	refs.trainWait.Visible = false
+	refs.trainMax = Widgets.pill({ Text = "⭐ TREINO NO MÁXIMO", Color = GOLD, Size = UDim2.new(1, -24, 0, 46), Position = UDim2.new(0.5, 0, 1, -8), AnchorPoint = Vector2.new(0.5, 1), Parent = card })
 	refs.trainMax.Visible = false
 end
 
@@ -1243,40 +1437,124 @@ local function refreshStrength()
 	lastStrength = strength
 end
 
+local lastSpeed = nil
+local function refreshSpeed()
+	if not refs.speed then
+		return
+	end
+	local speed = getSpeed()
+	refs.speed.Text = Format.Short(speed)
+	refs.walkSpeed.Text = "vel. " .. roundSpeed(getWalkBase())
+	if lastSpeed and speed > lastSpeed then
+		local scale = refs.speedRow:FindFirstChild("Bounce")
+		if scale then
+			scale.Scale = 1.12
+			TweenService:Create(scale, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+		end
+	end
+	lastSpeed = speed
+end
+
+local CARD_STYLE = {
+	train = {
+		title = "💪 Treine sua força!",
+		name = "Treino",
+		icon = "💪",
+		head = ORANGE,
+		top = Color3.fromRGB(255, 246, 228),
+		bottom = Color3.fromRGB(255, 205, 150),
+		max = "⭐ TREINO NO MÁXIMO",
+		wait = "Golpeie o tronco para encher!",
+	},
+	tread = {
+		title = "⚡ Corra na esteira!",
+		name = "Esteira",
+		icon = "⚡",
+		head = BLUE,
+		top = Color3.fromRGB(230, 246, 255),
+		bottom = Color3.fromRGB(150, 200, 255),
+		max = "⭐ ESTEIRA NO MÁXIMO",
+		wait = "Corra na esteira para encher!",
+	},
+}
+
 local function refreshTrainCard()
 	local card = refs.trainCard
 	if not card or not card.Visible then
 		return
 	end
-	local strength = getStrength()
-	local level = getTrainLevel()
-	refs.trainTitle.Text = ("🪓 Treino Nível %d"):format(level)
-	local zoneIndex, req = nextLockedZone(strength)
-	if zoneIndex then
-		local prev = zoneIndex > 1 and (zoneStrength(zoneIndex - 1) or 0) or 0
-		local ratio = (req > prev) and (strength - prev) / (req - prev) or 1
-		refs.setTrainBar(ratio, ("💪 %s / %s"):format(Format.Short(strength), Format.Short(req)), ORANGE)
-		refs.trainNext.Text = ("Próxima zona: %s 💪 %s"):format(Config.Zones[zoneIndex].name, Format.Short(req))
-	else
-		refs.setTrainBar(1, "💪 " .. Format.Short(strength), GREEN)
-		refs.trainNext.Text = hasZoneStrength() and "Todas as zonas liberadas! 🌲" or ""
+	local mode = refs.cardMode or "train"
+	local t = TRACKS[mode]
+	local style = CARD_STYLE[mode]
+	local st = trackState(t)
+	refs.trainTitle.Text = style.title
+	local headGradient = refs.cardHead:FindFirstChild("Gradient")
+	if headGradient then
+		headGradient.Color = Widgets.shade(style.head)
 	end
-	local gain = trainGain()
-	refs.trainGain.Text = gain and ("+%s Força por golpe no tronco"):format(Format.Short(gain)) or "Golpeie o tronco para ganhar Força!"
-	local cost = trainNextCost()
-	local maxed = cost == nil
-	refs.trainUpgrade.Visible = not maxed
-	refs.trainMax.Visible = maxed and (data ~= nil and (data.TrainLevel ~= nil or trainLevels() ~= nil))
-	if cost then
-		local coins = player:GetAttribute("Coins") or (data and data.Coins) or 0
-		refs.trainUpgrade.Label.Text = "Melhorar treino $" .. Format.Short(cost)
-		Widgets.setButtonColor(refs.trainUpgrade, coins >= cost and GREEN or RED)
+	local back = card:FindFirstChild("Back")
+	if back then
+		back.Color = ColorSequence.new(style.top, style.bottom)
+	end
+
+	if st.maxed then
+		refs.cardLevel.Text = ("%s Nível %d (máximo)"):format(style.name, st.level)
+	elseif st.known then
+		refs.cardLevel.Text = ("%s Nível %d ➜ %d"):format(style.name, st.level, st.level + 1)
+	else
+		refs.cardLevel.Text = ("%s Nível %d"):format(style.name, st.level)
+	end
+
+	-- barra: progresso do nível atual (verde, como na referência)
+	if st.need then
+		refs.setTrainBar(st.progress / st.need, ("%s %s / %s"):format(style.icon, Format.Short(st.progress), Format.Short(st.need)), st.ready and Color3.fromRGB(110, 255, 90) or GREEN)
+	elseif mode == "train" then
+		refs.setTrainBar(1, style.icon .. " " .. Format.Short(getStrength()), GOLD)
+	else
+		refs.setTrainBar(1, style.icon .. " " .. Format.Short(getSpeed()), GOLD)
+	end
+
+	local gain = trackGain(t)
+	if mode == "train" then
+		refs.trainGain.Text = gain and ("+%s Força por golpe no tronco"):format(Format.Short(gain)) or "Golpeie o tronco para ganhar Força!"
+		local strength = getStrength()
+		local zoneIndex, req = nextLockedZone(strength)
+		if zoneIndex then
+			refs.trainNext.Text = ("Próxima zona: %s 💪 %s"):format(Config.Zones[zoneIndex].name, Format.Short(req))
+		else
+			refs.trainNext.Text = hasZoneStrength() and "Todas as zonas liberadas! 🌲" or ""
+		end
+	else
+		local tickSec = (Config.Treadmill and Config.Treadmill.tick) or 0.5
+		refs.trainGain.Text = gain and ("+%s Velocidade a cada %ss correndo"):format(Format.Short(gain), tostring(tickSec)) or "Corra na esteira para ganhar Velocidade!"
+		refs.trainNext.Text = ("⚡ Velocidade %s • vel. %s"):format(Format.Short(getSpeed()), roundSpeed(getWalkBase()))
+	end
+
+	refs.trainUpgrade.Visible = st.ready and not st.maxed
+	refs.trainMax.Visible = st.maxed
+	refs.trainMax.Label.Text = style.max
+	refs.trainWait.Visible = not st.ready and not st.maxed
+	if st.need then
+		refs.trainWait.Label.Text = ("Faltam %s %s"):format(Format.Short(math.max(0, st.need - st.progress)), style.icon)
+	else
+		refs.trainWait.Label.Text = style.wait
 	end
 end
 
-local function showTrainCard(visible)
+-- mode: "train", "tread" ou nil (esconde)
+local function showTrainCard(mode)
 	local card = refs.trainCard
-	if not card or card.Visible == visible then
+	if not card then
+		return
+	end
+	local visible = mode ~= nil
+	if visible and refs.cardMode ~= mode then
+		refs.cardMode = mode
+		if card.Visible then
+			refreshTrainCard()
+		end
+	end
+	if card.Visible == visible then
 		return
 	end
 	card.Visible = visible
