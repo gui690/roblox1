@@ -407,16 +407,16 @@ Config.Nest = {
 ----------------------------------------------------------------------
 Config.Pen = {
 	levels = {
-		{ slots = 1, pets = 3, cost = 0 },
-		{ slots = 2, pets = 5, cost = 2000 },
-		{ slots = 3, pets = 7, cost = 25000 },
+		{ slots = 3, pets = 3, cost = 0 },
+		{ slots = 3, pets = 5, cost = 2000 },
+		{ slots = 4, pets = 7, cost = 25000 },
 		{ slots = 4, pets = 9, cost = 250000 },
 		{ slots = 5, pets = 12, cost = 2500000 },
-		{ slots = 6, pets = 15, cost = 25000000 },
+		{ slots = 5, pets = 15, cost = 25000000 },
 		{ slots = 6, pets = 18, cost = 250000000 },
 		{ slots = 6, pets = 22, cost = 2.5e9 },
-		{ slots = 6, pets = 26, cost = 25e9 },
-		{ slots = 6, pets = 30, cost = 250e9 },
+		{ slots = 7, pets = 26, cost = 25e9 },
+		{ slots = 8, pets = 30, cost = 250e9 },
 	},
 }
 
