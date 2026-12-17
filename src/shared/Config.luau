@@ -30,15 +30,15 @@ Config.RarityOrder = { "Comum", "Incomum", "Raro", "Épico", "Lendário", "Míti
 Config.Admins = {}
 
 Config.Rarities = {
-	["Comum"] = { color = Color3.fromRGB(205, 210, 215), power = 0.05, mult = 1, rank = 1 },
-	["Incomum"] = { color = Color3.fromRGB(90, 230, 90), power = 0.1, mult = 2.2, rank = 2 },
-	["Raro"] = { color = Color3.fromRGB(70, 170, 255), power = 0.2, mult = 5, rank = 3 },
-	["Épico"] = { color = Color3.fromRGB(190, 80, 255), power = 0.4, mult = 12, rank = 4 },
-	["Lendário"] = { color = Color3.fromRGB(255, 190, 40), power = 0.8, mult = 30, rank = 5 },
-	["Mítico"] = { color = Color3.fromRGB(255, 70, 70), power = 1.6, mult = 80, rank = 6 },
-	["Secreto"] = { color = Color3.fromRGB(255, 80, 200), power = 3, mult = 220, rank = 7 },
-	["Supremo"] = { color = Color3.fromRGB(190, 255, 40), power = 6, mult = 650, rank = 8 },
-	["Celestial"] = { color = Color3.fromRGB(120, 230, 255), power = 12, mult = 2000, rank = 9 },
+	["Comum"] = { color = Color3.fromRGB(205, 210, 215), power = 0.05, mult = 1, rank = 1, size = 1 },
+	["Incomum"] = { color = Color3.fromRGB(90, 230, 90), power = 0.1, mult = 3, rank = 2, size = 1.15 },
+	["Raro"] = { color = Color3.fromRGB(70, 170, 255), power = 0.2, mult = 10, rank = 3, size = 1.35 },
+	["Épico"] = { color = Color3.fromRGB(190, 80, 255), power = 0.4, mult = 40, rank = 4, size = 1.6 },
+	["Lendário"] = { color = Color3.fromRGB(255, 190, 40), power = 0.8, mult = 150, rank = 5, size = 1.9 },
+	["Mítico"] = { color = Color3.fromRGB(255, 70, 70), power = 1.6, mult = 600, rank = 6, size = 2.3 },
+	["Secreto"] = { color = Color3.fromRGB(255, 80, 200), power = 3, mult = 2500, rank = 7, size = 2.8 },
+	["Supremo"] = { color = Color3.fromRGB(190, 255, 40), power = 6, mult = 12000, rank = 8, size = 3.4 },
+	["Celestial"] = { color = Color3.fromRGB(120, 230, 255), power = 12, mult = 60000, rank = 9, size = 4.2 },
 }
 
 ----------------------------------------------------------------------
@@ -241,6 +241,8 @@ for z = 1, #Config.Zones do
 		def.zone = z
 		def.egg = z
 		def.cps = (Config.ZonePetCPS[z] or 1) * Config.Rarities[def.rarity].mult
+		-- quanto mais rara, MAIOR a criatura
+		def.size = (def.size or 1) * (Config.Rarities[def.rarity].size or 1)
 		Config.Pets[def.key] = def
 		table.insert(egg.pets, { def.key, 0 })
 	end
@@ -526,15 +528,14 @@ Config.Treadmill = {
 }
 
 Config.BaseWalkSpeed = 10
-Config.MaxWalkSpeed = 85
-Config.WalkSpeedGain = 75 -- WalkSpeed extra máximo vindo da ⚡ Velocidade
-Config.WalkSpeedK = 4000 -- Velocidade em que se ganha metade do extra
+Config.WalkSpeedRoot = 0.5 -- WalkSpeed = 10 + 0.5 * raiz(⚡ Velocidade)
+Config.MaxWalkSpeed = 5000 -- teto bem alto (para bosses futuros muito mais rápidos)
 
--- WalkSpeed a partir da Velocidade: 10 com 0, retornos decrescentes, máximo 85
---   500 -> 18 | 1000 -> 25 | 3000 -> 42 | 8000 -> 60 | 20000 -> 72
+-- WalkSpeed a partir da Velocidade: sem teto baixo, cresce sempre (raiz quadrada)
+--   1000 -> 26 | 3000 -> 37 | 8000 -> 55 | 100k -> 168 | 1M -> 510 | 4M -> 1010 | 100M -> 5000
 function Config.WalkSpeedFor(speed)
 	speed = math.max(0, tonumber(speed) or 0)
-	local walk = Config.BaseWalkSpeed + Config.WalkSpeedGain * speed / (speed + Config.WalkSpeedK)
+	local walk = Config.BaseWalkSpeed + Config.WalkSpeedRoot * math.sqrt(speed)
 	return math.floor(math.min(Config.MaxWalkSpeed, walk) * 10 + 0.5) / 10
 end
 

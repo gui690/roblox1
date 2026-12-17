@@ -621,6 +621,16 @@ local function buildRaw(def)
 		root = P("Root", 1.5, 1.5, 1.5, CFrame.new(), spec.c or WHITE)
 		M = nil
 	end
+	-- neon só nos detalhes: peças grandes neon ofuscam a criatura inteira
+	local h = math.max(0.5, model:GetExtentsSize().Y)
+	for _, part in ipairs(model:GetChildren()) do
+		if part:IsA("BasePart") and part.Material == NEON and part.Name ~= "Eye" then
+			local sz = part.Size
+			if math.max(sz.X, sz.Y, sz.Z) >= 0.25 * h then
+				part.Material = SMOOTH
+			end
+		end
+	end
 	roundOff(model, root)
 	model.PrimaryPart = root
 	return model, root, spec
@@ -632,8 +642,8 @@ local function applyRarity(spec, root)
 	if spec.glow then
 		local light = Instance.new("PointLight")
 		light.Color = col
-		light.Range = 6 + r
-		light.Brightness = 0.6 + r * 0.15
+		light.Range = 5 + r * 0.5
+		light.Brightness = 0.3 + r * 0.05
 		light.Shadows = false
 		light.Parent = root
 	end
@@ -685,8 +695,8 @@ local function applyGolden(model, root)
 	local light = Instance.new("PointLight")
 	light.Name = "GoldenLight"
 	light.Color = GOLD
-	light.Range = 9
-	light.Brightness = 1.2
+	light.Range = 8
+	light.Brightness = 0.6
 	light.Shadows = false
 	light.Parent = root
 	local e = Instance.new("ParticleEmitter")
@@ -746,6 +756,7 @@ end
 
 local function applyColorMutation(model, root, mut)
 	local i = 0
+	local bodyH = math.max(0.5, model:GetExtentsSize().Y)
 	for _, p in ipairs(model:GetDescendants()) do
 		if p:IsA("BasePart") and not KEEP_COLOR[p.Name] then
 			i += 1
@@ -762,7 +773,13 @@ local function applyColorMutation(model, root, mut)
 				p.Color = p.Color:Lerp(mut.color, 0.7)
 			end
 			if mut.material and not (p.Material == NEON and mut.key == "sombra") then
-				p.Material = mut.material
+				-- mutações neon: só as peças pequenas brilham (senão a criatura vira um borrão)
+				local sz = p.Size
+				if mut.material == NEON and math.max(sz.X, sz.Y, sz.Z) >= 0.25 * bodyH then
+					p.Material = SMOOTH
+				else
+					p.Material = mut.material
+				end
 			end
 			if mut.transparency then
 				p.Transparency = math.max(p.Transparency, mut.transparency)
@@ -771,7 +788,7 @@ local function applyColorMutation(model, root, mut)
 		end
 	end
 	local glow = mut.glow or mut.color2 or mut.color
-	light(root, "MutationLight", glow, 10, 1.4)
+	light(root, "MutationLight", glow, 8, 0.6)
 	local c2 = mut.rainbow and Color3.fromRGB(80, 160, 255) or (mut.color2 or WHITE)
 	emitter(root, "MutationSparkle", glow, c2, 6 + math.min(mut.mult or 1, 60) * 0.3, 0.35)
 	model:SetAttribute("Mutation", mut.key)
