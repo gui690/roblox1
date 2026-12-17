@@ -43,9 +43,12 @@ local SIDES = { -1, 1 }
 local function eyes(headCF, fz, sp, h, sc, glowing, col)
 	for _, sd in ipairs(SIDES) do
 		local e = headCF * C(sd * sp, h, -fz - 0.02)
-		P("Eye", 0.26 * sc, 0.3 * sc, 0.06, e, glowing and col or BLACK, glowing and NEON or nil)
+		-- olhos grandes e brilhantes (estilo fofo)
+		local eye = P("Eye", 0.08, 0.42 * sc, 0.42 * sc, e * CFrame.Angles(0, math.rad(90), 0), glowing and col or BLACK, glowing and NEON or nil)
+		eye.Shape = Enum.PartType.Cylinder
 		if not glowing then
-			P("Shine", 0.1 * sc, 0.11 * sc, 0.03, e * C(0.05 * sc, 0.07 * sc, -0.04), WHITE, NEON)
+			P("Shine", 0.13 * sc, 0.13 * sc, 0.03, e * C(0.07 * sc, 0.09 * sc, -0.05), WHITE, NEON)
+			P("Shine", 0.06 * sc, 0.06 * sc, 0.03, e * C(-0.08 * sc, -0.08 * sc, -0.05), WHITE, NEON)
 		end
 	end
 end
@@ -60,7 +63,7 @@ end
 -- Quadrúpede (também grifo, dino, dragão)
 ----------------------------------------------------------------------
 local function quad(c, a, c2, glow, p)
-	local L, H, W, hs = p.len or 1, p.legH or 1, p.w or 1, p.head or 1
+	local L, H, W, hs = p.len or 1, p.legH or 1, p.w or 1, (p.head or 1) * 1.3 -- cabeça grande (fofo)
 	local gm = glow and NEON or nil
 	local dark = c:Lerp(BLACK, 0.25)
 	local root = P("Root", 1.5 * W, 1.2, 2 * L, C(0, 0, 0), c)
@@ -77,7 +80,7 @@ local function quad(c, a, c2, glow, p)
 	end
 	-- pescoço + cabeça
 	local neck = p.neck or 0
-	local headCF = C(0, 0.45 + neck, -L - 0.3)
+	local headCF = C(0, 0.55 + neck, -L - 0.45)
 	if neck > 0.2 then
 		P("Neck", 0.75 * hs, 0.7 + neck, 0.75, C(0, 0.35 + neck * 0.5, -L + 0.05, -20, 0, 0), c)
 	end
@@ -99,7 +102,15 @@ local function quad(c, a, c2, glow, p)
 			end
 		end
 	end
-	eyes(headCF, fz, 0.28 * hs, 0.14, 1, p.eyesGlow, a)
+	eyes(headCF, fz, 0.27 * hs, 0.1 * hs, hs * 0.85, p.eyesGlow, a)
+	-- rachaduras de lava pelo corpo
+	if p.lava then
+		for _, sd in ipairs(SIDES) do
+			P("Crack", 0.06, 0.1, 1.4 * L, C(sd * 0.76 * W, 0.15, 0, 25, 0, 0), a, NEON)
+			P("Crack", 0.06, 0.1, 0.9 * L, C(sd * 0.76 * W, -0.25, 0.3, -30, 0, 0), a, NEON)
+		end
+		P("Crack", 0.1, 0.06, 1.3 * L, C(0.15, 0.84, 0, 0, 20, 0), a, NEON)
+	end
 	-- orelhas
 	local ears = p.ears
 	for _, sd in ipairs(SIDES) do
@@ -287,13 +298,13 @@ local function bird(c, a, c2, glow, p)
 	local root = P("Root", 1.4, h, 1.5, C(0, 0, 0), c)
 	P("Belly", 1.0, h - 0.4, 0.1, C(0, -0.1, -0.76), c2)
 	local headCF = up and C(0, 1.25, -0.1) or C(0, 0.8, -0.7)
-	P("Head", 1.05, 0.95, 0.95, headCF, c)
-	local fz = 0.475
+	P("Head", 1.3, 1.2, 1.2, headCF, c)
+	local fz = 0.6
 	if p.disc then
 		P("Disc", 0.9, 0.75, 0.06, headCF * C(0, 0, -0.5), c2)
 		fz = 0.53
 	end
-	eyes(headCF, fz, 0.24, 0.1, 1.05, p.eyesGlow, a)
+	eyes(headCF, fz, 0.3, 0.12, 1.15, p.eyesGlow, a)
 	P("Beak", 0.32, 0.24, 0.38, headCF * C(0, -0.14, -fz - 0.18), a)
 	P("BeakTip", 0.2, 0.14, 0.2, headCF * C(0, -0.26, -fz - 0.35), a:Lerp(BLACK, 0.2))
 	for _, sd in ipairs(SIDES) do
@@ -426,6 +437,13 @@ local function blob(c, a, c2, glow, p)
 		P("Crack2", 0.1, 0.06, 0.9, C(-0.35, 1.07, 0.1, 0, -40, 0), a, NEON)
 		P("Shell", 1.1, 0.6, 1.0, C(0, 1.2, 0.3, 15, 0, 0), c2)
 		P("ShellTop", 0.6, 0.4, 0.6, C(0, 1.55, 0.4, 15, 0, 0), c2:Lerp(a, 0.3))
+	end
+	if p.innerStar then
+		root.Transparency = 0.35
+		for i = 0, 4 do
+			P("InnerStar", 0.32, 0.55, 0.2, C(0, 0, 0.1, 0, 0, i * 72) * C(0, 0.3, 0), a, NEON)
+		end
+		P("InnerStarCore", 0.4, 0.4, 0.2, C(0, 0, 0.1, 0, 0, 45), a, NEON)
 	end
 	if p.stars then
 		P("Antenna", 0.12, 0.6, 0.12, C(0.05, 1.3, 0, 0, 0, -10), c2)
