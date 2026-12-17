@@ -1420,6 +1420,83 @@ function Actions.Teleport(player, data, zoneIndex)
 	return true, "🌀 Teleportado para " .. zone.name .. "!"
 end
 
+----------------------------------------------------------------------
+-- ADM: dono do jogo, qualquer um no Studio, ou IDs em Config.Admins
+----------------------------------------------------------------------
+function GameService.IsAdmin(player)
+	if game:GetService("RunService"):IsStudio() then
+		return true
+	end
+	if game.CreatorType == Enum.CreatorType.User and player.UserId == game.CreatorId then
+		return true
+	end
+	if game.CreatorType == Enum.CreatorType.Group then
+		local ok, rank = pcall(player.GetRankInGroup, player, game.CreatorId)
+		if ok and rank >= 255 then
+			return true
+		end
+	end
+	for _, id in ipairs(Config.Admins or {}) do
+		if id == player.UserId then
+			return true
+		end
+	end
+	return false
+end
+
+function Actions.Admin(player, data, cmd, arg)
+	if not GameService.IsAdmin(player) then
+		return false
+	end
+	local character = player.Character
+	if cmd == "money" then
+		GameService.AddCoins(player, 1e12)
+		return true, "🛠 +$1T"
+	elseif cmd == "stats" then
+		local zs, zv = Config.ZoneStrength or { 0 }, Config.ZoneSpeed or { 0 }
+		data.Strength = math.max(data.Strength or 0, zs[#zs] * 2)
+		data.Speed = math.max(data.Speed or 0, zv[#zv] * 2)
+		GameService.SyncZones(data)
+		GameService.ApplyWalkSpeed(player, data)
+		return true, "🛠 Força e Velocidade no máximo, zonas liberadas"
+	elseif cmd == "pets" then
+		local n = 0
+		for _, egg in ipairs(Config.Eggs) do
+			for _, entry in ipairs(egg.pets or {}) do
+				if Config.Pets[entry[1]] then
+					table.insert(data.Pets, { u = data.NextUid, k = entry[1] })
+					data.NextUid += 1
+					n += 1
+				end
+			end
+		end
+		return true, ("🛠 %d criaturas na mochila"):format(n)
+	elseif cmd == "tp" or cmd == "boss" then
+		local i = tonumber(arg)
+		if not i or not Config.Zones[i] or not character then
+			return false
+		end
+		local cf = GameService.ZoneArrival(i)
+		if cmd == "boss" then
+			local folder = workspace:FindFirstChild("Bosses")
+			for _, m in ipairs(folder and folder:GetChildren() or {}) do
+				if m:IsA("Model") and m:GetAttribute("Zone") == i then
+					local b = m:GetPivot().Position
+					local at = b + Vector3.new(0, 4, 28)
+					cf = CFrame.lookAt(at, Vector3.new(b.X, at.Y, b.Z))
+					break
+				end
+			end
+		end
+		character:PivotTo(cf)
+		return true
+	elseif cmd == "home" then
+		S.Plot.TeleportHome(player)
+		return true
+	end
+	return false
+end
+
 -- Calcula o ganho offline ao entrar (chamado pelo Main logo depois do Load)
 function GameService.ComputeOffline(player, data)
 	data = data or S.Data.Get(player)
@@ -1673,6 +1750,7 @@ function GameService.Init(services)
 
 	-- WalkSpeed vem da ⚡ Velocidade (o personagem começa lento)
 	local function hookPlayer(player)
+		player:SetAttribute("Admin", GameService.IsAdmin(player) or nil)
 		player.CharacterAdded:Connect(function(character)
 			local humanoid = character:WaitForChild("Humanoid", 10)
 			if humanoid then

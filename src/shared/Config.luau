@@ -26,6 +26,9 @@ Config.DeletePetRefund = 30 -- liberar um pet devolve cps * 30 moedas
 ----------------------------------------------------------------------
 Config.RarityOrder = { "Comum", "Incomum", "Raro", "Épico", "Lendário", "Mítico", "Secreto", "Supremo", "Celestial" }
 -- mult = renda do pet (x renda do Comum da zona); power = poder (dano) do pet equipado
+-- UserIds com painel de ADM (o dono do jogo e o Studio já são ADM)
+Config.Admins = {}
+
 Config.Rarities = {
 	["Comum"] = { color = Color3.fromRGB(205, 210, 215), power = 0.05, mult = 1, rank = 1 },
 	["Incomum"] = { color = Color3.fromRGB(90, 230, 90), power = 0.1, mult = 2.2, rank = 2 },
