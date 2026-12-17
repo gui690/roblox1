@@ -423,16 +423,16 @@ function Config.WalkSpeedFor(speed)
 	return math.floor(math.min(Config.MaxWalkSpeed, walk) * 10 + 0.5) / 10
 end
 
--- Correr (Shift) = WalkBase + SprintBonus
-Config.SprintBonus = 6
+-- Sem corrida no Shift: a velocidade vem só da esteira (WalkBase)
+Config.SprintBonus = 0
 
 -- Velocidade base dos bosses por zona (sobe até +15% numa perseguição longa)
---   zona 1 (12 -> 13.8): um pouco mais rápido que o jogador andando (10), foge correndo (10 + 6 = 16)
---   zona 2 (19 -> 21.9): precisa andar ~16+ (Velocidade ~350)
---   zona 3 (27 -> 31.1): precisa andar ~25+ (Velocidade ~1500)
---   zona 4 (35 -> 40.3): precisa andar ~34+ (Velocidade ~7000)
+--   Cada boss é um pouco mais rápido que o jogador com a Velocidade mínima da zona;
+--   treinar mais na esteira (ou desviar no preparo do golpe) permite fugir.
+--   zona 1 (11 -> 12.7) vs jogador 10    | zona 2 (16.5 -> 19) vs ~15.3 (Velocidade 350)
+--   zona 3 (25 -> 28.8) vs ~24 (1500)    | zona 4 (34 -> 39.1) vs ~33 (7000)
 -- Ao alcançar o jogador o boss faz um ataque (preparo legível + investida).
-Config.BossSpeed = { 12, 19, 27, 35 }
+Config.BossSpeed = { 11, 16.5, 25, 34 }
 Config.BossWindup = 0.42 -- segundos de preparo do golpe (dá para desviar)
 Config.BossLunge = 6 -- studs que o boss avança na investida (correr no preparo = desvia)
 Config.BossRamp = 0.15 -- +15% no máximo

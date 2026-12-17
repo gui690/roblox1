@@ -584,11 +584,9 @@ function GameService.GiveAxe(player)
 	tool.ToolTip = axeDef.name
 	tool.CanBeDropped = false
 	tool.RequiresHandle = true
-	-- segura o cabo pela ponta, com a lâmina para cima
-	tool.GripPos = Vector3.new(0, 0, -1.4)
-	tool.GripForward = Vector3.new(-1, 0, 0)
-	tool.GripRight = Vector3.new(0, 1, 0)
-	tool.GripUp = Vector3.new(0, 0, 1)
+	-- segura o cabo pela ponta, em pé, com a lâmina virada para a frente
+	-- (Handle: cabo ao longo de Z, lâmina em +Y; mão: X direita, Y frente, Z cima)
+	tool.Grip = CFrame.new(0, 0, -1.4)
 
 	local handle = Instance.new("Part")
 	handle.Name = "Handle"

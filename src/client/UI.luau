@@ -223,7 +223,7 @@ local function getWalkBase()
 end
 
 local function sprintBonus()
-	return type(Config.SprintBonus) == "number" and Config.SprintBonus or 6
+	return type(Config.SprintBonus) == "number" and Config.SprintBonus or 0
 end
 
 local function roundSpeed(x)
@@ -2031,12 +2031,32 @@ local function createHud()
 	-- Menu principal (esquerda)
 	local side = new("Frame", {
 		Name = "Side",
-		Size = UDim2.fromOffset(200, 296),
-		Position = UDim2.new(0, 22, 0.52, 0),
-		AnchorPoint = Vector2.new(0, 0.5),
+		Size = UDim2.fromOffset(180, 236),
+		Position = UDim2.new(0, 18, 0, 64),
+		AnchorPoint = Vector2.new(0, 0),
 		BackgroundTransparency = 1,
 		Parent = gui,
-	}, { new("UIListLayout", { Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder }) })
+	}, { new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }) })
+	-- telas baixas: encolhe o menu e o bloco de dinheiro para não se sobreporem
+	do
+		local sideScale = new("UIScale", { Parent = side })
+		local function fit()
+			local cam = workspace.CurrentCamera
+			local h = cam and cam.ViewportSize.Y or 720
+			local sc = math.clamp((h - 40) / 640, 0.7, 1)
+			sideScale.Scale = sc
+			local money = gui:FindFirstChild("Money")
+			if money then
+				local ms = money:FindFirstChild("FitScale") or new("UIScale", { Name = "FitScale", Parent = money })
+				ms.Scale = sc
+			end
+		end
+		fit()
+		task.defer(fit)
+		if workspace.CurrentCamera then
+			workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
+		end
+	end
 	local defs = {
 		{ "Shop", "Loja", "🛒", GREEN, -2 },
 		{ "Index", "Índice", "📖", BLUE, 1.5 },
@@ -2044,7 +2064,7 @@ local function createHud()
 		{ "Teleport", "Teleporte", "🌀", TELEPORT_COLOR, 1 },
 	}
 	for i, def in ipairs(defs) do
-		local b = button({ Name = def[1], Text = def[2], Icon = def[3], Color = def[4], Size = UDim2.fromOffset(186, 64), Rotation = def[5], Radius = 16, LayoutOrder = i, Parent = side })
+		local b = button({ Name = def[1], Text = def[2], Icon = def[3], Color = def[4], Size = UDim2.fromOffset(168, 52), Rotation = def[5], Radius = 14, LayoutOrder = i, Parent = side })
 		b.MouseButton1Click:Connect(function()
 			UI.Open(def[1])
 		end)
