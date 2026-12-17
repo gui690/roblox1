@@ -2414,6 +2414,50 @@ local function clampToZone(zone, pos)
 	)
 end
 
+-- Pista de perseguição: do fundo da zona do boss até a "primeira linha" da
+-- fase 1 (borda sul da zona 1, a entrada vinda da praça). Passou dela, escapou.
+local function safeLineZ()
+	local z1 = Config.Zones[1]
+	return z1.center.Z + z1.size.Z / 2
+end
+
+-- zona (ou faixa de portal) em que fica esta coordenada z
+local function laneZone(z)
+	local best, bestD
+	for _, zone in ipairs(Config.Zones) do
+		local d = math.abs(z - zone.center.Z) - zone.size.Z / 2
+		if d <= 0 then
+			return zone
+		end
+		if not bestD or d < bestD then
+			best, bestD = zone, d
+		end
+	end
+	return best
+end
+
+local function clampToLane(boss, pos)
+	local home = zoneOf(boss)
+	local northZ = home.center.Z - home.size.Z / 2 + BOSS_EDGE_PAD
+	local z = math.clamp(pos.Z, northZ, safeLineZ() - 1)
+	local lane = laneZone(z)
+	local hx = math.max(0, lane.size.X / 2 - BOSS_EDGE_PAD)
+	return Vector3.new(math.clamp(pos.X, lane.center.X - hx, lane.center.X + hx), pos.Y, z)
+end
+
+-- o jogador ainda está na pista (não passou da linha de fuga)?
+local function inChaseLane(boss, pos)
+	local home = zoneOf(boss)
+	if pos.Z >= safeLineZ() then
+		return false, true
+	end
+	if pos.Z < home.center.Z - home.size.Z / 2 - CHASE_MARGIN then
+		return false
+	end
+	local lane = laneZone(pos.Z)
+	return math.abs(pos.X - lane.center.X) <= lane.size.X / 2 + CHASE_MARGIN
+end
+
 local function groundY(boss, x, z)
 	if #groundParts > 0 then
 		local result = workspace:Raycast(Vector3.new(x, zoneOf(boss).center.Y + 60, z), Vector3.new(0, -140, 0), rayParams)
@@ -2823,11 +2867,19 @@ local function refreshAggro(boss)
 	local zone = zoneOf(boss)
 	for player in pairs(boss.aggro) do
 		local keep = player.Parent ~= nil and S.Fruit.IsCarrying(player)
+		local crossed = false
 		if keep then
 			local root = characterRoot(player)
-			keep = root ~= nil and insideZone(zone, root.Position, CHASE_MARGIN)
+			if root then
+				keep, crossed = inChaseLane(boss, root.Position)
+			else
+				keep = false
+			end
 		end
 		if not keep then
+			if crossed and S.Game and S.Game.Notify then
+				S.Game.Notify(player, ("🏃 Você escapou do %s! A fruta é sua!"):format(boss.def.name), Color3.fromRGB(120, 255, 140))
+			end
 			boss.aggro[player] = nil
 			clearChased(boss, player)
 			if boss.target == player then
@@ -2974,7 +3026,7 @@ local function stepToward(boss, goal, speed, dt)
 	if dist > 0.05 then
 		local dir = delta.Unit
 		local step = math.min(dist, speed * dt)
-		local nextPos = clampToZone(zone, boss.pos + dir * step)
+		local nextPos = (boss.state == "idle") and clampToZone(zone, boss.pos + dir * step) or clampToLane(boss, boss.pos + dir * step)
 		local moved = flat(nextPos - boss.pos).Magnitude
 		boss.pos = Vector3.new(nextPos.X, groundY(boss, nextPos.X, nextPos.Z), nextPos.Z)
 		turnTo(boss, dir, dt)
@@ -3083,7 +3135,7 @@ local function updateBoss(boss, dt, t)
 				end
 			end
 			boss.lungeFrom = boss.pos
-			boss.lungeTo = clampToZone(zone, goal)
+			boss.lungeTo = clampToLane(boss, goal)
 			setState(boss, "slam")
 			state = "slam"
 		end
@@ -3124,7 +3176,9 @@ local function updateBoss(boss, dt, t)
 	elseif state == "return" then
 		local home = Vector3.new(zone.center.X, boss.pos.Y, zone.center.Z)
 		local remaining
-		remaining, speedNow = stepToward(boss, home, RETURN_SPEED, dt)
+		-- volta para casa (pode estar lá perto da praça): mais rápido se estiver longe
+		local far = flat(home - boss.pos).Magnitude > 40
+		remaining, speedNow = stepToward(boss, home, far and math.max(RETURN_SPEED, chaseSpeed(boss) * 0.7) or RETURN_SPEED, dt)
 		if remaining < 1 then
 			setState(boss, "idle")
 		end
