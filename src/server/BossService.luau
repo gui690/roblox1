@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
+local Format = require(Shared.Format)
 local Remotes = require(Shared.Remotes)
 
 local BossService = {}
@@ -517,7 +518,7 @@ local function buildGui(boss, head)
 	nameLabel.BackgroundTransparency = 1
 	nameLabel.Font = Enum.Font.FredokaOne
 	nameLabel.TextScaled = true
-	nameLabel.Text = "👑 " .. d.name
+	nameLabel.Text = "👑 " .. d.name .. "  ⚡" .. Format.Short(Config.BossSpeedStat(boss.zoneIndex))
 	nameLabel.TextColor3 = d.nameColor
 	nameLabel.Parent = gui
 	local s1 = Instance.new("UIStroke")
@@ -890,10 +891,10 @@ local function faceToward(boss, point, dt)
 	end
 end
 
--- velocidade base vem de Config.BossSpeed[zona]; sobe até +BossRamp em BossRampTime segundos
+-- velocidade base = Config.BossWalkSpeed(zona) (1,25x a ⚡ exigida da zona); sobe até +BossRamp em BossRampTime segundos
 local function chaseSpeed(boss)
-	local base = (Config.BossSpeed and Config.BossSpeed[boss.zoneIndex]) or boss.def.speed
-	local ramp = Config.BossRamp or 0.15
+	local base = Config.BossWalkSpeed(boss.zoneIndex)
+	local ramp = Config.BossRamp or 0
 	local rampTime = Config.BossRampTime or 8
 	return base * (1 + ramp * math.clamp((boss.chaseTime or 0) / rampTime, 0, 1))
 end

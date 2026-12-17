@@ -538,16 +538,25 @@ end
 -- Sem corrida no Shift: a velocidade vem só da esteira (WalkBase)
 Config.SprintBonus = 0
 
--- Velocidade base dos bosses por zona (sobe até +15% numa perseguição longa)
---   Cada boss é BEM mais rápido que o da zona anterior e um pouco mais rápido que o
---   jogador com a Velocidade mínima da zona; treinar mais na esteira permite fugir.
---   zona 1 (14 -> 16) vs jogador 10      | zona 2 (27 -> 31) vs ~25 (Velocidade 1000)
---   zona 3 (45 -> 52) vs ~42 (3000)      | zona 4 (64 -> 74) vs 60 (8000)
--- Ao alcançar o jogador o boss faz um ataque (preparo legível + investida).
-Config.BossSpeed = { 14, 27, 45, 64 }
+-- ⚡ Velocidade dos bosses = 1,25x a Velocidade exigida para liberar a zona
+--   (ex.: zona que pede 10k -> boss com 12,5k). Zona 1 não pede nada: boss com 250.
+--   O WalkSpeed do boss usa a MESMA fórmula do jogador (Config.WalkSpeedFor),
+--   então só quem treinar acima de 1,25x a exigência da zona foge dele.
+Config.BossSpeedMult = 1.25
+Config.BossSpeedZone1 = 250
+function Config.BossSpeedStat(zoneIndex)
+	local need = (Config.ZoneSpeed and Config.ZoneSpeed[zoneIndex]) or 0
+	if need <= 0 then
+		return Config.BossSpeedZone1
+	end
+	return need * Config.BossSpeedMult
+end
+function Config.BossWalkSpeed(zoneIndex)
+	return Config.WalkSpeedFor(Config.BossSpeedStat(zoneIndex))
+end
 Config.BossWindup = 0.42 -- segundos de preparo do golpe (dá para desviar)
 Config.BossLunge = 6 -- studs que o boss avança na investida (correr no preparo = desvia)
-Config.BossRamp = 0.15 -- +15% no máximo
+Config.BossRamp = 0 -- sem aceleração extra: a velocidade do boss é fixa
 Config.BossRampTime = 8 -- segundos de perseguição contínua até o máximo
 
 -- EXTRAS
