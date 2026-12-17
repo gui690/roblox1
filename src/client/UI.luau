@@ -1323,7 +1323,7 @@ local function buildPets()
 		end)
 	end
 	if #list == 0 then
-		local text = newMode and "Nenhum pet ainda! Alimente o ovo, recolha e choque no cercado 🥚" or "Nenhum pet ainda! Alimente o ovo no seu ninho 🥚"
+		local text = petFilterMutated and "Nenhum pet com mutação ainda ✨" or newMode and "Nenhum pet ainda! Alimente o ovo, recolha e choque no cercado 🥚" or "Nenhum pet ainda! Alimente o ovo no seu ninho 🥚"
 		label({ Size = UDim2.new(1, -20, 0, 40), Text = text, TextColor3 = GOLD, StrokeThickness = 3, Parent = panel.grid })
 		return
 	end
@@ -2509,7 +2509,8 @@ end
 -- Chocar (animação)
 ----------------------------------------------------------------------
 local hatching = false
-function UI.PlayHatch(petKey, isNew, eggIndex)
+function UI.PlayHatch(petKey, isNew, eggIndex, mutationInfo)
+	local mutPet = type(mutationInfo) == "table" and { k = petKey, m = mutationInfo.m, s = mutationInfo.s } or nil
 	local def = Config.Pets[petKey]
 	local eggDef = Config.Eggs[eggIndex] or Config.Eggs[1]
 	if not def or hatching then
@@ -2555,7 +2556,7 @@ function UI.PlayHatch(petKey, isNew, eggIndex)
 		ZIndex = 51,
 		Parent = holder,
 	}, { corner(210) })
-	local petVf, model = Widgets.petViewport(def, { Parent = holder })
+	local petVf, model = Widgets.petViewport(def, { Parent = holder, pet = mutPet })
 	petVf.ZIndex = 53
 	Widgets.spin(model, 1.5)
 	local scale = new("UIScale", { Scale = 0.2, Parent = holder })
@@ -2564,8 +2565,16 @@ function UI.PlayHatch(petKey, isNew, eggIndex)
 		rays.Rotation += dt * 40
 	end)
 
-	label({ Size = UDim2.fromOffset(600, 56), Position = UDim2.new(0.5, 0, 0.45, 180), AnchorPoint = Vector2.new(0.5, 0), Text = def.name, StrokeThickness = 3, ZIndex = 55, Parent = overlay })
-	label({ Size = UDim2.fromOffset(600, 36), Position = UDim2.new(0.5, 0, 0.45, 236), AnchorPoint = Vector2.new(0.5, 0), Text = rarityName(def.rarity) .. (tonumber(def.chance) and (" • " .. pctFine(def.chance)) or "") .. " • $" .. Format.Short(tonumber(def.cps) or 0) .. "/s", TextColor3 = rarity.color, ZIndex = 55, Parent = overlay })
+	label({ Size = UDim2.fromOffset(600, 56), Position = UDim2.new(0.5, 0, 0.45, 180), AnchorPoint = Vector2.new(0.5, 0), Text = mutPet and Widgets.petDisplayName(mutPet, def) or def.name, StrokeThickness = 3, ZIndex = 55, Parent = overlay })
+	local hatchCps = (tonumber(def.cps) or 0) * (mutPet and Widgets.mutationMult(mutPet) or 1)
+	label({ Size = UDim2.fromOffset(600, 36), Position = UDim2.new(0.5, 0, 0.45, 236), AnchorPoint = Vector2.new(0.5, 0), Text = rarityName(def.rarity) .. (tonumber(def.chance) and (" • " .. pctFine(def.chance)) or "") .. " • $" .. Format.Short(hatchCps) .. "/s", TextColor3 = rarity.color, ZIndex = 55, Parent = overlay })
+	-- etiquetas de mutação: "🦣 GIGANTE" "✨ NEON"
+	local hatchTags = mutPet and Widgets.mutationTags(mutPet) or {}
+	for i, tag in ipairs(hatchTags) do
+		local tl = label({ Size = UDim2.fromOffset(300, 40), Position = UDim2.new(0.5, (i - (#hatchTags + 1) / 2) * 260, 0.45, -150), AnchorPoint = Vector2.new(0.5, 0), Text = tag.text, TextColor3 = tag.color, StrokeThickness = 3, ZIndex = 56, Parent = overlay })
+		local sc = new("UIScale", { Scale = 0.3, Parent = tl })
+		TweenService:Create(sc, TweenInfo.new(0.45, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+	end
 	if isNew then
 		label({ Size = UDim2.fromOffset(220, 46), Position = UDim2.new(0.5, 0, 0.45, -200), AnchorPoint = Vector2.new(0.5, 0), Text = "✨ NOVO! ✨", TextColor3 = Color3.fromRGB(255, 230, 80), ZIndex = 55, Parent = overlay })
 	end

@@ -115,7 +115,7 @@ local function rebuild(player)
 		-- enquanto o personagem do dono ainda não carregou)
 		local model = PetModels.Build(def, Widgets.petOpts(info) or { golden = info.golden })
 		local scale = Widgets.sizeScale(info.s)
-		table.insert(entry.pets, { model = model, def = def, scale = scale, cf = nil, phase = math.random() * 6 })
+		table.insert(entry.pets, { model = model, def = def, scale = scale, size = info.s, cf = nil, phase = math.random() * 6 })
 		Widgets.trackRainbow(model)
 	end
 end
@@ -187,7 +187,7 @@ function PetFollow.Init()
 				for _, pet in ipairs(entry.pets) do
 					local target = flat * CFrame.new(OFFSET * math.max(1, pet.scale or 1))
 					local hop = moving and math.abs(math.sin(t * 10 + pet.phase)) * 1.2 or math.sin(t * 2 + pet.phase) * 0.25 + 0.25
-					local y = groundY + PetModels.GroundOffset(pet.def) * (pet.scale or 1) + hop
+					local y = groundY + PetModels.GroundOffset(pet.def, pet.size) + hop
 					if pet.def.shape == "dragon" or pet.def.shape == "star" or (pet.def.shape == "bird" and pet.def.glow) then
 						y += 3 + math.sin(t * 2 + pet.phase) * 0.5 -- voadores
 					end

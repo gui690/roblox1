@@ -11406,8 +11406,12 @@ Remotes.Notify.OnClientEvent:Connect(function(text, color)
 	UI.Toast(text, color)
 end)
 
-Remotes.Hatched.OnClientEvent:Connect(function(petKey, isNew, eggIndex, level, mutationInfo)
-	task.spawn(UI.PlayHatch, petKey, isNew, eggIndex, mutationInfo)
+Remotes.Hatched.OnClientEvent:Connect(function(petKey, isNew, eggIndex, level, m, sz)
+	-- m/s separados (ou tabela {m, s}); "" = sem mutação
+	local info = type(m) == "table" and m or { m = m, s = sz }
+	if info.m == "" then info.m = nil end
+	if info.s == "" then info.s = nil end
+	task.spawn(UI.PlayHatch, petKey, isNew, eggIndex, (info.m or info.s) and info or nil)
 end)
 
 Remotes.Effect.OnClientEvent:Connect(function(kind, position, amount)
@@ -11545,7 +11549,7 @@ local function rebuild(player)
 		-- enquanto o personagem do dono ainda não carregou)
 		local model = PetModels.Build(def, Widgets.petOpts(info) or { golden = info.golden })
 		local scale = Widgets.sizeScale(info.s)
-		table.insert(entry.pets, { model = model, def = def, scale = scale, cf = nil, phase = math.random() * 6 })
+		table.insert(entry.pets, { model = model, def = def, scale = scale, size = info.s, cf = nil, phase = math.random() * 6 })
 		Widgets.trackRainbow(model)
 	end
 end
@@ -11617,7 +11621,7 @@ function PetFollow.Init()
 				for _, pet in ipairs(entry.pets) do
 					local target = flat * CFrame.new(OFFSET * math.max(1, pet.scale or 1))
 					local hop = moving and math.abs(math.sin(t * 10 + pet.phase)) * 1.2 or math.sin(t * 2 + pet.phase) * 0.25 + 0.25
-					local y = groundY + PetModels.GroundOffset(pet.def) * (pet.scale or 1) + hop
+					local y = groundY + PetModels.GroundOffset(pet.def, pet.size) + hop
 					if pet.def.shape == "dragon" or pet.def.shape == "star" or (pet.def.shape == "bird" and pet.def.glow) then
 						y += 3 + math.sin(t * 2 + pet.phase) * 0.5 -- voadores
 					end
@@ -13444,7 +13448,7 @@ local function buildPets()
 		end)
 	end
 	if #list == 0 then
-		local text = newMode and "Nenhum pet ainda! Alimente o ovo, recolha e choque no cercado 🥚" or "Nenhum pet ainda! Alimente o ovo no seu ninho 🥚"
+		local text = petFilterMutated and "Nenhum pet com mutação ainda ✨" or newMode and "Nenhum pet ainda! Alimente o ovo, recolha e choque no cercado 🥚" or "Nenhum pet ainda! Alimente o ovo no seu ninho 🥚"
 		label({ Size = UDim2.new(1, -20, 0, 40), Text = text, TextColor3 = GOLD, StrokeThickness = 3, Parent = panel.grid })
 		return
 	end
@@ -14630,7 +14634,8 @@ end
 -- Chocar (animação)
 ----------------------------------------------------------------------
 local hatching = false
-function UI.PlayHatch(petKey, isNew, eggIndex)
+function UI.PlayHatch(petKey, isNew, eggIndex, mutationInfo)
+	local mutPet = type(mutationInfo) == "table" and { k = petKey, m = mutationInfo.m, s = mutationInfo.s } or nil
 	local def = Config.Pets[petKey]
 	local eggDef = Config.Eggs[eggIndex] or Config.Eggs[1]
 	if not def or hatching then
@@ -14676,7 +14681,7 @@ function UI.PlayHatch(petKey, isNew, eggIndex)
 		ZIndex = 51,
 		Parent = holder,
 	}, { corner(210) })
-	local petVf, model = Widgets.petViewport(def, { Parent = holder })
+	local petVf, model = Widgets.petViewport(def, { Parent = holder, pet = mutPet })
 	petVf.ZIndex = 53
 	Widgets.spin(model, 1.5)
 	local scale = new("UIScale", { Scale = 0.2, Parent = holder })
@@ -14685,8 +14690,16 @@ function UI.PlayHatch(petKey, isNew, eggIndex)
 		rays.Rotation += dt * 40
 	end)
 
-	label({ Size = UDim2.fromOffset(600, 56), Position = UDim2.new(0.5, 0, 0.45, 180), AnchorPoint = Vector2.new(0.5, 0), Text = def.name, StrokeThickness = 3, ZIndex = 55, Parent = overlay })
-	label({ Size = UDim2.fromOffset(600, 36), Position = UDim2.new(0.5, 0, 0.45, 236), AnchorPoint = Vector2.new(0.5, 0), Text = rarityName(def.rarity) .. (tonumber(def.chance) and (" • " .. pctFine(def.chance)) or "") .. " • $" .. Format.Short(tonumber(def.cps) or 0) .. "/s", TextColor3 = rarity.color, ZIndex = 55, Parent = overlay })
+	label({ Size = UDim2.fromOffset(600, 56), Position = UDim2.new(0.5, 0, 0.45, 180), AnchorPoint = Vector2.new(0.5, 0), Text = mutPet and Widgets.petDisplayName(mutPet, def) or def.name, StrokeThickness = 3, ZIndex = 55, Parent = overlay })
+	local hatchCps = (tonumber(def.cps) or 0) * (mutPet and Widgets.mutationMult(mutPet) or 1)
+	label({ Size = UDim2.fromOffset(600, 36), Position = UDim2.new(0.5, 0, 0.45, 236), AnchorPoint = Vector2.new(0.5, 0), Text = rarityName(def.rarity) .. (tonumber(def.chance) and (" • " .. pctFine(def.chance)) or "") .. " • $" .. Format.Short(hatchCps) .. "/s", TextColor3 = rarity.color, ZIndex = 55, Parent = overlay })
+	-- etiquetas de mutação: "🦣 GIGANTE" "✨ NEON"
+	local hatchTags = mutPet and Widgets.mutationTags(mutPet) or {}
+	for i, tag in ipairs(hatchTags) do
+		local tl = label({ Size = UDim2.fromOffset(300, 40), Position = UDim2.new(0.5, (i - (#hatchTags + 1) / 2) * 260, 0.45, -150), AnchorPoint = Vector2.new(0.5, 0), Text = tag.text, TextColor3 = tag.color, StrokeThickness = 3, ZIndex = 56, Parent = overlay })
+		local sc = new("UIScale", { Scale = 0.3, Parent = tl })
+		TweenService:Create(sc, TweenInfo.new(0.45, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+	end
 	if isNew then
 		label({ Size = UDim2.fromOffset(220, 46), Position = UDim2.new(0.5, 0, 0.45, -200), AnchorPoint = Vector2.new(0.5, 0), Text = "✨ NOVO! ✨", TextColor3 = Color3.fromRGB(255, 230, 80), ZIndex = 55, Parent = overlay })
 	end
@@ -15807,11 +15820,18 @@ function Widgets.mutationOf(pet)
 	if type(pet) ~= "table" then
 		return nil, nil
 	end
-	local m = pet.m
-	if m == nil and (pet.golden == true or pet.g == true or pet.gold == true) then
-		m = "dourado"
+	local cd
+	if type(Config.PetColorMutation) == "function" then
+		local ok, v = pcall(Config.PetColorMutation, pet)
+		cd = ok and type(v) == "table" and v or nil
+	else
+		local m = pet.m
+		if (m == nil or m == "") and (pet.golden == true or pet.g == true or pet.gold == true) then
+			m = "dourado"
+		end
+		cd = findMut(Config.ColorMutations, m)
 	end
-	return findMut(Config.ColorMutations, m), findMut(Config.SizeMutations, pet.s)
+	return cd, findMut(Config.SizeMutations, pet.s)
 end
 
 function Widgets.sizeScale(sizeKey)
@@ -15828,14 +15848,14 @@ function Widgets.mutationTags(pet)
 	local cd, sd = Widgets.mutationOf(pet)
 	local tags = {}
 	if sd then
-		table.insert(tags, { text = (SIZE_ICON[sd.key] or "📏") .. " " .. string.upper(sd.name or sd.key), color = Color3.fromRGB(255, 170, 60) })
+		table.insert(tags, { text = (sd.emoji or SIZE_ICON[sd.key] or "📏") .. " " .. string.upper(sd.name or sd.key), color = mutColor(sd, Color3.fromRGB(255, 170, 60)) })
 	end
 	if cd then
 		local c = mutColor(cd, Color3.fromRGB(255, 220, 90))
 		if cd.key == "arcoiris" then
 			c = Color3.fromRGB(255, 120, 220)
 		end
-		table.insert(tags, { text = "✨ " .. string.upper(cd.name or cd.key), color = c })
+		table.insert(tags, { text = (cd.emoji or "✨") .. " " .. string.upper(cd.name or cd.key), color = c })
 	end
 	return tags
 end
@@ -15897,9 +15917,21 @@ function Widgets.trackRainbow(model)
 		return
 	end
 	local parts = {}
+	local hasOffsets = false
 	for _, d in ipairs(model:GetDescendants()) do
-		if d:IsA("BasePart") and d.Transparency < 1 and select(3, d.Color:ToHSV()) > 0.2 and not d:GetAttribute("NoTint") and not string.find(d.Name, "Eye") then
-			table.insert(parts, d)
+		if d:IsA("BasePart") and tonumber(d:GetAttribute("RainbowOffset")) then
+			hasOffsets = true
+			break
+		end
+	end
+	for _, d in ipairs(model:GetDescendants()) do
+		if hasOffsets then
+			local off = d:IsA("BasePart") and tonumber(d:GetAttribute("RainbowOffset"))
+			if off then
+				table.insert(parts, { d, off })
+			end
+		elseif d:IsA("BasePart") and d.Transparency < 1 and select(3, d.Color:ToHSV()) > 0.2 and not d:GetAttribute("NoTint") and not string.find(d.Name, "Eye") then
+			table.insert(parts, { d, #parts * 0.07 })
 		end
 	end
 	if rainbowModels[model] == nil then
@@ -15912,8 +15944,8 @@ function Widgets.trackRainbow(model)
 		rainbowConn = game:GetService("RunService").RenderStepped:Connect(function()
 			local t = os.clock()
 			for _, ps in pairs(rainbowModels) do
-				for i, p in ipairs(ps) do
-					p.Color = Widgets.rainbowColor(t, i * 0.07)
+				for _, p in ipairs(ps) do
+					p[1].Color = Widgets.rainbowColor(t, p[2])
 				end
 			end
 		end)

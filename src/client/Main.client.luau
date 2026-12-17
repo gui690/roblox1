@@ -31,8 +31,12 @@ Remotes.Notify.OnClientEvent:Connect(function(text, color)
 	UI.Toast(text, color)
 end)
 
-Remotes.Hatched.OnClientEvent:Connect(function(petKey, isNew, eggIndex, level, mutationInfo)
-	task.spawn(UI.PlayHatch, petKey, isNew, eggIndex, mutationInfo)
+Remotes.Hatched.OnClientEvent:Connect(function(petKey, isNew, eggIndex, level, m, sz)
+	-- m/s separados (ou tabela {m, s}); "" = sem mutação
+	local info = type(m) == "table" and m or { m = m, s = sz }
+	if info.m == "" then info.m = nil end
+	if info.s == "" then info.s = nil end
+	task.spawn(UI.PlayHatch, petKey, isNew, eggIndex, (info.m or info.s) and info or nil)
 end)
 
 Remotes.Effect.OnClientEvent:Connect(function(kind, position, amount)

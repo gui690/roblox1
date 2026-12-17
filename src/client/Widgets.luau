@@ -300,11 +300,18 @@ function Widgets.mutationOf(pet)
 	if type(pet) ~= "table" then
 		return nil, nil
 	end
-	local m = pet.m
-	if m == nil and (pet.golden == true or pet.g == true or pet.gold == true) then
-		m = "dourado"
+	local cd
+	if type(Config.PetColorMutation) == "function" then
+		local ok, v = pcall(Config.PetColorMutation, pet)
+		cd = ok and type(v) == "table" and v or nil
+	else
+		local m = pet.m
+		if (m == nil or m == "") and (pet.golden == true or pet.g == true or pet.gold == true) then
+			m = "dourado"
+		end
+		cd = findMut(Config.ColorMutations, m)
 	end
-	return findMut(Config.ColorMutations, m), findMut(Config.SizeMutations, pet.s)
+	return cd, findMut(Config.SizeMutations, pet.s)
 end
 
 function Widgets.sizeScale(sizeKey)
@@ -321,14 +328,14 @@ function Widgets.mutationTags(pet)
 	local cd, sd = Widgets.mutationOf(pet)
 	local tags = {}
 	if sd then
-		table.insert(tags, { text = (SIZE_ICON[sd.key] or "📏") .. " " .. string.upper(sd.name or sd.key), color = Color3.fromRGB(255, 170, 60) })
+		table.insert(tags, { text = (sd.emoji or SIZE_ICON[sd.key] or "📏") .. " " .. string.upper(sd.name or sd.key), color = mutColor(sd, Color3.fromRGB(255, 170, 60)) })
 	end
 	if cd then
 		local c = mutColor(cd, Color3.fromRGB(255, 220, 90))
 		if cd.key == "arcoiris" then
 			c = Color3.fromRGB(255, 120, 220)
 		end
-		table.insert(tags, { text = "✨ " .. string.upper(cd.name or cd.key), color = c })
+		table.insert(tags, { text = (cd.emoji or "✨") .. " " .. string.upper(cd.name or cd.key), color = c })
 	end
 	return tags
 end
@@ -390,9 +397,21 @@ function Widgets.trackRainbow(model)
 		return
 	end
 	local parts = {}
+	local hasOffsets = false
 	for _, d in ipairs(model:GetDescendants()) do
-		if d:IsA("BasePart") and d.Transparency < 1 and select(3, d.Color:ToHSV()) > 0.2 and not d:GetAttribute("NoTint") and not string.find(d.Name, "Eye") then
-			table.insert(parts, d)
+		if d:IsA("BasePart") and tonumber(d:GetAttribute("RainbowOffset")) then
+			hasOffsets = true
+			break
+		end
+	end
+	for _, d in ipairs(model:GetDescendants()) do
+		if hasOffsets then
+			local off = d:IsA("BasePart") and tonumber(d:GetAttribute("RainbowOffset"))
+			if off then
+				table.insert(parts, { d, off })
+			end
+		elseif d:IsA("BasePart") and d.Transparency < 1 and select(3, d.Color:ToHSV()) > 0.2 and not d:GetAttribute("NoTint") and not string.find(d.Name, "Eye") then
+			table.insert(parts, { d, #parts * 0.07 })
 		end
 	end
 	if rainbowModels[model] == nil then
@@ -405,8 +424,8 @@ function Widgets.trackRainbow(model)
 		rainbowConn = game:GetService("RunService").RenderStepped:Connect(function()
 			local t = os.clock()
 			for _, ps in pairs(rainbowModels) do
-				for i, p in ipairs(ps) do
-					p.Color = Widgets.rainbowColor(t, i * 0.07)
+				for _, p in ipairs(ps) do
+					p[1].Color = Widgets.rainbowColor(t, p[2])
 				end
 			end
 		end)
