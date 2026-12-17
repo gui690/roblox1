@@ -278,6 +278,26 @@ local function buildGround(map)
 		path(s * 56, s * 97, 44, 52)
 		path(s * 56, s * 97, -48, -44)
 	end
+
+	-- pedras claras encaixadas nos caminhos em volta dos ninhos (estilo tijolinho)
+	local STEP = Color3.fromRGB(222, 224, 230)
+	local function stepStone(x, z)
+		deco(paths, "PathStone", Vector3.new(2.2, 0.12, 2.2), CFrame.new(x, 0.2, z), STEP, Enum.Material.SmoothPlastic)
+	end
+	for _, s in ipairs({ -1, 1 }) do
+		-- corredor praça <-> ninhos: duas fileiras desencontradas
+		local k = 0
+		for z = -45, 89, 4 do
+			k += 1
+			stepStone(s * ((k % 2 == 0) and 50.2 or 53.8), z)
+		end
+		-- passagens entre os ninhos
+		for _, zc in ipairs({ 0, 48 }) do
+			for x = 60, 94, 5 do
+				stepStone(s * x, zc + (((x // 5) % 2 == 0) and 1.6 or -1.6))
+			end
+		end
+	end
 end
 
 ----------------------------------------------------------------------

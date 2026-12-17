@@ -15,7 +15,7 @@ local S -- serviços (preenchido em Init)
 local treesFolder
 local lastChop = {} -- [Player] = os.clock()
 local lastLockedNotice = {} -- [Player] = os.clock()
-local homePivot = {} -- [tree Model] = CFrame original (sem tremida/queda)
+local homePivot = {} -- [tree Model] = CFrame original (sem queda)
 local nextId = 0
 
 local function block(parent, name, size, cf, color, material)
@@ -209,13 +209,6 @@ local function buildTree(zoneIndex, position, rng)
 	chips.Acceleration = Vector3.new(0, -40, 0)
 	chips.Parent = attachment
 
-	local sound = Instance.new("Sound")
-	sound.Name = "ChopSound"
-	sound.SoundId = "rbxasset://sounds/swordslash.wav"
-	sound.Volume = 0.5
-	sound.RollOffMaxDistance = 60
-	sound.Parent = trunk
-
 	model:SetAttribute("BaseY", trunkH)
 	model.Parent = treesFolder
 	return model
@@ -250,11 +243,107 @@ local function setTreeTransparency(tree, alpha)
 	end
 end
 
+-- sobras no chão (toco + toras) — ficam até a árvore renascer
+local debrisFolder
+local debrisOf = {} -- [tree] = Model
+
+local function clearDebris(tree)
+	local d = debrisOf[tree]
+	if d then
+		d:Destroy()
+		debrisOf[tree] = nil
+	end
+end
+
+local function debrisModel(tree)
+	clearDebris(tree)
+	local m = Instance.new("Model")
+	m.Name = "TreeDebris"
+	m.Parent = debrisFolder
+	debrisOf[tree] = m
+	return m
+end
+
+local function cyl(parent, name, len, dia, cf, color, collide)
+	-- cilindro do Roblox tem o eixo em X
+	local p = block(parent, name, Vector3.new(len, dia, dia), cf, color, Enum.Material.Wood)
+	p.Shape = Enum.PartType.Cylinder
+	p.CanCollide = collide == true
+	p.CanQuery = false
+	p.CanTouch = false
+	return p
+end
+
+-- toco: fatia curta do tronco com a face cortada mais clara e anéis
+local function buildStump(tree, pivot, zone, s)
+	local m = debrisModel(tree)
+	local h = 1.9 * s
+	local d = 3.6 * s * 1.08
+	local up = CFrame.Angles(0, 0, math.pi / 2) -- eixo X do cilindro para cima
+	local base = CFrame.new(pivot.Position)
+	local cut = zone.trunk:Lerp(Color3.fromRGB(255, 230, 180), 0.45)
+	local dark = zone.trunk:Lerp(Color3.new(0, 0, 0), 0.3)
+	cyl(m, "Stump", h, d, base * CFrame.new(0, h / 2, 0) * up, zone.trunk, true)
+	cyl(m, "StumpBand", 0.35 * s, d * 1.06, base * CFrame.new(0, h * 0.45, 0) * up, dark)
+	cyl(m, "StumpTop", 0.16, d * 0.86, base * CFrame.new(0, h + 0.05, 0) * up, cut)
+	cyl(m, "StumpRing", 0.18, d * 0.5, base * CFrame.new(0, h + 0.07, 0) * up, cut:Lerp(zone.trunk, 0.45))
+	cyl(m, "StumpCore", 0.2, d * 0.16, base * CFrame.new(0, h + 0.09, 0) * up, cut:Lerp(zone.trunk, 0.7))
+	-- lasquinhas em volta
+	for k = 1, 3 do
+		local a = math.rad(k * 120 + math.random(-25, 25))
+		local chip = block(m, "StumpChip", Vector3.new(0.6, 0.18, 0.35) * s, base * CFrame.new(math.cos(a) * d * 0.85, 0.12, math.sin(a) * d * 0.85) * CFrame.Angles(0, a, 0), cut, Enum.Material.Wood)
+		chip.CanCollide = false
+		chip.CanQuery = false
+	end
+	return m
+end
+
+-- toras deitadas onde a árvore caiu (entram com um quiquezinho)
+local function buildLogs(tree, pivot, away, zone, s)
+	local m = debrisOf[tree] or debrisModel(tree)
+	local cut = zone.trunk:Lerp(Color3.fromRGB(255, 230, 180), 0.45)
+	local dark = zone.trunk:Lerp(Color3.new(0, 0, 0), 0.3)
+	local side = Vector3.yAxis:Cross(away)
+	local count = math.random(2, 3)
+	for i = 1, count do
+		local len = (3.6 + math.random() * 1.4) * s
+		local dia = (1.35 + math.random() * 0.4) * s
+		local dist = (3.2 + i * 3.4) * s
+		local lateral = (math.random() - 0.5) * 3 * s
+		local pos = pivot.Position + away * dist + side * lateral + Vector3.new(0, dia / 2, 0)
+		-- deitada mais ou menos de través em relação à queda, com variação
+		local dir = (side + away * (math.random() - 0.5) * 0.9).Unit
+		local cf = CFrame.lookAt(pos, pos + dir) * CFrame.Angles(0, math.pi / 2, 0) -- eixo X ao longo de dir
+		local log = Instance.new("Model")
+		log.Name = "Log"
+		log.Parent = m
+		cyl(log, "LogBody", len, dia, cf, zone.trunk)
+		cyl(log, "LogBand", 0.3 * s, dia * 1.06, cf * CFrame.new(len * 0.22, 0, 0), dark)
+		cyl(log, "LogEnd", 0.12, dia * 0.84, cf * CFrame.new(len / 2 + 0.03, 0, 0), cut)
+		cyl(log, "LogEnd", 0.12, dia * 0.84, cf * CFrame.new(-len / 2 - 0.03, 0, 0), cut)
+		local final = log:GetPivot()
+		log:PivotTo(final * CFrame.new(0, 3, 0))
+		local v = Instance.new("NumberValue")
+		v.Value = 3
+		local c = v.Changed:Connect(function(y)
+			if log.Parent then
+				log:PivotTo(final + Vector3.new(0, y, 0))
+			end
+		end)
+		local tw = TweenService:Create(v, TweenInfo.new(0.45 + i * 0.08, Enum.EasingStyle.Bounce, Enum.EasingDirection.Out), { Value = 0 })
+		tw.Completed:Connect(function()
+			c:Disconnect()
+			v:Destroy()
+		end)
+		tw:Play()
+	end
+end
+
 local function fell(tree, player)
 	tree:SetAttribute("Alive", false)
 	local zoneIndex = tree:GetAttribute("Zone")
 	local zone = Config.Zones[zoneIndex]
-	-- usa o pivô original: tree.WorldPivot pode estar torto por uma tremida em andamento
+	local s = 1 + (zoneIndex - 1) * 0.08
 	local pivot = homePivot[tree] or tree.WorldPivot
 	local trunk = tree.PrimaryPart
 	trunk.HPGui.Enabled = false
@@ -269,28 +358,84 @@ local function fell(tree, player)
 	local top = pivot.Position + Vector3.new(0, tree:GetAttribute("BaseY") + 3, 0)
 	S.Fruit.Spawn(player, zoneIndex, top)
 
-	-- animação de queda: gira em volta da base
-	local direction = math.random() < 0.5 and 1 or -1
-	local angle = Instance.new("NumberValue")
-	angle.Value = 0
-	local conn = angle.Changed:Connect(function(v)
-		tree:PivotTo(pivot * CFrame.Angles(0, 0, math.rad(v * direction)))
-	end)
-	local tween = TweenService:Create(angle, TweenInfo.new(0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Value = 85 })
-	tween:Play()
-	tween.Completed:Wait()
-	conn:Disconnect()
-	angle:Destroy()
+	-- cai para longe de quem cortou
+	local away
+	local character = player and player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if root then
+		local d = pivot.Position - root.Position
+		d = Vector3.new(d.X, 0, d.Z)
+		if d.Magnitude > 0.1 then
+			away = d.Unit
+		end
+	end
+	if not away then
+		local a = math.random() * math.pi * 2
+		away = Vector3.new(math.cos(a), 0, math.sin(a))
+	end
+	local axis = Vector3.yAxis:Cross(away) -- girar em volta disso leva o "para cima" para "away"
+	local basePos = pivot.Position
+	local function tilt(deg, drop)
+		tree:PivotTo(CFrame.new(basePos - Vector3.new(0, drop or 0, 0)) * CFrame.fromAxisAngle(axis, math.rad(deg)) * pivot.Rotation)
+	end
+	local function animate(duration, fn)
+		local t0 = os.clock()
+		while true do
+			local a = math.min(1, (os.clock() - t0) / duration)
+			fn(a)
+			if a >= 1 then
+				break
+			end
+			task.wait()
+		end
+	end
 
-	-- some aos poucos
-	for i = 1, 10 do
-		setTreeTransparency(tree, i / 10)
-		task.wait(0.05)
+	-- o toco aparece na base (o tronco foi cortado)
+	buildStump(tree, pivot, zone, s)
+
+	-- 1) range um pouco para trás (antecipação)
+	animate(0.14, function(a)
+		tilt(-3 * math.sin(a * math.pi * 0.5))
+	end)
+	-- 2) cai acelerando (ease-in)
+	local FALL = 72 -- a copa larga apoia no chão antes dos 90°
+	animate(0.85, function(a)
+		tilt(-3 + (FALL + 3) * (a ^ 2.6))
+	end)
+	-- 3) impacto: poeira + baque nos clientes, e quica de leve
+	local impact = basePos + away * (tree:GetAttribute("BaseY") + 6 * s)
+	Remotes.Effect:FireAllClients("TreeFall", Vector3.new(impact.X, basePos.Y, impact.Z), 0)
+	animate(0.4, function(a)
+		tilt(FALL - 6 * math.abs(math.sin(a * math.pi * 2)) * (1 - a))
+	end)
+	task.wait(0.35)
+
+	-- 4) encolhe e some, afundando um pouco; as toras ficam no lugar
+	buildLogs(tree, pivot, away, zone, s)
+	local scaled = pcall(function()
+		tree:ScaleTo(1)
+	end)
+	for i = 1, 12 do
+		local a = i / 12
+		setTreeTransparency(tree, a)
+		if scaled then
+			pcall(function()
+				tree:ScaleTo(1 - 0.45 * a)
+			end)
+		end
+		tilt(FALL, a * 1.5)
+		task.wait(0.045)
 	end
 	tree.Parent = nil
 
 	task.wait(zone.respawn)
 
+	clearDebris(tree)
+	if scaled then
+		pcall(function()
+			tree:ScaleTo(1)
+		end)
+	end
 	tree:PivotTo(pivot)
 	tree:SetAttribute("HP", tree:GetAttribute("MaxHP"))
 	setTreeTransparency(tree, 0)
@@ -311,28 +456,6 @@ local function fell(tree, player)
 	tree:PivotTo(pivot)
 	-- só pode ser cortada de novo depois da animação de renascer
 	tree:SetAttribute("Alive", true)
-end
-
-local function shake(tree)
-	local pivot = homePivot[tree] or tree.WorldPivot
-	if tree:GetAttribute("Shaking") then
-		return
-	end
-	tree:SetAttribute("Shaking", true)
-	task.spawn(function()
-		for i = 1, 3 do
-			if not tree:GetAttribute("Alive") then
-				break
-			end
-			local a = math.rad((i % 2 == 0 and 1 or -1) * 2.5)
-			tree:PivotTo(pivot * CFrame.Angles(a, 0, a))
-			task.wait(0.04)
-		end
-		if tree:GetAttribute("Alive") then
-			tree:PivotTo(pivot)
-		end
-		tree:SetAttribute("Shaking", false)
-	end)
 end
 
 function TreeService.Chop(player, tree)
@@ -383,16 +506,15 @@ function TreeService.Chop(player, tree)
 	updateBar(tree)
 
 	local trunk = tree.PrimaryPart
-	trunk.ChipsAttachment.Chips:Emit(6)
-	trunk.ChopSound.PlaybackSpeed = 0.9 + math.random() * 0.3
-	trunk.ChopSound:Play()
 	Remotes.Effect:FireClient(player, "Damage", trunk.Position + Vector3.new(0, 2, 0), damage)
+	-- tremida, lascas, folhas e som são feitos nos clientes (a árvore do servidor fica parada)
+	local maxHp = tree:GetAttribute("MaxHP")
+	local ratio = maxHp and maxHp > 0 and math.clamp(hp / maxHp, 0, 1) or 0
+	Remotes.Effect:FireAllClients("TreeHit", (homePivot[tree] or tree.WorldPivot).Position, ratio)
 
 	if hp <= 0 then
 		data.TotalChopped += 1
 		task.spawn(fell, tree, player)
-	else
-		shake(tree)
 	end
 end
 
@@ -401,6 +523,9 @@ function TreeService.Init(services)
 	treesFolder = workspace:FindFirstChild("Trees") or Instance.new("Folder")
 	treesFolder.Name = "Trees"
 	treesFolder.Parent = workspace
+	debrisFolder = workspace:FindFirstChild("TreeDebris") or Instance.new("Folder")
+	debrisFolder.Name = "TreeDebris"
+	debrisFolder.Parent = workspace
 
 	local rng = Random.new(42)
 	for zoneIndex, zone in ipairs(Config.Zones) do

@@ -1,28 +1,40 @@
 --!nocheck
 -- Correr segurando Shift (no celular: botão "Correr"). Usa fôlego que gasta enquanto corre
 -- e recarrega parado/andando, para os bosses continuarem sendo um desafio.
+-- A velocidade de andar vem do atributo WalkBase do jogador (sobe com a esteira); correr =
+-- WalkBase + Config.SprintBonus. O servidor reescreve humanoid.WalkSpeed = WalkBase quando
+-- ela muda; aqui reaplicamos o nosso valor na hora (sem entrar em laço com o próprio evento).
 local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 
 local player = Players.LocalPlayer
 
 local Sprint = {}
 
-local WALK_SPEED = 16
-local RUN_SPEED = 26
+local DEFAULT_WALK = 10 -- o personagem começa lento; a esteira aumenta
+local DEFAULT_BONUS = 6
 local MAX_STAMINA = 4 -- segundos de corrida contínua
 local REGEN_PER_SEC = 1 -- recarga por segundo
 local REGEN_DELAY = 0.8 -- espera após parar de correr
-local FOV_RUN = 80
+local FOV_RUN_BOOST = 6 -- graus a mais ao correr (+ um pouco conforme a velocidade)
 
 local wantRun = false
 local stamina = MAX_STAMINA
 local lastRun = 0
 local baseFov = nil
+
+-- controle da WalkSpeed
+local controlled = false -- false quando outro sistema pôs um valor fora da faixa (ex.: congelar)
+local current = nil -- velocidade suavizada que queremos
+local lastSet = nil -- último valor escrito por nós (para ignorar o próprio evento)
+local speedConn = nil
 
 local gui, fill, frame
 
@@ -74,6 +86,74 @@ local function humanoid()
 	return character and character:FindFirstChildOfClass("Humanoid")
 end
 
+local function walkBase()
+	local v = player:GetAttribute("WalkBase")
+	if typeof(v) == "number" and v > 0 then
+		return v
+	end
+	return DEFAULT_WALK
+end
+
+local function sprintBonus()
+	local v = tonumber(Config.SprintBonus)
+	if v and v >= 0 then
+		return v
+	end
+	return DEFAULT_BONUS
+end
+
+-- o valor está na faixa que este script controla (andar..correr, ou o que o servidor aplicou)?
+local function inRange(hum, v)
+	local b = walkBase()
+	if v >= b - 0.5 and v <= b + sprintBonus() + 0.5 then
+		return true
+	end
+	local applied = hum:GetAttribute("AppliedWalkBase")
+	return typeof(applied) == "number" and math.abs(v - applied) < 0.01
+end
+
+local function apply(hum, v)
+	lastSet = v
+	if math.abs(hum.WalkSpeed - v) > 0.001 then
+		hum.WalkSpeed = v
+	end
+end
+
+-- alguém (servidor ou outro script) mudou a WalkSpeed
+local function onSpeedChanged(hum)
+	local v = hum.WalkSpeed
+	if lastSet and math.abs(v - lastSet) < 0.001 then
+		return -- fomos nós
+	end
+	if inRange(hum, v) then
+		-- servidor reaplicou a base: mantém o nosso valor (ex.: correndo)
+		if not controlled or not current then
+			current = v
+		end
+		controlled = true
+		apply(hum, current)
+	else
+		controlled = false
+		lastSet = nil
+	end
+end
+
+local function hookHumanoid(character)
+	if speedConn then
+		speedConn:Disconnect()
+		speedConn = nil
+	end
+	controlled, current, lastSet = false, nil, nil
+	local hum = character:WaitForChild("Humanoid", 10)
+	if not hum or character ~= player.Character then
+		return
+	end
+	speedConn = hum:GetPropertyChangedSignal("WalkSpeed"):Connect(function()
+		onSpeedChanged(hum)
+	end)
+	onSpeedChanged(hum)
+end
+
 local function onAction(_, state)
 	if state == Enum.UserInputState.Begin then
 		wantRun = true
@@ -88,6 +168,19 @@ function Sprint.Init()
 	ContextActionService:BindAction("Correr", onAction, true, Enum.KeyCode.LeftShift, Enum.KeyCode.RightShift, Enum.KeyCode.ButtonL3)
 	ContextActionService:SetTitle("Correr", "Correr")
 	ContextActionService:SetPosition("Correr", UDim2.new(1, -170, 1, -170))
+
+	if player.Character then
+		task.spawn(hookHumanoid, player.Character)
+	end
+	player.CharacterAdded:Connect(hookHumanoid)
+	-- base nova (esteira/renascimento): se o valor atual ficou fora da faixa nova, reassume
+	player:GetAttributeChangedSignal("WalkBase"):Connect(function()
+		local hum = humanoid()
+		if hum and not controlled and inRange(hum, hum.WalkSpeed) then
+			controlled = true
+			current = hum.WalkSpeed
+		end
+	end)
 
 	RunService.RenderStepped:Connect(function(dt)
 		local hum = humanoid()
@@ -110,17 +203,28 @@ function Sprint.Init()
 			stamina = math.min(MAX_STAMINA, stamina + REGEN_PER_SEC * dt)
 		end
 
-		-- só mexe na velocidade se nenhum outro sistema mudou o valor base
-		local target = running and RUN_SPEED or WALK_SPEED
-		if hum.WalkSpeed == WALK_SPEED or hum.WalkSpeed == RUN_SPEED or (hum.WalkSpeed > WALK_SPEED and hum.WalkSpeed < RUN_SPEED) then
-			hum.WalkSpeed = hum.WalkSpeed + (target - hum.WalkSpeed) * math.min(1, dt * 10)
-			if math.abs(hum.WalkSpeed - target) < 0.2 then
-				hum.WalkSpeed = target
+		local base = walkBase()
+		local runSpeed = base + sprintBonus()
+		local target = running and runSpeed or base
+		if not controlled and inRange(hum, hum.WalkSpeed) then
+			controlled = true
+			current = hum.WalkSpeed
+		end
+		-- só mexe na velocidade se nenhum outro sistema pôs um valor fora da faixa
+		if controlled then
+			current = current or hum.WalkSpeed
+			current += (target - current) * math.min(1, dt * 10)
+			if math.abs(current - target) < 0.2 then
+				current = target
 			end
+			apply(hum, current)
 		end
 
 		if camera and baseFov then
-			local fovTarget = running and FOV_RUN or baseFov
+			-- quanto mais rápido (vs. a corrida inicial), um pouco mais de FOV
+			local startRun = (tonumber(Config.BaseWalkSpeed) or DEFAULT_WALK) + sprintBonus()
+			local extra = math.clamp((runSpeed - startRun) * 0.35, 0, 9)
+			local fovTarget = running and (baseFov + FOV_RUN_BOOST + extra) or baseFov
 			camera.FieldOfView = camera.FieldOfView + (fovTarget - camera.FieldOfView) * math.min(1, dt * 6)
 		end
 

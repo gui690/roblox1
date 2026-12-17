@@ -133,9 +133,24 @@ local function swing(tool)
 		return
 	end
 	lastSwing = now
-	-- golpe procedural (sem IDs de animação) — ver AnimationController
-	AnimationController.Swing()
 	local target = targetModel()
+	-- golpe procedural (sem IDs de animação) — ver AnimationController:
+	-- de lado na altura do tronco para árvores, por cima da cabeça no tronco de treino
+	AnimationController.Swing((target and isTree(target)) and "side" or "overhead")
+	-- para os OUTROS jogadores verem o golpe: o Animate padrão toca o "Slash" quando aparece
+	-- um StringValue "toolanim" na ferramenta (ele mesmo remove o valor). A animação é do
+	-- personagem local, então replica; aqui ela fica escondida pelo golpe procedural dos braços.
+	if tool and tool.Parent == player.Character then
+		local anim = Instance.new("StringValue")
+		anim.Name = "toolanim"
+		anim.Value = "Slash"
+		anim.Parent = tool
+		task.delay(0.5, function()
+			if anim.Parent then
+				anim:Destroy()
+			end
+		end)
+	end
 	if target then
 		Remotes.Chop:FireServer(target)
 	end

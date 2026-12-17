@@ -1,6 +1,6 @@
 --!nocheck
--- Animações procedurais (sem IDs de animação): golpe de machado, pose de carregar a fruta
--- e o "impacto" da câmera ao acertar.
+-- Animações procedurais (sem IDs de animação): golpe de machado (por cima ou de lado),
+-- pose de carregar a fruta, corrida na esteira e o "impacto" da câmera ao acertar.
 --
 -- Os ombros são girados mexendo no C0 dos Motor6D (no espaço do torso, em volta da junta)
 -- e o Transform que o script Animate escreve é misturado com a identidade, tudo em
@@ -9,6 +9,8 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
+
+local TreeFx = require(script.Parent.TreeFx)
 
 local player = Players.LocalPlayer
 
@@ -19,13 +21,33 @@ local IDENTITY = CFrame.new()
 
 -- quadros-chave do golpe: t (segundos), pitch / roll do braço direito, inclinação / giro do tronco
 -- pitch: 0 = braço caído, pi/2 = para frente, ~pi = acima da cabeça (>pi = atrás da cabeça)
-local KEYS = {
+local OVERHEAD = {
 	{ t = 0.00, pitch = 1.55, roll = 0.00, lean = 0.00, yaw = 0.00 },
 	{ t = 0.13, pitch = 3.35, roll = 0.30, lean = 0.20, yaw = 0.18, ease = "out" }, -- preparo
 	{ t = 0.19, pitch = 0.45, roll = -0.05, lean = -0.32, yaw = -0.12, ease = "in" }, -- golpe
 	{ t = 0.24, pitch = 0.55, roll = 0.00, lean = -0.28, yaw = -0.10, ease = "linear" }, -- "segura" o impacto
 	{ t = SWING_TIME, pitch = 1.55, roll = 0.00, lean = 0.00, yaw = 0.00, ease = "out" }, -- volta
 }
+
+-- golpe de lado (horizontal, na altura do tronco) para árvores. Usa o mesmo "pitch", mas o plano
+-- do golpe é girado 90° em volta do eixo para frente: "acima da cabeça" vira "do lado direito"
+-- e "para baixo" vira "para a esquerda". O tronco torce (yaw) em vez de dobrar.
+local SIDE = {
+	{ t = 0.00, pitch = 1.55, roll = 0.00, lean = 0.00, yaw = 0.00 },
+	{ t = 0.13, pitch = 3.30, roll = 0.10, lean = 0.04, yaw = -0.50, ease = "out" }, -- arma do lado direito
+	{ t = 0.19, pitch = 0.95, roll = -0.06, lean = -0.12, yaw = 0.42, ease = "in" }, -- corta atravessando
+	{ t = 0.24, pitch = 1.02, roll = 0.00, lean = -0.10, yaw = 0.38, ease = "linear" }, -- "segura" o impacto
+	{ t = SWING_TIME, pitch = 1.55, roll = 0.00, lean = 0.00, yaw = 0.00, ease = "out" }, -- volta
+}
+local SIDE_PLANE = CFrame.Angles(0, 0, -math.pi / 2)
+local swingKeys = OVERHEAD
+local swingSide = false
+
+-- esteira: anima a corrida mais rápido e inclina o corpo para frente
+local TREAD_ANIM_SPEED = 1.9
+local TREAD_LEAN = -0.2
+local treadWasOn = false
+local lastWind = 0
 
 local CARRY_PITCH = 2.95
 local CARRY_ROLL = 0.38
@@ -48,6 +70,7 @@ local function ease(kind, a)
 end
 
 local function sampleSwing(t)
+	local KEYS = swingKeys
 	for i = 2, #KEYS do
 		local k1, k0 = KEYS[i], KEYS[i - 1]
 		if t <= k1.t then
@@ -108,7 +131,10 @@ local function getRig(character)
 	return rig
 end
 
-local function armTarget(orig, pitch, roll)
+local function armTarget(orig, pitch, roll, side)
+	if side then
+		return rotated(orig, CFrame.Angles(0, 0, roll) * SIDE_PLANE * CFrame.Angles(pitch, 0, 0))
+	end
 	return rotated(orig, CFrame.Angles(0, 0, roll) * CFrame.Angles(pitch, 0, 0))
 end
 
@@ -132,7 +158,7 @@ local function applyArm(rig, m, carryW, carryRoll, swingW, swingPitch, swingRoll
 		tr = tr:Lerp(IDENTITY, carryW)
 	end
 	if swingW > 0.001 then
-		c0 = c0:Lerp(armTarget(orig, swingPitch, swingRoll), swingW)
+		c0 = c0:Lerp(armTarget(orig, swingPitch, swingRoll, swingSide), swingW)
 		tr = tr:Lerp(IDENTITY, swingW)
 	end
 	m.C0 = c0
@@ -161,6 +187,13 @@ local function stepCharacter(character, dt, isLocal, now)
 	if math.abs(target - rig.carryW) < 0.002 then
 		rig.carryW = target
 	end
+	rig.treadW = rig.treadW or 0
+	local onTread = (owner and owner:GetAttribute("OnTreadmill") == true) or character:GetAttribute("OnTreadmill") == true
+	local tTarget = onTread and 1 or 0
+	rig.treadW += (tTarget - rig.treadW) * math.min(1, dt * 6)
+	if math.abs(tTarget - rig.treadW) < 0.002 then
+		rig.treadW = tTarget
+	end
 	-- leve balanço da fruta no alto
 	local carryRoll = CARRY_ROLL + math.sin(now * 3) * 0.04 * rig.carryW
 
@@ -179,9 +212,12 @@ local function stepCharacter(character, dt, isLocal, now)
 
 	local waist = rig.waist
 	if waist and rig.orig[waist] then
-		if swingW > 0.001 then
+		local treadW = rig.treadW or 0
+		if swingW > 0.001 or treadW > 0.001 then
 			local k = rig.r6 and 0.5 or 1
-			waist.C0 = rotated(rig.orig[waist], CFrame.Angles(lean * swingW * k, yaw * swingW * k, 0))
+			local bob = treadW > 0.001 and math.sin(now * 18) * 0.03 * treadW or 0
+			local l = lean * swingW + (TREAD_LEAN + bob) * treadW * (1 - swingW)
+			waist.C0 = rotated(rig.orig[waist], CFrame.Angles(l * k, yaw * swingW * k, 0))
 			rig.active[waist] = true
 		elseif rig.active[waist] then
 			waist.C0 = rig.orig[waist]
@@ -190,8 +226,50 @@ local function stepCharacter(character, dt, isLocal, now)
 	end
 end
 
+-- jogador local na esteira: acelera a animação de correr e solta riscos de vento
+local function stepTreadmill(now)
+	local character = player.Character
+	local hum = character and character:FindFirstChildOfClass("Humanoid")
+	if not hum then
+		return
+	end
+	local on = player:GetAttribute("OnTreadmill") == true or character:GetAttribute("OnTreadmill") == true
+	local moving = hum.MoveDirection.Magnitude > 0.1
+	local animator = hum:FindFirstChildOfClass("Animator")
+	local active = on and moving
+	if (active or treadWasOn) and animator then
+		for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+			local anim = track.Animation
+			local name = string.lower((anim and anim.Name or "") .. " " .. track.Name)
+			if string.find(name, "run") or string.find(name, "walk") then
+				-- o Animate reajusta a velocidade quando a corrida muda; reaplicamos todo quadro
+				if active then
+					if math.abs(track.Speed - TREAD_ANIM_SPEED) > 0.01 then
+						track:AdjustSpeed(TREAD_ANIM_SPEED)
+					end
+				else
+					track:AdjustSpeed(1)
+				end
+			end
+		end
+	end
+	treadWasOn = active
+	if active and now - lastWind > 0.12 then
+		lastWind = now
+		local root = character:FindFirstChild("HumanoidRootPart")
+		if root then
+			local back = -root.CFrame.LookVector
+			TreeFx.WindLines(root.Position + back * 1.5 + Vector3.new(0, 0.5, 0), back, 2, 1.6)
+		end
+	end
+end
+
 local function onStepped(_, dt)
 	local now = os.clock()
+	local okT, errT = pcall(stepTreadmill, now)
+	if not okT then
+		warn("[AnimationController]", errT)
+	end
 	for _, plr in ipairs(Players:GetPlayers()) do
 		local character = plr.Character
 		if character and character.Parent then
@@ -242,13 +320,16 @@ end
 ----------------------------------------------------------------------
 -- API
 ----------------------------------------------------------------------
-function AnimationController.Swing()
+-- style: "side" (golpe horizontal, para árvores) ou "overhead" (padrão, tronco de treino)
+function AnimationController.Swing(style)
 	local now = os.clock()
 	-- não reinicia no meio do golpe forte (evita "teleporte" do braço)
 	if now - swingStart < 0.2 then
 		return
 	end
 	swingStart = now
+	swingSide = style == "side"
+	swingKeys = swingSide and SIDE or OVERHEAD
 end
 
 function AnimationController.IsSwinging()

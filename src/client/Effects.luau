@@ -1,11 +1,14 @@
 --!nocheck
--- Efeitos visuais locais: números de dano, crescimento do ovo, força e moedas.
+-- Efeitos visuais locais: números de dano, crescimento do ovo, força, velocidade, nível,
+-- árvores (golpe/queda) e moedas.
 local TweenService = game:GetService("TweenService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local Players = game:GetService("Players")
 
 local Format = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Format"))
 local AnimationController = require(script.Parent.AnimationController)
+local TreeFx = require(script.Parent.TreeFx)
 
 local Effects = {}
 
@@ -163,6 +166,50 @@ function Effects.Handle(kind, position, amount, ui)
 		burst(position, Color3.fromRGB(255, 150, 30), 20)
 		AnimationController.HitFeedback(0.7)
 		play("Strength", "rbxasset://sounds/electronicpingshort.wav", 0.35, 0.7 + math.random() * 0.1)
+	elseif kind == "TreeHit" and position then
+		TreeFx.Hit(position, amount)
+	elseif kind == "TreeFall" and position then
+		TreeFx.Fall(position)
+		-- tremida de câmera proporcional à distância do jogador local
+		local character = Players.LocalPlayer.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if root then
+			local d = (root.Position - position).Magnitude
+			if d < 70 then
+				AnimationController.HitFeedback(1.6 * (1 - d / 70) + 0.2)
+			end
+		end
+	elseif kind == "Speed" and position then
+		floatingText(position, "+" .. Format.Short(amount or 0) .. " ⚡", Color3.fromRGB(90, 235, 255), {
+			pop = 2.1,
+			hold = 0.06,
+			size = 200,
+			rise = 5,
+			life = 1.1,
+			stroke = 3,
+			spread = 1.2,
+		})
+		local cam = workspace.CurrentCamera
+		local wind = cam and -cam.CFrame.RightVector or nil
+		TreeFx.WindLines(position, wind, 5, 2.5)
+		play("Speed", "rbxasset://sounds/electronicpingshort.wav", 0.25, 1.25 + math.random() * 0.1)
+	elseif kind == "LevelUp" and position then
+		floatingText(position + Vector3.new(0, 2, 0), "NÍVEL " .. tostring(amount or "") .. "!", Color3.fromRGB(255, 215, 50), {
+			pop = 3.2,
+			hold = 0.15,
+			size = 340,
+			rise = 7,
+			life = 2.2,
+			bounce = true,
+			stroke = 4.5,
+			spread = 0.3,
+		})
+		burst(position, Color3.fromRGB(255, 215, 50), 40)
+		TreeFx.Confetti(position, 45)
+		AnimationController.HitFeedback(0.9)
+		play("LevelUp", "rbxasset://sounds/electronicpingshort.wav", 0.6, 0.55)
+		task.delay(0.12, play, "LevelUp2", "rbxasset://sounds/electronicpingshort.wav", 0.5, 0.82)
+		task.delay(0.24, play, "LevelUp3", "rbxasset://sounds/electronicpingshort.wav", 0.5, 1.1)
 	elseif kind == "Coins" then
 		ui.CoinPopup(amount)
 		playCoin()
