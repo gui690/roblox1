@@ -321,14 +321,15 @@ Config.Axes = {
 }
 
 ----------------------------------------------------------------------
--- Zonas de árvores (desbloqueadas com moedas, em ordem)
+-- Zonas de árvores: um corredor reto saindo da praça para o norte
+-- (88 de largura x 100 de comprimento cada, com um portal de 10 entre elas)
 ----------------------------------------------------------------------
 Config.Zones = {
 	{
 		name = "Floresta Verde",
 		price = 0,
-		center = Vector3.new(-52, 0, -106),
-		size = Vector3.new(90, 0, 90),
+		center = Vector3.new(0, 0, -110),
+		size = Vector3.new(88, 0, 100),
 		ground = Color3.fromRGB(80, 200, 70),
 		groundMaterial = Enum.Material.Grass,
 		trunk = Color3.fromRGB(120, 80, 45),
@@ -343,8 +344,8 @@ Config.Zones = {
 	{
 		name = "Bosque Nevado",
 		price = 500,
-		center = Vector3.new(52, 0, -106),
-		size = Vector3.new(90, 0, 90),
+		center = Vector3.new(0, 0, -220),
+		size = Vector3.new(88, 0, 100),
 		ground = Color3.fromRGB(235, 245, 255),
 		groundMaterial = Enum.Material.Snow,
 		trunk = Color3.fromRGB(95, 70, 50),
@@ -359,8 +360,8 @@ Config.Zones = {
 	{
 		name = "Vulcão",
 		price = 10000,
-		center = Vector3.new(-52, 0, -210),
-		size = Vector3.new(90, 0, 90),
+		center = Vector3.new(0, 0, -330),
+		size = Vector3.new(88, 0, 100),
 		ground = Color3.fromRGB(70, 58, 56),
 		groundMaterial = Enum.Material.Basalt,
 		trunk = Color3.fromRGB(40, 30, 30),
@@ -375,8 +376,8 @@ Config.Zones = {
 	{
 		name = "Jardim Cósmico",
 		price = 150000,
-		center = Vector3.new(52, 0, -210),
-		size = Vector3.new(90, 0, 90),
+		center = Vector3.new(0, 0, -440),
+		size = Vector3.new(88, 0, 100),
 		ground = Color3.fromRGB(85, 55, 140),
 		groundMaterial = Enum.Material.Slate,
 		trunk = Color3.fromRGB(30, 25, 60),
@@ -486,8 +487,8 @@ end
 ----------------------------------------------------------------------
 -- Mapa
 ----------------------------------------------------------------------
--- Layout compacto: praça no centro (0, 0, 0) com 96x96, zonas 2x2 ao norte
--- (caminhos de terra entre elas) e os ninhos em duas colunas, uma de cada
+-- Layout: praça no centro (0, 0, 0) com 96x96, corredor de zonas ao norte
+-- (Zona 1 -> 4, uma atrás da outra) e os ninhos em duas colunas, uma de cada
 -- lado da praça, com a entrada virada para ela.
 Config.PlotPositions = {
 	Vector3.new(-76, 0, -24),
