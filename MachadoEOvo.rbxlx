@@ -609,15 +609,24 @@ return Format
         <Properties>
           <string name="Name">PetModels</string>
           <string name="Source"><![CDATA[--!nocheck
--- Constrói os pets em blocos (estilo voxel) a partir da definição em Config.Pets.
--- Todos os modelos olham para -Z (LookVector) e o PrimaryPart é "Root".
+-- Constrói os pets em blocos (estilo voxel "fofo") a partir da definição em Config.Pets.
+-- Todos os modelos olham para -Z (LookVector) e o PrimaryPart é "Root" (no centro do corpo).
+-- Silhuetas arredondadas com blocos em camadas, olhos grandes com brilho, bochechas,
+-- patinhas e detalhes por formato. Máx. ~40 peças por pet.
 local PetModels = {}
 
-local BLACK = Color3.fromRGB(20, 20, 25)
+local BLACK = Color3.fromRGB(25, 22, 30)
 local WHITE = Color3.fromRGB(255, 255, 255)
+local BLUSH = Color3.fromRGB(255, 120, 150)
 
-local function part(model, name, size, cf, color, material)
-	local p = Instance.new("Part")
+local RARITY_SPARKLE = {
+	["Épico"] = Color3.fromRGB(200, 120, 255),
+	["Lendário"] = Color3.fromRGB(255, 215, 80),
+	["Mítico"] = Color3.fromRGB(255, 90, 220),
+}
+
+local function part(model, name, size, cf, color, material, class)
+	local p = Instance.new(class or "Part")
 	p.Name = name
 	p.Size = size
 	p.CFrame = cf
@@ -635,35 +644,216 @@ local function part(model, name, size, cf, color, material)
 	return p
 end
 
-local function eyes(model, headCF, headSize, s)
-	local y = headSize.Y * 0.12
-	local x = headSize.X * 0.24
-	local z = -headSize.Z / 2 - 0.02 * s
-	local es = Vector3.new(0.32, 0.42, 0.1) * s
-	part(model, "EyeL", es, headCF * CFrame.new(-x, y, z), BLACK)
-	part(model, "EyeR", es, headCF * CFrame.new(x, y, z), BLACK)
-	local hs = Vector3.new(0.12, 0.14, 0.06) * s
-	part(model, "ShineL", hs, headCF * CFrame.new(-x + 0.06 * s, y + 0.1 * s, z - 0.05 * s), WHITE)
-	part(model, "ShineR", hs, headCF * CFrame.new(x + 0.06 * s, y + 0.1 * s, z - 0.05 * s), WHITE)
+-- bloco "arredondado": um núcleo + duas lâminas cruzadas que chanfram as quinas (3 peças)
+local function rounded(model, name, size, cf, color, material, r)
+	r = r or 0.16
+	local core = part(model, name, Vector3.new(size.X * (1 - r), size.Y, size.Z * (1 - r)), cf, color, material)
+	part(model, name .. "X", Vector3.new(size.X, size.Y * (1 - r * 1.5), size.Z * (1 - r)), cf, color, material)
+	part(model, name .. "Z", Vector3.new(size.X * (1 - r), size.Y * (1 - r * 1.5), size.Z), cf, color, material)
+	return core
 end
 
-local function wings(model, cf, s, color, span, material)
-	span = span or 1
-	local ws = Vector3.new(1.6 * span, 0.2, 1.1 * span) * s
-	part(model, "WingL", ws, cf * CFrame.new(-(1 + 0.75 * span) * s, 0.3 * s, 0.2 * s) * CFrame.Angles(0, 0, math.rad(18)), color, material)
-	part(model, "WingR", ws, cf * CFrame.new((1 + 0.75 * span) * s, 0.3 * s, 0.2 * s) * CFrame.Angles(0, 0, math.rad(-18)), color, material)
-end
-
-local function legs(model, cf, s, bodySize, color)
-	local lx = bodySize.X / 2 - 0.35 * s
-	local lz = bodySize.Z / 2 - 0.4 * s
-	local ly = -bodySize.Y / 2 - 0.3 * s
-	local ls = Vector3.new(0.5, 0.6, 0.5) * s
-	for _, ox in ipairs({ -lx, lx }) do
-		for _, oz in ipairs({ -lz, lz }) do
-			part(model, "Leg", ls, cf * CFrame.new(ox, ly, oz), color)
+-- olhos grandes com dois brilhos + bochechas (8 peças)
+-- faceCF: centro da face; faceZ: distância do centro até a frente (positivo)
+local function face(model, faceCF, faceZ, spacing, height, s, eyeScale, blush)
+	eyeScale = (eyeScale or 1) * s
+	local z = -faceZ - 0.03 * s
+	local es = Vector3.new(0.36, 0.5, 0.08) * eyeScale
+	for _, side in ipairs({ -1, 1 }) do
+		local ecf = faceCF * CFrame.new(side * spacing, height, z)
+		part(model, "Eye", es, ecf, BLACK)
+		part(model, "Shine", Vector3.new(0.15, 0.17, 0.04) * eyeScale, ecf * CFrame.new(0.07 * eyeScale, 0.11 * eyeScale, -0.04 * s), WHITE, Enum.Material.Neon)
+		part(model, "Shine2", Vector3.new(0.07, 0.07, 0.04) * eyeScale, ecf * CFrame.new(-0.08 * eyeScale, -0.12 * eyeScale, -0.04 * s), WHITE, Enum.Material.Neon)
+		if blush ~= false then
+			part(model, "Blush", Vector3.new(0.3, 0.14, 0.05) * s, faceCF * CFrame.new(side * (spacing + 0.2 * s), height - 0.36 * eyeScale, z + 0.01 * s), BLUSH)
 		end
 	end
+end
+
+local function applyRarity(def, root, color)
+	local glowColor = def.accent or color
+	if def.glow then
+		local light = Instance.new("PointLight")
+		light.Color = glowColor
+		light.Range = 10
+		light.Brightness = 1.5
+		light.Shadows = false
+		light.Parent = root
+	end
+	local sparkleColor = RARITY_SPARKLE[def.rarity]
+	if def.glow or sparkleColor then
+		local sparkle = Instance.new("ParticleEmitter")
+		sparkle.Name = "Sparkle"
+		sparkle.Color = ColorSequence.new(sparkleColor or glowColor, def.glow and glowColor or WHITE)
+		sparkle.LightEmission = 1
+		sparkle.LightInfluence = 0
+		sparkle.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.05), NumberSequenceKeypoint.new(0.3, 0.32), NumberSequenceKeypoint.new(1, 0) })
+		sparkle.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 0.5) })
+		sparkle.Lifetime = NumberRange.new(0.6, 1.2)
+		sparkle.Rate = def.glow and 6 or 3
+		sparkle.Speed = NumberRange.new(0.8, 2)
+		sparkle.SpreadAngle = Vector2.new(180, 180)
+		sparkle.Rotation = NumberRange.new(0, 360)
+		sparkle.Parent = root
+	end
+end
+
+----------------------------------------------------------------------
+-- Formatos
+----------------------------------------------------------------------
+local function buildBird(model, def, s, color, accent, glowMat)
+	local B = 1.8 * s
+	local root = rounded(model, "Root", Vector3.new(B, B, B), CFrame.new(), color, nil, 0.22)
+	-- barriga clara
+	part(model, "Belly", Vector3.new(1.1, 0.75, 0.1) * s, CFrame.new(0, -0.2 * s, -B / 2 - 0.02 * s), color:Lerp(WHITE, 0.5))
+	face(model, CFrame.new(0, 0.1 * s, 0), B / 2, 0.42 * s, 0.12 * s, s, 1)
+	-- bico em duas partes
+	part(model, "Beak", Vector3.new(0.46, 0.2, 0.38) * s, CFrame.new(0, -0.08 * s, -B / 2 - 0.2 * s), accent, glowMat)
+	part(model, "BeakLow", Vector3.new(0.34, 0.14, 0.26) * s, CFrame.new(0, -0.24 * s, -B / 2 - 0.13 * s), accent:Lerp(BLACK, 0.15))
+	-- asas (pena principal + ponta)
+	local wingColor = color:Lerp(accent, 0.3)
+	for _, side in ipairs({ -1, 1 }) do
+		local wcf = CFrame.new(side * (B / 2 + 0.1 * s), -0.05 * s, 0.1 * s) * CFrame.Angles(0, 0, math.rad(side * -12))
+		part(model, "Wing", Vector3.new(0.24, 0.95, 1.1) * s, wcf, wingColor, glowMat)
+		part(model, "WingTip", Vector3.new(0.2, 0.5, 0.55) * s, wcf * CFrame.new(side * 0.05 * s, -0.45 * s, 0.35 * s), wingColor:Lerp(accent, 0.4), glowMat)
+	end
+	-- pés com dedinhos
+	for _, side in ipairs({ -1, 1 }) do
+		part(model, "Foot", Vector3.new(0.38, 0.2, 0.42) * s, CFrame.new(side * 0.42 * s, -B / 2 - 0.1 * s, -0.2 * s), accent)
+		part(model, "Toe", Vector3.new(0.16, 0.12, 0.2) * s, CFrame.new(side * 0.42 * s, -B / 2 - 0.14 * s, -0.5 * s), accent)
+	end
+	-- topete e cauda
+	part(model, "Tuft", Vector3.new(0.22, 0.45, 0.22) * s, CFrame.new(0, B / 2 + 0.18 * s, -0.1 * s) * CFrame.Angles(math.rad(-15), 0, 0), accent, glowMat)
+	part(model, "Tuft2", Vector3.new(0.18, 0.32, 0.18) * s, CFrame.new(0.14 * s, B / 2 + 0.12 * s, 0.12 * s) * CFrame.Angles(math.rad(10), 0, math.rad(-25)), accent, glowMat)
+	part(model, "Tail", Vector3.new(0.7, 0.2, 0.5) * s, CFrame.new(0, -0.1 * s, B / 2 + 0.2 * s) * CFrame.Angles(math.rad(25), 0, 0), wingColor, glowMat)
+	return root
+end
+
+local function buildQuad(model, def, s, color, accent, glowMat, isDragon)
+	local bodySize = Vector3.new(1.6, 1.3, 2.1) * s
+	local root = rounded(model, "Root", bodySize, CFrame.new(0, 0.05 * s, 0), color, nil, 0.18)
+	-- pernas + patinhas
+	local legColor = color:Lerp(BLACK, 0.12)
+	local pawColor = isDragon and accent or color:Lerp(WHITE, 0.35)
+	local lx, lz = bodySize.X / 2 - 0.33 * s, bodySize.Z / 2 - 0.42 * s
+	for _, ox in ipairs({ -lx, lx }) do
+		for _, oz in ipairs({ -lz, lz }) do
+			part(model, "Leg", Vector3.new(0.44, 0.5, 0.44) * s, CFrame.new(ox, -0.85 * s, oz), legColor)
+			part(model, "Paw", Vector3.new(0.5, 0.2, 0.56) * s, CFrame.new(ox, -1.2 * s, oz - 0.04 * s), pawColor)
+		end
+	end
+	-- cabeça
+	local headSize = Vector3.new(1.45, 1.3, 1.25) * s
+	local headCF = CFrame.new(0, 0.8 * s, -bodySize.Z / 2 - 0.3 * s)
+	rounded(model, "Head", headSize, headCF, color, nil, 0.2)
+	face(model, headCF, headSize.Z / 2, 0.33 * s, 0.14 * s, s, 0.95)
+	-- focinho + nariz
+	local snoutColor = isDragon and color:Lerp(accent, 0.35) or color:Lerp(WHITE, 0.4)
+	part(model, "Snout", Vector3.new(0.7, 0.42, 0.3) * s, headCF * CFrame.new(0, -0.3 * s, -headSize.Z / 2 - 0.1 * s), snoutColor)
+	part(model, "Nose", Vector3.new(0.26, 0.16, 0.08) * s, headCF * CFrame.new(0, -0.18 * s, -headSize.Z / 2 - 0.27 * s), isDragon and accent:Lerp(BLACK, 0.4) or BLACK)
+
+	-- orelhas
+	if def.ears == "long" then
+		for _, side in ipairs({ -1, 1 }) do
+			local ecf = headCF * CFrame.new(side * 0.33 * s, 1.15 * s, 0.1 * s) * CFrame.Angles(math.rad(-8), 0, math.rad(side * -8))
+			part(model, "Ear", Vector3.new(0.32, 1.15, 0.24) * s, ecf, color)
+			part(model, "EarIn", Vector3.new(0.17, 0.85, 0.05) * s, ecf * CFrame.new(0, -0.02 * s, -0.12 * s), accent)
+		end
+	elseif not isDragon then
+		for _, side in ipairs({ -1, 1 }) do
+			local ecf = headCF * CFrame.new(side * 0.45 * s, 0.78 * s, 0.12 * s) * CFrame.Angles(0, 0, math.rad(side * -10))
+			part(model, "Ear", Vector3.new(0.42, 0.36, 0.24) * s, ecf, color:Lerp(accent, 0.25))
+			part(model, "EarTip", Vector3.new(0.24, 0.24, 0.2) * s, ecf * CFrame.new(side * 0.03 * s, 0.26 * s, 0), color:Lerp(accent, 0.25))
+		end
+	end
+
+	-- chifres / galhada / chifre de unicórnio
+	if isDragon then
+		for _, side in ipairs({ -1, 1 }) do
+			part(model, "Horn", Vector3.new(0.22, 0.75, 0.22) * s, headCF * CFrame.new(side * 0.42 * s, 0.85 * s, 0.3 * s) * CFrame.Angles(math.rad(-30), 0, math.rad(side * -15)), accent, glowMat)
+		end
+	elseif def.horns then
+		for _, side in ipairs({ -1, 1 }) do
+			local acf = headCF * CFrame.new(side * 0.38 * s, 1.05 * s, 0.2 * s) * CFrame.Angles(0, 0, math.rad(side * -20))
+			part(model, "Antler", Vector3.new(0.18, 0.9, 0.18) * s, acf, accent, glowMat)
+			part(model, "AntlerBranch", Vector3.new(0.5, 0.16, 0.16) * s, acf * CFrame.new(side * 0.2 * s, 0.15 * s, 0) * CFrame.Angles(0, 0, math.rad(side * 30)), accent, glowMat)
+		end
+	end
+	if def.horn then
+		local hcf = headCF * CFrame.new(0, 0.85 * s, -0.25 * s) * CFrame.Angles(math.rad(-25), 0, 0)
+		part(model, "Horn", Vector3.new(0.26, 0.5, 0.26) * s, hcf, accent, Enum.Material.Neon)
+		part(model, "HornTip", Vector3.new(0.14, 0.45, 0.14) * s, hcf * CFrame.new(0, 0.45 * s, 0), WHITE, Enum.Material.Neon)
+		-- crina
+		part(model, "Mane", Vector3.new(0.3, 0.5, 1.0) * s, headCF * CFrame.new(0, 0.55 * s, 0.55 * s), accent, glowMat)
+		part(model, "Mane2", Vector3.new(0.3, 0.4, 0.9) * s, CFrame.new(0, bodySize.Y / 2 + 0.1 * s, -0.5 * s), accent, glowMat)
+	end
+
+	-- cauda
+	if isDragon then
+		local t1 = CFrame.new(0, 0.05 * s, bodySize.Z / 2 + 0.45 * s) * CFrame.Angles(math.rad(12), 0, 0)
+		part(model, "Tail", Vector3.new(0.5, 0.45, 1.0) * s, t1, color)
+		local t2 = t1 * CFrame.new(0, -0.05 * s, 0.85 * s) * CFrame.Angles(math.rad(-20), 0, 0)
+		part(model, "Tail2", Vector3.new(0.32, 0.3, 0.9) * s, t2, color)
+		part(model, "TailTip", Vector3.new(0.6, 0.18, 0.45) * s, t2 * CFrame.new(0, 0, 0.55 * s) * CFrame.Angles(0, math.rad(45), 0), accent, glowMat)
+		-- espinhos nas costas
+		for i = -1, 1 do
+			part(model, "Spike", Vector3.new(0.18, 0.32, 0.3) * s, CFrame.new(0, bodySize.Y / 2 + 0.15 * s, i * 0.55 * s) * CFrame.Angles(math.rad(35), 0, 0), accent, glowMat)
+		end
+		-- asas de membrana
+		for _, side in ipairs({ -1, 1 }) do
+			local wcf = CFrame.new(side * (bodySize.X / 2 + 0.75 * s), 0.6 * s, 0.1 * s) * CFrame.Angles(0, math.rad(side * -10), math.rad(side * 28))
+			part(model, "Wing", Vector3.new(1.5, 0.12, 1.15) * s, wcf, accent:Lerp(color, 0.25), glowMat)
+			part(model, "WingTip", Vector3.new(0.9, 0.1, 0.7) * s, wcf * CFrame.new(side * 1.0 * s, 0, 0.15 * s) * CFrame.Angles(0, 0, math.rad(side * 20)), accent, glowMat)
+		end
+		part(model, "Belly", Vector3.new(1.0, 0.1, 1.6) * s, CFrame.new(0, 0.05 * s - bodySize.Y / 2 - 0.02 * s, 0), accent:Lerp(color, 0.35))
+	else
+		local tcf = CFrame.new(0, 0.35 * s, bodySize.Z / 2 + 0.25 * s) * CFrame.Angles(math.rad(-40), 0, 0)
+		part(model, "Tail", Vector3.new(0.38, 0.38, 0.6) * s, tcf, color)
+		part(model, "TailTip", Vector3.new(0.44, 0.44, 0.4) * s, tcf * CFrame.new(0, 0, 0.45 * s), def.ears == "long" and color or accent)
+	end
+	return root
+end
+
+local function buildStar(model, def, s, color, accent, glowMat)
+	local bodySize = Vector3.new(1.6, 1.6, 0.8) * s
+	local root = part(model, "Root", bodySize, CFrame.new(), color, glowMat)
+	part(model, "Diamond", Vector3.new(1.6, 1.6, 0.7) * s, CFrame.Angles(0, 0, math.rad(45)), color, glowMat)
+	part(model, "Puff", Vector3.new(1.3, 1.3, 1.0) * s, CFrame.new(), color:Lerp(WHITE, 0.1), glowMat)
+	for i = 0, 4 do
+		local a = math.rad(i * 72)
+		local pcf = CFrame.Angles(0, 0, a) * CFrame.new(0, 1.15 * s, 0)
+		part(model, "Point", Vector3.new(0.62, 0.8, 0.62) * s, pcf, color:Lerp(WHITE, 0.15), glowMat)
+		part(model, "PointTip", Vector3.new(0.34, 0.45, 0.4) * s, pcf * CFrame.new(0, 0.55 * s, 0), accent:Lerp(color, 0.3), glowMat)
+	end
+	face(model, CFrame.new(0, -0.05 * s, 0), 0.5 * s, 0.32 * s, 0.1 * s, s, 0.9)
+	part(model, "Mouth", Vector3.new(0.3, 0.1, 0.05) * s, CFrame.new(0, -0.38 * s, -0.55 * s), BLACK)
+	return root
+end
+
+local function buildBlob(model, def, s, color, accent, glowMat)
+	local bodySize = Vector3.new(2.0, 1.7, 1.8) * s
+	local bodyMat = def.glow and Enum.Material.Glass or Enum.Material.SmoothPlastic
+	local root = rounded(model, "Root", bodySize, CFrame.new(), color, bodyMat, 0.24)
+	if def.glow then
+		-- núcleo brilhante dentro do corpo de vidro
+		part(model, "Core", bodySize * 0.55, CFrame.new(0, -0.05 * s, 0), accent, Enum.Material.Neon)
+	end
+	part(model, "Top", Vector3.new(1.4, 0.35, 1.3) * s, CFrame.new(0, bodySize.Y / 2 + 0.12 * s, 0), color, bodyMat)
+	part(model, "Belly", Vector3.new(1.1, 0.5, 0.08) * s, CFrame.new(0, -0.22 * s, -bodySize.Z / 2 - 0.02 * s), color:Lerp(WHITE, 0.3))
+	face(model, CFrame.new(0, 0.15 * s, 0), bodySize.Z / 2, 0.45 * s, 0.1 * s, s, 1.1)
+	part(model, "Mouth", Vector3.new(0.4, 0.12, 0.06) * s, CFrame.new(0, -0.32 * s, -bodySize.Z / 2 - 0.07 * s), accent:Lerp(BLACK, 0.3))
+	-- bracinhos / nadadeiras
+	for _, side in ipairs({ -1, 1 }) do
+		part(model, "Arm", Vector3.new(0.4, 0.55, 0.5) * s, CFrame.new(side * (bodySize.X / 2 + 0.1 * s), -0.3 * s, -0.1 * s) * CFrame.Angles(0, 0, math.rad(side * 25)), color:Lerp(BLACK, 0.1), bodyMat)
+	end
+	-- pezinhos
+	for i = -1, 1, 2 do
+		part(model, "Foot", Vector3.new(0.55, 0.3, 0.6) * s, CFrame.new(i * 0.5 * s, -bodySize.Y / 2 - 0.1 * s, -0.25 * s), color:Lerp(BLACK, 0.2))
+	end
+	-- antena com bolinha brilhante
+	part(model, "Antenna", Vector3.new(0.13, 0.6, 0.13) * s, CFrame.new(0.05 * s, bodySize.Y / 2 + 0.55 * s, 0) * CFrame.Angles(0, 0, math.rad(-10)), accent)
+	part(model, "AntennaBall", Vector3.new(0.36, 0.36, 0.36) * s, CFrame.new(0.15 * s, bodySize.Y / 2 + 0.95 * s, 0) * CFrame.Angles(math.rad(45), 0, math.rad(45)), accent, Enum.Material.Neon)
+	return root
 end
 
 function PetModels.Build(def)
@@ -677,104 +867,29 @@ function PetModels.Build(def)
 
 	local root
 	if shape == "bird" then
-		local bodySize = Vector3.new(1.8, 1.8, 1.8) * s
-		root = part(model, "Root", bodySize, CFrame.new(), color)
-		eyes(model, CFrame.new(), bodySize, s)
-		part(model, "Beak", Vector3.new(0.5, 0.35, 0.5) * s, CFrame.new(0, -0.15 * s, -bodySize.Z / 2 - 0.22 * s), accent, glowMat)
-		part(model, "Belly", Vector3.new(1.2, 1.0, 0.1) * s, CFrame.new(0, -0.35 * s, -bodySize.Z / 2 - 0.01), color:Lerp(WHITE, 0.45))
-		wings(model, CFrame.new(), s * 0.75, color:Lerp(accent, 0.35), 0.9, glowMat)
-		part(model, "FootL", Vector3.new(0.4, 0.2, 0.5) * s, CFrame.new(-0.45 * s, -bodySize.Y / 2 - 0.1 * s, -0.2 * s), accent)
-		part(model, "FootR", Vector3.new(0.4, 0.2, 0.5) * s, CFrame.new(0.45 * s, -bodySize.Y / 2 - 0.1 * s, -0.2 * s), accent)
-		part(model, "Tuft", Vector3.new(0.3, 0.4, 0.3) * s, CFrame.new(0, bodySize.Y / 2 + 0.2 * s, 0), accent, glowMat)
+		root = buildBird(model, def, s, color, accent, glowMat)
 	elseif shape == "quad" or shape == "dragon" then
-		local isDragon = shape == "dragon"
-		local bodySize = Vector3.new(1.6, 1.4, 2.2) * s
-		root = part(model, "Root", bodySize, CFrame.new(), color)
-		legs(model, CFrame.new(), s, bodySize, color:Lerp(BLACK, 0.15))
-		local headSize = Vector3.new(1.4, 1.3, 1.3) * s
-		local headCF = CFrame.new(0, 0.75 * s, -bodySize.Z / 2 - 0.35 * s)
-		part(model, "Head", headSize, headCF, color)
-		eyes(model, headCF, headSize, s)
-		part(model, "Snout", Vector3.new(0.7, 0.45, 0.3) * s, headCF * CFrame.new(0, -0.3 * s, -headSize.Z / 2 - 0.12 * s), accent)
-		if def.ears == "long" then
-			part(model, "EarL", Vector3.new(0.3, 1.1, 0.25) * s, headCF * CFrame.new(-0.35 * s, 1.1 * s, 0.1 * s), color)
-			part(model, "EarR", Vector3.new(0.3, 1.1, 0.25) * s, headCF * CFrame.new(0.35 * s, 1.1 * s, 0.1 * s), color)
-			part(model, "EarInL", Vector3.new(0.15, 0.8, 0.05) * s, headCF * CFrame.new(-0.35 * s, 1.1 * s, -0.03 * s), accent)
-			part(model, "EarInR", Vector3.new(0.15, 0.8, 0.05) * s, headCF * CFrame.new(0.35 * s, 1.1 * s, -0.03 * s), accent)
-		elseif not isDragon then
-			part(model, "EarL", Vector3.new(0.4, 0.45, 0.25) * s, headCF * CFrame.new(-0.45 * s, 0.8 * s, 0.15 * s), color:Lerp(accent, 0.3))
-			part(model, "EarR", Vector3.new(0.4, 0.45, 0.25) * s, headCF * CFrame.new(0.45 * s, 0.8 * s, 0.15 * s), color:Lerp(accent, 0.3))
-		end
-		if isDragon or def.horns then
-			part(model, "HornL", Vector3.new(0.22, 0.7, 0.22) * s, headCF * CFrame.new(-0.4 * s, 0.9 * s, 0.25 * s) * CFrame.Angles(math.rad(-20), 0, math.rad(12)), accent, glowMat)
-			part(model, "HornR", Vector3.new(0.22, 0.7, 0.22) * s, headCF * CFrame.new(0.4 * s, 0.9 * s, 0.25 * s) * CFrame.Angles(math.rad(-20), 0, math.rad(-12)), accent, glowMat)
-		end
-		if def.horn then
-			part(model, "Horn", Vector3.new(0.22, 0.9, 0.22) * s, headCF * CFrame.new(0, 1.0 * s, -0.2 * s) * CFrame.Angles(math.rad(-25), 0, 0), accent, Enum.Material.Neon)
-		end
-		local tailLen = isDragon and 1.8 or 0.8
-		part(model, "Tail", Vector3.new(0.35, 0.35, tailLen) * s, CFrame.new(0, 0.2 * s, bodySize.Z / 2 + tailLen / 2 * s) * CFrame.Angles(math.rad(isDragon and 12 or -30), 0, 0), isDragon and color or accent)
-		if isDragon then
-			part(model, "TailTip", Vector3.new(0.6, 0.2, 0.5) * s, CFrame.new(0, 0.0 * s, bodySize.Z / 2 + tailLen * s + 0.1 * s), accent, glowMat)
-			part(model, "Spikes", Vector3.new(0.2, 0.35, 1.6) * s, CFrame.new(0, bodySize.Y / 2 + 0.15 * s, 0), accent, glowMat)
-			wings(model, CFrame.new(0, 0.5 * s, 0.2 * s), s, accent, 1.5, glowMat)
-			part(model, "Belly", Vector3.new(1.1, 0.1, 1.8) * s, CFrame.new(0, -bodySize.Y / 2 - 0.01, 0), accent:Lerp(color, 0.3))
-		end
+		root = buildQuad(model, def, s, color, accent, glowMat, shape == "dragon")
 	elseif shape == "star" then
-		local bodySize = Vector3.new(1.7, 1.7, 0.8) * s
-		root = part(model, "Root", bodySize, CFrame.new(), color, glowMat)
-		part(model, "Diamond", bodySize, CFrame.Angles(0, 0, math.rad(45)), color, glowMat)
-		for i = 0, 4 do
-			local a = math.rad(i * 72)
-			part(model, "Point", Vector3.new(0.6, 1.0, 0.6) * s, CFrame.Angles(0, 0, a) * CFrame.new(0, 1.2 * s, 0), color:Lerp(WHITE, 0.2), glowMat)
-		end
-		eyes(model, CFrame.new(0, -0.1 * s, 0), bodySize, s)
-	else -- blob
-		local bodySize = Vector3.new(2.0, 1.7, 1.8) * s
-		root = part(model, "Root", bodySize, CFrame.new(), color, def.glow and Enum.Material.Glass or Enum.Material.SmoothPlastic)
-		part(model, "Top", Vector3.new(1.5, 0.5, 1.4) * s, CFrame.new(0, bodySize.Y / 2 + 0.2 * s, 0), color)
-		eyes(model, CFrame.new(0, 0.1 * s, 0), bodySize, s)
-		part(model, "Mouth", Vector3.new(0.6, 0.15, 0.08) * s, CFrame.new(0, -0.35 * s, -bodySize.Z / 2 - 0.03 * s), accent)
-		part(model, "CheekL", Vector3.new(0.3, 0.2, 0.06) * s, CFrame.new(-0.7 * s, -0.2 * s, -bodySize.Z / 2 - 0.02 * s), accent:Lerp(WHITE, 0.3))
-		part(model, "CheekR", Vector3.new(0.3, 0.2, 0.06) * s, CFrame.new(0.7 * s, -0.2 * s, -bodySize.Z / 2 - 0.02 * s), accent:Lerp(WHITE, 0.3))
-		part(model, "Antenna", Vector3.new(0.15, 0.7, 0.15) * s, CFrame.new(0, bodySize.Y / 2 + 0.7 * s, 0), accent)
-		part(model, "AntennaBall", Vector3.new(0.35, 0.35, 0.35) * s, CFrame.new(0, bodySize.Y / 2 + 1.1 * s, 0), accent, Enum.Material.Neon)
-		for i = -1, 1 do
-			part(model, "Foot", Vector3.new(0.45, 0.3, 0.5) * s, CFrame.new(i * 0.65 * s, -bodySize.Y / 2 - 0.1 * s, -0.3 * s), color:Lerp(BLACK, 0.2))
-		end
+		root = buildStar(model, def, s, color, accent, glowMat)
+	else
+		root = buildBlob(model, def, s, color, accent, glowMat)
 	end
 
 	model.PrimaryPart = root
-
-	if def.glow then
-		local light = Instance.new("PointLight")
-		light.Color = def.accent or color
-		light.Range = 10
-		light.Brightness = 1.5
-		light.Parent = root
-		local sparkle = Instance.new("ParticleEmitter")
-		sparkle.Name = "Sparkle"
-		sparkle.Color = ColorSequence.new(def.accent or color)
-		sparkle.LightEmission = 1
-		sparkle.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 0) })
-		sparkle.Lifetime = NumberRange.new(0.6, 1.2)
-		sparkle.Rate = 6
-		sparkle.Speed = NumberRange.new(1, 2)
-		sparkle.SpreadAngle = Vector2.new(180, 180)
-		sparkle.Parent = root
-	end
-
+	applyRarity(def, root, color)
 	return model
 end
 
 -- Altura (em studs) da base do pet até o centro do Root, para apoiá-lo no chão.
+-- (Root é o centro do corpo; quad: o Root fica 0.05*s acima da origem do modelo)
 function PetModels.GroundOffset(def)
 	local s = def.size or 1
 	local shape = def.shape or "blob"
 	if shape == "bird" then
 		return 1.1 * s
 	elseif shape == "quad" or shape == "dragon" then
-		return 1.3 * s
+		return 1.35 * s
 	elseif shape == "star" then
 		return 1.6 * s
 	end
@@ -3608,107 +3723,456 @@ local function buildPlaza(map)
 end
 
 ----------------------------------------------------------------------
--- Zonas de árvores
+-- Corredor de zonas de árvores
 ----------------------------------------------------------------------
--- pontos livres de árvores (as árvores ficam em ±28 do centro, ±4)
-local DECO_SPOTS = {
-	{ -14, -14 }, { 14, -14 }, { -14, 14 }, { 14, 14 },
-	{ 0, -40 }, { -40, 0 }, { 40, 0 }, { -40, -40 }, { 40, -40 }, { -40, 40 }, { 40, 40 },
-	{ 0, 14 }, { 0, -14 }, { -14, 0 }, { 14, 0 },
+-- Tema visual de cada setor (penhascos, portal, faixa e decoração)
+local THEMES = {
+	{ -- Floresta Verde
+		wall = { Color3.fromRGB(165, 115, 75), Color3.fromRGB(140, 95, 60) },
+		wallMat = Enum.Material.Plastic,
+		cap = Color3.fromRGB(95, 210, 70),
+		capMat = Enum.Material.Grass,
+		gate = Color3.fromRGB(225, 215, 195),
+		gateMat = Enum.Material.Slate,
+		accent = Color3.fromRGB(255, 200, 50),
+		banner = Color3.fromRGB(50, 150, 60),
+		checker = Color3.fromRGB(110, 220, 85),
+		edge = Color3.fromRGB(60, 160, 55),
+	},
+	{ -- Bosque Nevado
+		wall = { Color3.fromRGB(170, 195, 220), Color3.fromRGB(140, 168, 200) },
+		wallMat = Enum.Material.Slate,
+		cap = SNOW,
+		capMat = Enum.Material.Snow,
+		gate = Color3.fromRGB(200, 225, 245),
+		gateMat = Enum.Material.Slate,
+		accent = Color3.fromRGB(110, 200, 255),
+		banner = Color3.fromRGB(45, 120, 200),
+		checker = Color3.fromRGB(215, 232, 250),
+		edge = Color3.fromRGB(170, 215, 250),
+	},
+	{ -- Vulcão
+		wall = { Color3.fromRGB(78, 64, 62), Color3.fromRGB(55, 46, 46) },
+		wallMat = Enum.Material.Basalt,
+		cap = Color3.fromRGB(45, 36, 36),
+		capMat = Enum.Material.CrackedLava,
+		gate = Color3.fromRGB(65, 52, 52),
+		gateMat = Enum.Material.Basalt,
+		accent = Color3.fromRGB(255, 120, 20),
+		banner = Color3.fromRGB(175, 45, 20),
+		checker = Color3.fromRGB(90, 72, 68),
+		edge = Color3.fromRGB(255, 100, 0),
+	},
+	{ -- Jardim Cósmico
+		wall = { Color3.fromRGB(90, 58, 150), Color3.fromRGB(68, 42, 120) },
+		wallMat = Enum.Material.Slate,
+		cap = Color3.fromRGB(170, 100, 240),
+		capMat = Enum.Material.SmoothPlastic,
+		gate = Color3.fromRGB(115, 82, 180),
+		gateMat = Enum.Material.Slate,
+		accent = Color3.fromRGB(80, 240, 255),
+		banner = Color3.fromRGB(120, 45, 190),
+		checker = Color3.fromRGB(105, 70, 165),
+		edge = Color3.fromRGB(80, 240, 255),
+	},
 }
+local function themeOf(index)
+	return THEMES[(index - 1) % #THEMES + 1]
+end
+MapBuilder.Themes = THEMES
 
-local function zoneGate(z, zone, index)
-	local front = zone.center + Vector3.new(0, 0.4, zone.size.Z / 2)
-	local stoneColor = (index == 3) and Color3.fromRGB(70, 60, 60) or ((index == 4) and Color3.fromRGB(110, 80, 170) or Color3.fromRGB(215, 210, 200))
-	local accent = zone.leaves[1]
-	for _, s in ipairs({ -1, 1 }) do
-		local base = CFrame.new(front + Vector3.new(s * 9, 0, 0))
-		block(z, "GatePillar", Vector3.new(3, 15, 3), base * CFrame.new(0, 7.5, 0), stoneColor, Enum.Material.Slate)
-		block(z, "GateCap", Vector3.new(4, 1.2, 4), base * CFrame.new(0, 15.6, 0), accent, Enum.Material.SmoothPlastic)
-		block(z, "GateFoot", Vector3.new(4, 1.5, 4), base * CFrame.new(0, 0.75, 0), stoneColor:Lerp(Color3.new(0, 0, 0), 0.2), Enum.Material.Slate)
+-- Força recomendada da zona (Config.ZoneStrength, se existir)
+local function zoneStrength(index)
+	local t = Config.ZoneStrength
+	if type(t) ~= "table" then
+		return nil
 	end
-	block(z, "GateBeam", Vector3.new(22, 2, 3), CFrame.new(front + Vector3.new(0, 16.8, 0)), stoneColor, Enum.Material.Slate)
-	for _, s in ipairs({ -1, 1 }) do
-		block(z, "SignPost", Vector3.new(0.8, 4.4, 0.8), CFrame.new(front + Vector3.new(s * 8, 19.9, 0)), WOOD_DARK, Enum.Material.Wood)
+	local v = t[index]
+	if type(v) == "table" then
+		v = v.strength or v.required or v[1]
 	end
-	local board = block(z, "Sign", Vector3.new(20, 5, 0.6), CFrame.new(front + Vector3.new(0, 24.5, 0)), zone.ground:Lerp(Color3.new(0, 0, 0), 0.3))
-	local priceText = zone.price > 0 and ("$" .. tostring(zone.price)) or "GRÁTIS"
-	surfaceText(board, zone.name .. "\n" .. priceText, board.Color)
-	-- borda baixa (decorativa) em volta da zona
-	local c, sx, sz = zone.center, zone.size.X, zone.size.Z
-	local borderColor = stoneColor:Lerp(Color3.new(1, 1, 1), 0.15)
-	local edges = {
-		{ Vector3.new(sx / 2 - 11, 0.8, 1.2), Vector3.new(-(sx / 4 + 5.5), 0, sz / 2) },
-		{ Vector3.new(sx / 2 - 11, 0.8, 1.2), Vector3.new(sx / 4 + 5.5, 0, sz / 2) },
-		{ Vector3.new(sx, 0.8, 1.2), Vector3.new(0, 0, -sz / 2) },
-		{ Vector3.new(1.2, 0.8, sz), Vector3.new(-sx / 2, 0, 0) },
-		{ Vector3.new(1.2, 0.8, sz), Vector3.new(sx / 2, 0, 0) },
+	return tonumber(v)
+end
+
+-- Geometria de uma zona: retângulo do chão + faixa do portal ao sul
+local function zoneGeo(zone)
+	local hx, hz = zone.size.X / 2, zone.size.Z / 2
+	return {
+		cx = zone.center.X,
+		cz = zone.center.Z,
+		y = zone.center.Y,
+		hx = hx,
+		hz = hz,
+		south = zone.center.Z + hz, -- borda virada para a praça
+		north = zone.center.Z - hz,
+		gateZ = zone.center.Z + hz + GATE_DEPTH / 2, -- meio da faixa do portal
 	}
-	for _, e in ipairs(edges) do
-		deco(z, "Border", e[1], CFrame.new(c + e[2] + Vector3.new(0, 0.8, 0)), borderColor, Enum.Material.Slate)
+end
+MapBuilder.ZoneGeometry = zoneGeo
+
+-- Faixa grande do portal com duas linhas de texto (nos dois lados)
+local function bannerGui(part, title, subtitle, bg, accent)
+	for _, face in ipairs({ Enum.NormalId.Front, Enum.NormalId.Back }) do
+		local gui = Instance.new("SurfaceGui")
+		gui.Name = "BannerGui"
+		gui.Face = face
+		gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		gui.PixelsPerStud = 20
+		gui.LightInfluence = 0
+		gui.MaxDistance = 320
+		gui.Parent = part
+		local frame = Instance.new("Frame")
+		frame.Size = UDim2.fromScale(1, 1)
+		frame.BackgroundColor3 = bg
+		frame.BorderSizePixel = 0
+		frame.Parent = gui
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0, 18)
+		corner.Parent = frame
+		local border = Instance.new("UIStroke")
+		border.Thickness = 10
+		border.Color = accent
+		border.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		border.Parent = frame
+		local gradient = Instance.new("UIGradient")
+		gradient.Rotation = 90
+		gradient.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(175, 175, 175))
+		gradient.Parent = frame
+
+		local titleLabel = Instance.new("TextLabel")
+		titleLabel.Name = "Title"
+		titleLabel.BackgroundTransparency = 1
+		titleLabel.Position = subtitle and UDim2.fromScale(0.04, 0.07) or UDim2.fromScale(0.04, 0.15)
+		titleLabel.Size = subtitle and UDim2.fromScale(0.92, 0.52) or UDim2.fromScale(0.92, 0.7)
+		titleLabel.Font = Enum.Font.FredokaOne
+		titleLabel.TextScaled = true
+		titleLabel.TextColor3 = Color3.new(1, 1, 1)
+		titleLabel.Text = title
+		titleLabel.Parent = frame
+		local ts = Instance.new("UIStroke")
+		ts.Thickness = 5
+		ts.Color = Color3.fromRGB(25, 25, 30)
+		ts.Parent = titleLabel
+
+		if subtitle then
+			local sub = Instance.new("TextLabel")
+			sub.Name = "Subtitle"
+			sub.BackgroundTransparency = 1
+			sub.Position = UDim2.fromScale(0.1, 0.6)
+			sub.Size = UDim2.fromScale(0.8, 0.32)
+			sub.Font = Enum.Font.FredokaOne
+			sub.TextScaled = true
+			sub.TextColor3 = Color3.fromRGB(255, 225, 80)
+			sub.Text = subtitle
+			sub.Parent = frame
+			local ss = Instance.new("UIStroke")
+			ss.Thickness = 4
+			ss.Color = Color3.fromRGB(25, 25, 30)
+			ss.Parent = sub
+		end
 	end
 end
 
-local function zoneDecor(z, zone, index, rng)
-	local c = zone.center
-	local function spot(k)
-		local s = DECO_SPOTS[(k - 1) % #DECO_SPOTS + 1]
-		return c + Vector3.new(s[1] + rng:NextNumber(-2, 2), 0.4, s[2] + rng:NextNumber(-2, 2))
+local function torch(parent, cf, flameColor)
+	deco(parent, "TorchHolder", Vector3.new(1.2, 2.6, 1.2), cf, WOOD_DARK, Enum.Material.Wood)
+	deco(parent, "TorchCup", Vector3.new(1.8, 0.6, 1.8), cf * CFrame.new(0, 1.4, 0), Color3.fromRGB(60, 60, 65), Enum.Material.Metal)
+	local flame = deco(parent, "Flame", Vector3.new(1.3, 1.6, 1.3), cf * CFrame.new(0, 2.4, 0) * CFrame.Angles(0, math.rad(45), 0), flameColor, Enum.Material.Neon)
+	local light = Instance.new("PointLight")
+	light.Color = flameColor
+	light.Range = 16
+	light.Brightness = 1.2
+	light.Parent = flame
+end
+
+-- Portal grande atravessando o corredor na entrada da zona
+local function zoneGate(folder, zone, index, th)
+	local g = zoneGeo(zone)
+	local gate = Instance.new("Model")
+	gate.Name = "Gate"
+	gate.Parent = folder
+	local gz = g.gateZ
+	local width = g.hx * 2
+	local stoneDark = th.gate:Lerp(Color3.new(0, 0, 0), 0.22)
+
+	-- piso de pedra do portal + faixas de destaque
+	block(gate, "GateFloor", Vector3.new(width, 0.6, GATE_DEPTH), CFrame.new(g.cx, g.y + 0.15, gz), th.gate, th.gateMat)
+	for _, dz in ipairs({ -3.4, 3.4 }) do
+		deco(gate, "GateStripe", Vector3.new(width - 24, 0.12, 1.4), CFrame.new(g.cx, g.y + 0.48, gz + dz), th.accent, Enum.Material.SmoothPlastic)
 	end
-	if index == 1 then
-		-- arbustos e flores
-		for k = 1, 11 do
-			local p = spot(k)
+
+	-- torres (o vão entre elas fica com ~72 studs)
+	for _, s in ipairs({ -1, 1 }) do
+		local tx = g.cx + s * (g.hx - 3)
+		block(gate, "GateBase", Vector3.new(12.5, 4, 14), CFrame.new(tx, g.y + 2, gz), stoneDark, th.gateMat)
+		block(gate, "GateTower", Vector3.new(10, 34, 12), CFrame.new(tx, g.y + 21, gz), th.gate, th.gateMat)
+		deco(gate, "GateBand", Vector3.new(10.4, 1.6, 12.4), CFrame.new(tx, g.y + 14, gz), th.accent, Enum.Material.SmoothPlastic)
+		block(gate, "GateTop", Vector3.new(12.5, 2, 14), CFrame.new(tx, g.y + 39, gz), stoneDark, th.gateMat)
+		-- ameias
+		for _, mx in ipairs({ -1, 1 }) do
+			for _, mz in ipairs({ -1, 1 }) do
+				deco(gate, "Merlon", Vector3.new(3, 3, 3), CFrame.new(tx + mx * 4.6, g.y + 41.5, gz + mz * 5.4), th.gate, th.gateMat)
+			end
+		end
+		-- bandeira
+		deco(gate, "FlagPole", Vector3.new(0.5, 10, 0.5), CFrame.new(tx, g.y + 45, gz), WOOD_DARK, Enum.Material.Wood)
+		deco(gate, "Flag", Vector3.new(0.3, 4, 6), CFrame.new(tx, g.y + 48, gz + 3.2), th.accent, Enum.Material.SmoothPlastic)
+		-- tochas nas duas faces da torre
+		for _, fz in ipairs({ -1, 1 }) do
+			torch(gate, CFrame.new(tx - s * 2.5, g.y + 9, gz + fz * 6.7), (index == 4) and th.accent or Color3.fromRGB(255, 170, 60))
+		end
+	end
+
+	-- viga de cima
+	block(gate, "GateBeam", Vector3.new(width + 4, 5, 10), CFrame.new(g.cx, g.y + 33.5, gz), th.gate, th.gateMat)
+	deco(gate, "GateBeamTrim", Vector3.new(width + 4.4, 1.2, 10.4), CFrame.new(g.cx, g.y + 31.4, gz), th.accent, Enum.Material.SmoothPlastic)
+	for k = -3, 3 do
+		deco(gate, "Merlon", Vector3.new(3.5, 2.6, 3.5), CFrame.new(g.cx + k * 10, g.y + 37.3, gz), stoneDark, th.gateMat)
+	end
+
+	-- faixa com o nome da zona e a força recomendada
+	block(gate, "BannerFrame", Vector3.new(60, 15, 1), CFrame.new(g.cx, g.y + 22.5, gz), WOOD_DARK, Enum.Material.Wood, { CanCollide = false })
+	local banner = block(gate, "Banner", Vector3.new(57.5, 12.8, 1.4), CFrame.new(g.cx, g.y + 22.5, gz), th.banner, Enum.Material.SmoothPlastic, { CanCollide = false })
+	for _, s in ipairs({ -1, 1 }) do
+		deco(gate, "Chain", Vector3.new(0.6, 1.2, 0.6), CFrame.new(g.cx + s * 24, g.y + 30.6, gz), Color3.fromRGB(70, 70, 75), Enum.Material.Metal)
+	end
+	local strength = zoneStrength(index)
+	local subtitle = strength and ("Força Recomendada: 💪 " .. Format.Short(strength)) or nil
+	bannerGui(banner, ("Zona %d - %s"):format(index, zone.name), subtitle, th.banner, th.accent)
+	return gate
+end
+
+-- Penhascos em degraus de um lado do corredor (z de zSouth até zNorth)
+local function cliffWalls(folder, g, side, zSouth, zNorth, th, index, rng)
+	local seg = 22
+	local n = math.max(1, math.floor((zSouth - zNorth) / seg + 0.5))
+	local len = (zSouth - zNorth) / n
+	for k = 0, n - 1 do
+		local zc = zSouth - (k + 0.5) * len
+		local tops = {}
+		for tier = 1, 3 do
+			local h = TIER_H[tier] + rng:NextInteger(-1, 3)
+			tops[tier] = h
+			local xin = g.hx + (tier - 1) * TIER_W
+			local cx = g.cx + side * (xin + TIER_W / 2)
+			local color = th.wall[(tier + k) % 2 + 1]
+			block(folder, "Cliff", Vector3.new(TIER_W, h, len), CFrame.new(cx, g.y + h / 2, zc), color, th.wallMat)
+			-- "grama"/neve/cinza por cima, um pouco para fora do degrau
+			block(folder, "CliffTop", Vector3.new(TIER_W + 0.6, 1.2, len), CFrame.new(cx - side * 0.3, g.y + h + 0.6, zc), th.cap, th.capMat)
+		end
+
+		-- detalhes na face de dentro do primeiro degrau
+		local faceX = g.cx + side * (g.hx - 0.15)
+		local dz = rng:NextNumber(-len * 0.3, len * 0.3)
+		if index == 1 then
 			if k % 2 == 0 then
-				deco(z, "Bush", Vector3.new(4, 2.4, 4), CFrame.new(p + Vector3.new(0, 1.2, 0)), Color3.fromRGB(55, 165, 55), Enum.Material.Grass)
-				deco(z, "Bush", Vector3.new(2.6, 1.6, 2.6), CFrame.new(p + Vector3.new(1.4, 2.6, 0.6)), Color3.fromRGB(90, 200, 70), Enum.Material.Grass)
-			else
-				for f = 1, 3 do
-					deco(z, "Flower", Vector3.new(0.9, 0.9, 0.9), CFrame.new(p + Vector3.new(f * 1.3 - 2.6, 0.5, (f % 2) * 1.2)), ({ Color3.fromRGB(255, 90, 120), Color3.fromRGB(255, 230, 70), Color3.new(1, 1, 1) })[f], Enum.Material.SmoothPlastic)
+				local vh = rng:NextNumber(4, 8)
+				deco(folder, "Vine", Vector3.new(0.4, vh, 2.2), CFrame.new(faceX, g.y + tops[1] - vh / 2 + 0.6, zc + dz), Color3.fromRGB(70, 180, 60), Enum.Material.Grass)
+			end
+		elseif index == 2 then
+			for c = -1, 1 do
+				local ih = rng:NextNumber(1.5, 3)
+				deco(folder, "Icicle", Vector3.new(0.8, ih, 0.8), CFrame.new(faceX - side * 0.3, g.y + tops[1] - ih / 2, zc + c * len * 0.3), Color3.fromRGB(180, 225, 255), Enum.Material.Ice)
+			end
+		elseif index == 3 then
+			if k % 2 == 1 then
+				local fall = deco(folder, "LavaFall", Vector3.new(0.5, tops[1], 3), CFrame.new(faceX, g.y + tops[1] / 2, zc + dz), Color3.fromRGB(255, 110, 10), Enum.Material.Neon)
+				deco(folder, "LavaPool", Vector3.new(3, 0.3, 5), CFrame.new(faceX - side * 1.6, g.y + 0.5, zc + dz), Color3.fromRGB(255, 140, 20), Enum.Material.Neon)
+				if k % 4 == 1 then
+					local light = Instance.new("PointLight")
+					light.Color = Color3.fromRGB(255, 120, 40)
+					light.Range = 14
+					light.Brightness = 1
+					light.Parent = fall
 				end
+			end
+		else
+			deco(folder, "NeonTrim", Vector3.new(0.3, 0.5, len), CFrame.new(faceX, g.y + tops[1] - 0.8, zc), th.accent, Enum.Material.Neon)
+		end
+
+		-- decoração em cima do último degrau
+		local topX = g.cx + side * (g.hx + 2.5 * TIER_W)
+		local topY = g.y + tops[3] + 1.2
+		local p = Vector3.new(topX, topY, zc + rng:NextNumber(-4, 4))
+		if index == 1 then
+			deco(folder, "TreeTrunk", Vector3.new(1.4, 4, 1.4), CFrame.new(p + Vector3.new(0, 2, 0)), WOOD_DARK, Enum.Material.Wood)
+			deco(folder, "TreeLeaves", Vector3.new(6, 4.5, 6), CFrame.new(p + Vector3.new(0, 6, 0)), Color3.fromRGB(55, 170, 55), Enum.Material.Plastic)
+			deco(folder, "TreeLeaves", Vector3.new(4, 2.5, 4), CFrame.new(p + Vector3.new(0, 9.3, 0)), Color3.fromRGB(110, 215, 75), Enum.Material.Plastic)
+		elseif index == 2 then
+			deco(folder, "TreeTrunk", Vector3.new(1.4, 3, 1.4), CFrame.new(p + Vector3.new(0, 1.5, 0)), WOOD_DARK, Enum.Material.Wood)
+			deco(folder, "Needles", Vector3.new(7, 3, 7), CFrame.new(p + Vector3.new(0, 4, 0)), Color3.fromRGB(40, 120, 80), Enum.Material.Plastic)
+			deco(folder, "Needles", Vector3.new(4.5, 3, 4.5), CFrame.new(p + Vector3.new(0, 7, 0)), Color3.fromRGB(45, 135, 85), Enum.Material.Plastic)
+			deco(folder, "Snow", Vector3.new(3, 1, 3), CFrame.new(p + Vector3.new(0, 9, 0)), SNOW, Enum.Material.Snow)
+		elseif index == 3 then
+			deco(folder, "VentRim", Vector3.new(5, 1.6, 5), CFrame.new(p + Vector3.new(0, 0.8, 0)), Color3.fromRGB(40, 32, 32), Enum.Material.Basalt)
+			deco(folder, "VentLava", Vector3.new(3.4, 0.4, 3.4), CFrame.new(p + Vector3.new(0, 1.5, 0)), Color3.fromRGB(255, 120, 20), Enum.Material.Neon)
+		else
+			local h = rng:NextNumber(5, 9)
+			deco(folder, "Crystal", Vector3.new(2, h, 2), CFrame.new(p + Vector3.new(0, h / 2, 0)) * CFrame.Angles(0, 0, math.rad(side * 12)), th.accent, Enum.Material.Neon)
+			deco(folder, "Crystal", Vector3.new(1.4, h * 0.6, 1.4), CFrame.new(p + Vector3.new(0, h * 0.3, 2)) * CFrame.Angles(math.rad(20), 0, 0), Color3.fromRGB(255, 120, 230), Enum.Material.Neon)
+		end
+		-- arbustos/pedras no degrau do meio
+		if k % 2 == 0 then
+			local mx = g.cx + side * (g.hx + 1.5 * TIER_W)
+			local my = g.y + tops[2] + 1.2
+			local c = (index == 3) and Color3.fromRGB(70, 60, 58) or ((index == 2) and SNOW or th.cap:Lerp(Color3.new(0, 0, 0), 0.15))
+			deco(folder, "Bump", Vector3.new(3.4, 2.2, 3.4), CFrame.new(mx, my + 1.1, zc - len * 0.25) * CFrame.Angles(0, math.rad(rng:NextInteger(0, 90)), 0), c, (index == 2) and Enum.Material.Snow or Enum.Material.Plastic)
+		end
+	end
+end
+
+-- Itens de decoração na beira do chão de cada zona
+local function edgeProp(folder, p, index, k, rng)
+	local up = function(y)
+		return p + Vector3.new(0, y, 0)
+	end
+	local spin = CFrame.Angles(0, math.rad(rng:NextInteger(0, 90)), 0)
+	local kind = k % 4
+	if index == 1 then
+		if kind == 0 then
+			deco(folder, "Bush", Vector3.new(4.6, 2.8, 4.6), CFrame.new(up(1.4)) * spin, Color3.fromRGB(55, 165, 55), Enum.Material.Grass)
+			deco(folder, "Bush", Vector3.new(3, 2, 3), CFrame.new(up(3.2) + Vector3.new(0.6, 0, 0.4)) * spin, Color3.fromRGB(100, 210, 70), Enum.Material.Grass)
+			deco(folder, "Berry", Vector3.new(0.8, 0.8, 0.8), CFrame.new(up(2.4) + Vector3.new(-1.6, 0, 1.8)), Color3.fromRGB(230, 40, 50), Enum.Material.SmoothPlastic)
+		elseif kind == 1 then
+			deco(folder, "MushStem", Vector3.new(1, 2, 1), CFrame.new(up(1)), Color3.fromRGB(245, 235, 215), Enum.Material.SmoothPlastic)
+			deco(folder, "MushCap", Vector3.new(3.4, 1.3, 3.4), CFrame.new(up(2.6)), Color3.fromRGB(225, 45, 45), Enum.Material.SmoothPlastic)
+			deco(folder, "MushDot", Vector3.new(0.9, 0.3, 0.9), CFrame.new(up(3.3) + Vector3.new(0.6, 0, -0.5)), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic)
+		elseif kind == 2 then
+			deco(folder, "Crate", Vector3.new(3.2, 3.2, 3.2), CFrame.new(up(1.6)) * spin, WOOD, Enum.Material.WoodPlanks)
+			deco(folder, "CrateBand", Vector3.new(3.4, 0.5, 3.4), CFrame.new(up(1.6)) * spin, WOOD_DARK, Enum.Material.Wood)
+		else
+			local colors = { Color3.fromRGB(255, 90, 120), Color3.fromRGB(255, 230, 70), Color3.fromRGB(255, 255, 255) }
+			for f = 1, 3 do
+				deco(folder, "Flower", Vector3.new(0.9, 0.9, 0.9), CFrame.new(up(0.6) + Vector3.new(f * 1.3 - 2.6, 0, (f % 2) * 1.2)), colors[f], Enum.Material.SmoothPlastic)
 			end
 		end
 	elseif index == 2 then
-		-- bonecos de neve quadrados e blocos de gelo
-		for k = 1, 11 do
-			local p = spot(k)
-			if k % 2 == 1 then
-				deco(z, "Snowman", Vector3.new(3.4, 3.4, 3.4), CFrame.new(p + Vector3.new(0, 1.7, 0)), SNOW, Enum.Material.Snow)
-				deco(z, "Snowman", Vector3.new(2.4, 2.4, 2.4), CFrame.new(p + Vector3.new(0, 4.6, 0)), SNOW, Enum.Material.Snow)
-				deco(z, "Nose", Vector3.new(0.4, 0.4, 1.2), CFrame.new(p + Vector3.new(0, 4.6, 1.6)), Color3.fromRGB(255, 140, 30), Enum.Material.SmoothPlastic)
-				deco(z, "Hat", Vector3.new(2, 1.4, 2), CFrame.new(p + Vector3.new(0, 6.5, 0)), Color3.fromRGB(30, 30, 35), Enum.Material.SmoothPlastic)
-			else
-				deco(z, "Ice", Vector3.new(3, 2.5, 3), CFrame.new(p + Vector3.new(0, 1.25, 0)) * CFrame.Angles(0, math.rad(rng:NextInteger(0, 90)), 0), Color3.fromRGB(170, 220, 255), Enum.Material.Ice)
-			end
+		if kind == 0 then
+			deco(folder, "Snowman", Vector3.new(3.4, 3.4, 3.4), CFrame.new(up(1.7)), SNOW, Enum.Material.Snow)
+			deco(folder, "Snowman", Vector3.new(2.4, 2.4, 2.4), CFrame.new(up(4.6)), SNOW, Enum.Material.Snow)
+			deco(folder, "Nose", Vector3.new(0.4, 0.4, 1.2), CFrame.new(up(4.6) + Vector3.new(0, 0, 1.6)), Color3.fromRGB(255, 140, 30), Enum.Material.SmoothPlastic)
+			deco(folder, "Hat", Vector3.new(2, 1.4, 2), CFrame.new(up(6.5)), Color3.fromRGB(30, 30, 35), Enum.Material.SmoothPlastic)
+		elseif kind == 1 then
+			deco(folder, "Ice", Vector3.new(3, 2.6, 3), CFrame.new(up(1.3)) * spin, Color3.fromRGB(170, 220, 255), Enum.Material.Ice)
+			deco(folder, "Ice", Vector3.new(1.8, 1.6, 1.8), CFrame.new(up(3.2)) * spin, Color3.fromRGB(200, 235, 255), Enum.Material.Ice)
+		elseif kind == 2 then
+			present(folder, CFrame.new(p) * spin, 2.4, Color3.fromRGB(60, 140, 255), Color3.new(1, 1, 1))
+		else
+			deco(folder, "SnowPile", Vector3.new(5, 1.4, 4), CFrame.new(up(0.7)) * spin, SNOW, Enum.Material.Snow)
+			deco(folder, "SnowPile", Vector3.new(3, 1, 2.6), CFrame.new(up(1.8)) * spin, SNOW, Enum.Material.Snow)
 		end
 	elseif index == 3 then
-		-- poças de lava e pedras pontudas
-		for k = 1, 11 do
-			local p = spot(k)
-			if k % 2 == 1 then
-				deco(z, "LavaRim", Vector3.new(8, 0.4, 8), CFrame.new(p + Vector3.new(0, 0.2, 0)), Color3.fromRGB(40, 32, 32), Enum.Material.Basalt)
-				local lava = deco(z, "LavaPool", Vector3.new(6, 0.5, 6), CFrame.new(p + Vector3.new(0, 0.3, 0)), Color3.fromRGB(255, 100, 0), Enum.Material.Neon)
+		if kind == 0 then
+			deco(folder, "LavaRim", Vector3.new(7, 0.4, 7), CFrame.new(up(0.2)), Color3.fromRGB(40, 32, 32), Enum.Material.Basalt)
+			local lava = deco(folder, "LavaPool", Vector3.new(5, 0.5, 5), CFrame.new(up(0.3)), Color3.fromRGB(255, 100, 0), Enum.Material.Neon)
+			if k % 8 == 0 then
 				local glow = Instance.new("PointLight")
 				glow.Color = Color3.fromRGB(255, 120, 40)
 				glow.Range = 12
 				glow.Brightness = 1
 				glow.Parent = lava
-			else
-				local h = rng:NextInteger(4, 8)
-				deco(z, "Spire", Vector3.new(2.5, h, 2.5), CFrame.new(p + Vector3.new(0, h / 2, 0)) * CFrame.Angles(0, math.rad(45), 0), Color3.fromRGB(50, 40, 40), Enum.Material.Basalt)
-				deco(z, "SpireTop", Vector3.new(1.4, 1.4, 1.4), CFrame.new(p + Vector3.new(0, h + 0.5, 0)) * CFrame.Angles(0, math.rad(45), 0), Color3.fromRGB(255, 110, 20), Enum.Material.Neon)
 			end
+		elseif kind == 1 then
+			local h = rng:NextInteger(4, 8)
+			deco(folder, "Spire", Vector3.new(2.5, h, 2.5), CFrame.new(up(h / 2)) * CFrame.Angles(0, math.rad(45), 0), Color3.fromRGB(50, 40, 40), Enum.Material.Basalt)
+			deco(folder, "SpireTop", Vector3.new(1.4, 1.4, 1.4), CFrame.new(up(h + 0.5)) * CFrame.Angles(0, math.rad(45), 0), Color3.fromRGB(255, 110, 20), Enum.Material.Neon)
+		elseif kind == 2 then
+			deco(folder, "Rock", Vector3.new(4, 2.6, 3.6), CFrame.new(up(1.3)) * spin, Color3.fromRGB(60, 50, 50), Enum.Material.Basalt)
+			deco(folder, "Ember", Vector3.new(1, 1, 1), CFrame.new(up(2.8)) * spin, Color3.fromRGB(255, 170, 40), Enum.Material.Neon)
+		else
+			deco(folder, "Crate", Vector3.new(3.2, 3.2, 3.2), CFrame.new(up(1.6)) * spin, Color3.fromRGB(35, 30, 35), Enum.Material.Slate)
+			deco(folder, "CrateBand", Vector3.new(3.4, 0.5, 3.4), CFrame.new(up(1.6)) * spin, Color3.fromRGB(255, 110, 20), Enum.Material.Neon)
 		end
-	elseif index == 4 then
-		-- cristais brilhantes
+	else
 		local crystalColors = { Color3.fromRGB(120, 230, 255), Color3.fromRGB(220, 120, 255), Color3.fromRGB(255, 140, 230) }
-		for k = 1, 13 do
-			local p = spot(k)
+		if kind == 0 or kind == 2 then
 			local h = rng:NextInteger(3, 7)
 			local col = crystalColors[k % #crystalColors + 1]
-			deco(z, "Crystal", Vector3.new(1.6, h, 1.6), CFrame.new(p + Vector3.new(0, h / 2, 0)) * CFrame.Angles(math.rad(rng:NextInteger(-15, 15)), 0, math.rad(rng:NextInteger(-15, 15))), col, Enum.Material.Neon)
-			deco(z, "Crystal", Vector3.new(1, h * 0.6, 1), CFrame.new(p + Vector3.new(1.2, h * 0.3, 0.6)) * CFrame.Angles(0, 0, math.rad(-25)), col, Enum.Material.Glass)
+			deco(folder, "Crystal", Vector3.new(1.6, h, 1.6), CFrame.new(up(h / 2)) * CFrame.Angles(math.rad(rng:NextInteger(-15, 15)), 0, math.rad(rng:NextInteger(-15, 15))), col, Enum.Material.Neon)
+			deco(folder, "Crystal", Vector3.new(1, h * 0.6, 1), CFrame.new(up(h * 0.3) + Vector3.new(1.2, 0, 0.6)) * CFrame.Angles(0, 0, math.rad(-25)), col, Enum.Material.Glass)
+		elseif kind == 1 then
+			deco(folder, "MushStem", Vector3.new(1, 2.4, 1), CFrame.new(up(1.2)), Color3.fromRGB(220, 210, 255), Enum.Material.SmoothPlastic)
+			deco(folder, "MushCap", Vector3.new(3.6, 1.2, 3.6), CFrame.new(up(2.9)), Color3.fromRGB(80, 240, 255), Enum.Material.Neon)
+		else
+			deco(folder, "Pedestal", Vector3.new(2.4, 2.4, 2.4), CFrame.new(up(1.2)), Color3.fromRGB(60, 40, 100), Enum.Material.Slate)
+			local orb = deco(folder, "Orb", Vector3.new(1.8, 1.8, 1.8), CFrame.new(up(3.6)), Color3.fromRGB(255, 120, 230), Enum.Material.Neon)
+			orb.Shape = Enum.PartType.Ball
 		end
+	end
+end
+
+local function buildZoneSection(zonesFolder, zone, index, rng)
+	local th = themeOf(index)
+	local g = zoneGeo(zone)
+	local z = Instance.new("Folder")
+	z.Name = "Zone" .. index
+	z.Parent = zonesFolder
+
+	-- chão da zona (o BossService procura peças chamadas "Ground")
+	local ground = block(z, "Ground", Vector3.new(g.hx * 2, 0.6, g.hz * 2), CFrame.new(zone.center + Vector3.new(0, 0.1, 0)), zone.ground, zone.groundMaterial)
+	ground.TopSurface = Enum.SurfaceType.Studs
+	-- xadrez de um tom mais claro por cima (só decorativo)
+	local nx = math.max(1, math.floor(g.hx * 2 / 11))
+	local nz = math.max(1, math.floor(g.hz * 2 / 11))
+	local tx, tz = g.hx * 2 / nx, g.hz * 2 / nz
+	for ix = 0, nx - 1 do
+		for iz = 0, nz - 1 do
+			if (ix + iz) % 2 == 0 then
+				local px = g.cx - g.hx + (ix + 0.5) * tx
+				local pz = g.north + (iz + 0.5) * tz
+				deco(z, "Checker", Vector3.new(tx, 0.1, tz), CFrame.new(px, g.y + 0.45, pz), th.checker, zone.groundMaterial)
+			end
+		end
+	end
+	-- faixa colorida na beira, junto dos penhascos
+	for _, s in ipairs({ -1, 1 }) do
+		deco(z, "Edge", Vector3.new(2.4, 0.16, g.hz * 2), CFrame.new(g.cx + s * (g.hx - 1.2), g.y + 0.5, g.cz), th.edge, (index >= 3) and Enum.Material.Neon or Enum.Material.SmoothPlastic)
+	end
+
+	-- portal na entrada (lado da praça)
+	zoneGate(z, zone, index, th)
+
+	-- penhascos dos dois lados (cobrem a zona + a faixa do portal)
+	local walls = Instance.new("Folder")
+	walls.Name = "Walls"
+	walls.Parent = z
+	for _, s in ipairs({ -1, 1 }) do
+		cliffWalls(walls, g, s, g.south + GATE_DEPTH, g.north, th, index, rng)
+	end
+
+	-- decoração na beira do chão
+	local decor = Instance.new("Folder")
+	decor.Name = "Decor"
+	decor.Parent = z
+	local k = 0
+	for pz = g.south - 7, g.north + 6, -11 do
+		for _, s in ipairs({ -1, 1 }) do
+			k += 1
+			local p = Vector3.new(g.cx + s * (g.hx - 5 + rng:NextNumber(-1, 1)), g.y + 0.4, pz + rng:NextNumber(-2, 2))
+			edgeProp(decor, p, index, k + (s > 0 and 1 or 0), rng)
+		end
+	end
+	return z
+end
+
+-- Parede do fim do corredor (depois da última zona)
+local function corridorEnd(zonesFolder, zone, rng)
+	local th = themeOf(#Config.Zones)
+	local g = zoneGeo(zone)
+	local m = Instance.new("Folder")
+	m.Name = "CorridorEnd"
+	m.Parent = zonesFolder
+	local width = g.hx * 2 + TIER_W * 6
+	for tier = 1, 3 do
+		local h = TIER_H[tier] + 2
+		local zc = g.north - (tier - 0.5) * TIER_W
+		block(m, "Cliff", Vector3.new(width, h, TIER_W), CFrame.new(g.cx, g.y + h / 2, zc), th.wall[tier % 2 + 1], th.wallMat)
+		block(m, "CliffTop", Vector3.new(width, 1.2, TIER_W + 0.6), CFrame.new(g.cx, g.y + h + 0.6, zc + 0.3), th.cap, th.capMat)
+	end
+	local sign = block(m, "Sign", Vector3.new(34, 6, 0.6), CFrame.new(g.cx, g.y + 6.5, g.north - 0.35), th.banner, Enum.Material.SmoothPlastic, { CanCollide = false })
+	surfaceText(sign, "🚧 Novas zonas em breve!", th.banner)
+	for _, s in ipairs({ -1, 1 }) do
+		local h = rng:NextNumber(8, 12)
+		deco(m, "Crystal", Vector3.new(2.6, h, 2.6), CFrame.new(g.cx + s * 24, g.y + h / 2, g.north + 3) * CFrame.Angles(0, 0, math.rad(s * 10)), th.accent, Enum.Material.Neon)
 	end
 end
 
@@ -3717,17 +4181,15 @@ local function buildZones(map)
 	zonesFolder.Name = "Zones"
 	zonesFolder.Parent = map
 	local rng = Random.new(11)
+	local northMost
 	for i, zone in ipairs(Config.Zones) do
-		local z = Instance.new("Folder")
-		z.Name = "Zone" .. i
-		z.Parent = zonesFolder
-		local ground = block(z, "Ground", Vector3.new(zone.size.X, 0.6, zone.size.Z), CFrame.new(zone.center + Vector3.new(0, 0.1, 0)), zone.ground, zone.groundMaterial)
-		ground.TopSurface = Enum.SurfaceType.Studs
-		-- trilha de terra do portão até o meio da zona
-		local trailColor = (i == 1) and DIRT or zone.ground:Lerp(Color3.new(0, 0, 0), 0.18)
-		deco(z, "Trail", Vector3.new(8, 0.2, zone.size.Z / 2), CFrame.new(zone.center + Vector3.new(0, 0.45, zone.size.Z / 4)), trailColor, Enum.Material.Plastic)
-		zoneGate(z, zone, i)
-		zoneDecor(z, zone, i, rng)
+		buildZoneSection(zonesFolder, zone, i, rng)
+		if not northMost or zone.center.Z - zone.size.Z / 2 < northMost.center.Z - northMost.size.Z / 2 then
+			northMost = zone
+		end
+	end
+	if northMost then
+		corridorEnd(zonesFolder, northMost, rng)
 	end
 end
 
@@ -5664,12 +6126,14 @@ local Effects = require(Client.Effects)
 local ZoneWalls = require(Client.ZoneWalls)
 local BossClient = require(Client.BossClient)
 local AnimationController = require(Client.AnimationController)
+local Sprint = require(Client.Sprint)
 
 UI.Init()
 AnimationController.Init()
 PetFollow.Init()
 AxeController.Init()
 BossClient.Init()
+Sprint.Init()
 
 Remotes.Data.OnClientEvent:Connect(function(data)
 	UI.Update(data)

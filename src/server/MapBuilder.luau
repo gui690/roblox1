@@ -624,107 +624,456 @@ local function buildPlaza(map)
 end
 
 ----------------------------------------------------------------------
--- Zonas de árvores
+-- Corredor de zonas de árvores
 ----------------------------------------------------------------------
--- pontos livres de árvores (as árvores ficam em ±28 do centro, ±4)
-local DECO_SPOTS = {
-	{ -14, -14 }, { 14, -14 }, { -14, 14 }, { 14, 14 },
-	{ 0, -40 }, { -40, 0 }, { 40, 0 }, { -40, -40 }, { 40, -40 }, { -40, 40 }, { 40, 40 },
-	{ 0, 14 }, { 0, -14 }, { -14, 0 }, { 14, 0 },
+-- Tema visual de cada setor (penhascos, portal, faixa e decoração)
+local THEMES = {
+	{ -- Floresta Verde
+		wall = { Color3.fromRGB(165, 115, 75), Color3.fromRGB(140, 95, 60) },
+		wallMat = Enum.Material.Plastic,
+		cap = Color3.fromRGB(95, 210, 70),
+		capMat = Enum.Material.Grass,
+		gate = Color3.fromRGB(225, 215, 195),
+		gateMat = Enum.Material.Slate,
+		accent = Color3.fromRGB(255, 200, 50),
+		banner = Color3.fromRGB(50, 150, 60),
+		checker = Color3.fromRGB(110, 220, 85),
+		edge = Color3.fromRGB(60, 160, 55),
+	},
+	{ -- Bosque Nevado
+		wall = { Color3.fromRGB(170, 195, 220), Color3.fromRGB(140, 168, 200) },
+		wallMat = Enum.Material.Slate,
+		cap = SNOW,
+		capMat = Enum.Material.Snow,
+		gate = Color3.fromRGB(200, 225, 245),
+		gateMat = Enum.Material.Slate,
+		accent = Color3.fromRGB(110, 200, 255),
+		banner = Color3.fromRGB(45, 120, 200),
+		checker = Color3.fromRGB(215, 232, 250),
+		edge = Color3.fromRGB(170, 215, 250),
+	},
+	{ -- Vulcão
+		wall = { Color3.fromRGB(78, 64, 62), Color3.fromRGB(55, 46, 46) },
+		wallMat = Enum.Material.Basalt,
+		cap = Color3.fromRGB(45, 36, 36),
+		capMat = Enum.Material.CrackedLava,
+		gate = Color3.fromRGB(65, 52, 52),
+		gateMat = Enum.Material.Basalt,
+		accent = Color3.fromRGB(255, 120, 20),
+		banner = Color3.fromRGB(175, 45, 20),
+		checker = Color3.fromRGB(90, 72, 68),
+		edge = Color3.fromRGB(255, 100, 0),
+	},
+	{ -- Jardim Cósmico
+		wall = { Color3.fromRGB(90, 58, 150), Color3.fromRGB(68, 42, 120) },
+		wallMat = Enum.Material.Slate,
+		cap = Color3.fromRGB(170, 100, 240),
+		capMat = Enum.Material.SmoothPlastic,
+		gate = Color3.fromRGB(115, 82, 180),
+		gateMat = Enum.Material.Slate,
+		accent = Color3.fromRGB(80, 240, 255),
+		banner = Color3.fromRGB(120, 45, 190),
+		checker = Color3.fromRGB(105, 70, 165),
+		edge = Color3.fromRGB(80, 240, 255),
+	},
 }
+local function themeOf(index)
+	return THEMES[(index - 1) % #THEMES + 1]
+end
+MapBuilder.Themes = THEMES
 
-local function zoneGate(z, zone, index)
-	local front = zone.center + Vector3.new(0, 0.4, zone.size.Z / 2)
-	local stoneColor = (index == 3) and Color3.fromRGB(70, 60, 60) or ((index == 4) and Color3.fromRGB(110, 80, 170) or Color3.fromRGB(215, 210, 200))
-	local accent = zone.leaves[1]
-	for _, s in ipairs({ -1, 1 }) do
-		local base = CFrame.new(front + Vector3.new(s * 9, 0, 0))
-		block(z, "GatePillar", Vector3.new(3, 15, 3), base * CFrame.new(0, 7.5, 0), stoneColor, Enum.Material.Slate)
-		block(z, "GateCap", Vector3.new(4, 1.2, 4), base * CFrame.new(0, 15.6, 0), accent, Enum.Material.SmoothPlastic)
-		block(z, "GateFoot", Vector3.new(4, 1.5, 4), base * CFrame.new(0, 0.75, 0), stoneColor:Lerp(Color3.new(0, 0, 0), 0.2), Enum.Material.Slate)
+-- Força recomendada da zona (Config.ZoneStrength, se existir)
+local function zoneStrength(index)
+	local t = Config.ZoneStrength
+	if type(t) ~= "table" then
+		return nil
 	end
-	block(z, "GateBeam", Vector3.new(22, 2, 3), CFrame.new(front + Vector3.new(0, 16.8, 0)), stoneColor, Enum.Material.Slate)
-	for _, s in ipairs({ -1, 1 }) do
-		block(z, "SignPost", Vector3.new(0.8, 4.4, 0.8), CFrame.new(front + Vector3.new(s * 8, 19.9, 0)), WOOD_DARK, Enum.Material.Wood)
+	local v = t[index]
+	if type(v) == "table" then
+		v = v.strength or v.required or v[1]
 	end
-	local board = block(z, "Sign", Vector3.new(20, 5, 0.6), CFrame.new(front + Vector3.new(0, 24.5, 0)), zone.ground:Lerp(Color3.new(0, 0, 0), 0.3))
-	local priceText = zone.price > 0 and ("$" .. tostring(zone.price)) or "GRÁTIS"
-	surfaceText(board, zone.name .. "\n" .. priceText, board.Color)
-	-- borda baixa (decorativa) em volta da zona
-	local c, sx, sz = zone.center, zone.size.X, zone.size.Z
-	local borderColor = stoneColor:Lerp(Color3.new(1, 1, 1), 0.15)
-	local edges = {
-		{ Vector3.new(sx / 2 - 11, 0.8, 1.2), Vector3.new(-(sx / 4 + 5.5), 0, sz / 2) },
-		{ Vector3.new(sx / 2 - 11, 0.8, 1.2), Vector3.new(sx / 4 + 5.5, 0, sz / 2) },
-		{ Vector3.new(sx, 0.8, 1.2), Vector3.new(0, 0, -sz / 2) },
-		{ Vector3.new(1.2, 0.8, sz), Vector3.new(-sx / 2, 0, 0) },
-		{ Vector3.new(1.2, 0.8, sz), Vector3.new(sx / 2, 0, 0) },
+	return tonumber(v)
+end
+
+-- Geometria de uma zona: retângulo do chão + faixa do portal ao sul
+local function zoneGeo(zone)
+	local hx, hz = zone.size.X / 2, zone.size.Z / 2
+	return {
+		cx = zone.center.X,
+		cz = zone.center.Z,
+		y = zone.center.Y,
+		hx = hx,
+		hz = hz,
+		south = zone.center.Z + hz, -- borda virada para a praça
+		north = zone.center.Z - hz,
+		gateZ = zone.center.Z + hz + GATE_DEPTH / 2, -- meio da faixa do portal
 	}
-	for _, e in ipairs(edges) do
-		deco(z, "Border", e[1], CFrame.new(c + e[2] + Vector3.new(0, 0.8, 0)), borderColor, Enum.Material.Slate)
+end
+MapBuilder.ZoneGeometry = zoneGeo
+
+-- Faixa grande do portal com duas linhas de texto (nos dois lados)
+local function bannerGui(part, title, subtitle, bg, accent)
+	for _, face in ipairs({ Enum.NormalId.Front, Enum.NormalId.Back }) do
+		local gui = Instance.new("SurfaceGui")
+		gui.Name = "BannerGui"
+		gui.Face = face
+		gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		gui.PixelsPerStud = 20
+		gui.LightInfluence = 0
+		gui.MaxDistance = 320
+		gui.Parent = part
+		local frame = Instance.new("Frame")
+		frame.Size = UDim2.fromScale(1, 1)
+		frame.BackgroundColor3 = bg
+		frame.BorderSizePixel = 0
+		frame.Parent = gui
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0, 18)
+		corner.Parent = frame
+		local border = Instance.new("UIStroke")
+		border.Thickness = 10
+		border.Color = accent
+		border.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		border.Parent = frame
+		local gradient = Instance.new("UIGradient")
+		gradient.Rotation = 90
+		gradient.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(175, 175, 175))
+		gradient.Parent = frame
+
+		local titleLabel = Instance.new("TextLabel")
+		titleLabel.Name = "Title"
+		titleLabel.BackgroundTransparency = 1
+		titleLabel.Position = subtitle and UDim2.fromScale(0.04, 0.07) or UDim2.fromScale(0.04, 0.15)
+		titleLabel.Size = subtitle and UDim2.fromScale(0.92, 0.52) or UDim2.fromScale(0.92, 0.7)
+		titleLabel.Font = Enum.Font.FredokaOne
+		titleLabel.TextScaled = true
+		titleLabel.TextColor3 = Color3.new(1, 1, 1)
+		titleLabel.Text = title
+		titleLabel.Parent = frame
+		local ts = Instance.new("UIStroke")
+		ts.Thickness = 5
+		ts.Color = Color3.fromRGB(25, 25, 30)
+		ts.Parent = titleLabel
+
+		if subtitle then
+			local sub = Instance.new("TextLabel")
+			sub.Name = "Subtitle"
+			sub.BackgroundTransparency = 1
+			sub.Position = UDim2.fromScale(0.1, 0.6)
+			sub.Size = UDim2.fromScale(0.8, 0.32)
+			sub.Font = Enum.Font.FredokaOne
+			sub.TextScaled = true
+			sub.TextColor3 = Color3.fromRGB(255, 225, 80)
+			sub.Text = subtitle
+			sub.Parent = frame
+			local ss = Instance.new("UIStroke")
+			ss.Thickness = 4
+			ss.Color = Color3.fromRGB(25, 25, 30)
+			ss.Parent = sub
+		end
 	end
 end
 
-local function zoneDecor(z, zone, index, rng)
-	local c = zone.center
-	local function spot(k)
-		local s = DECO_SPOTS[(k - 1) % #DECO_SPOTS + 1]
-		return c + Vector3.new(s[1] + rng:NextNumber(-2, 2), 0.4, s[2] + rng:NextNumber(-2, 2))
+local function torch(parent, cf, flameColor)
+	deco(parent, "TorchHolder", Vector3.new(1.2, 2.6, 1.2), cf, WOOD_DARK, Enum.Material.Wood)
+	deco(parent, "TorchCup", Vector3.new(1.8, 0.6, 1.8), cf * CFrame.new(0, 1.4, 0), Color3.fromRGB(60, 60, 65), Enum.Material.Metal)
+	local flame = deco(parent, "Flame", Vector3.new(1.3, 1.6, 1.3), cf * CFrame.new(0, 2.4, 0) * CFrame.Angles(0, math.rad(45), 0), flameColor, Enum.Material.Neon)
+	local light = Instance.new("PointLight")
+	light.Color = flameColor
+	light.Range = 16
+	light.Brightness = 1.2
+	light.Parent = flame
+end
+
+-- Portal grande atravessando o corredor na entrada da zona
+local function zoneGate(folder, zone, index, th)
+	local g = zoneGeo(zone)
+	local gate = Instance.new("Model")
+	gate.Name = "Gate"
+	gate.Parent = folder
+	local gz = g.gateZ
+	local width = g.hx * 2
+	local stoneDark = th.gate:Lerp(Color3.new(0, 0, 0), 0.22)
+
+	-- piso de pedra do portal + faixas de destaque
+	block(gate, "GateFloor", Vector3.new(width, 0.6, GATE_DEPTH), CFrame.new(g.cx, g.y + 0.15, gz), th.gate, th.gateMat)
+	for _, dz in ipairs({ -3.4, 3.4 }) do
+		deco(gate, "GateStripe", Vector3.new(width - 24, 0.12, 1.4), CFrame.new(g.cx, g.y + 0.48, gz + dz), th.accent, Enum.Material.SmoothPlastic)
 	end
-	if index == 1 then
-		-- arbustos e flores
-		for k = 1, 11 do
-			local p = spot(k)
+
+	-- torres (o vão entre elas fica com ~72 studs)
+	for _, s in ipairs({ -1, 1 }) do
+		local tx = g.cx + s * (g.hx - 3)
+		block(gate, "GateBase", Vector3.new(12.5, 4, 14), CFrame.new(tx, g.y + 2, gz), stoneDark, th.gateMat)
+		block(gate, "GateTower", Vector3.new(10, 34, 12), CFrame.new(tx, g.y + 21, gz), th.gate, th.gateMat)
+		deco(gate, "GateBand", Vector3.new(10.4, 1.6, 12.4), CFrame.new(tx, g.y + 14, gz), th.accent, Enum.Material.SmoothPlastic)
+		block(gate, "GateTop", Vector3.new(12.5, 2, 14), CFrame.new(tx, g.y + 39, gz), stoneDark, th.gateMat)
+		-- ameias
+		for _, mx in ipairs({ -1, 1 }) do
+			for _, mz in ipairs({ -1, 1 }) do
+				deco(gate, "Merlon", Vector3.new(3, 3, 3), CFrame.new(tx + mx * 4.6, g.y + 41.5, gz + mz * 5.4), th.gate, th.gateMat)
+			end
+		end
+		-- bandeira
+		deco(gate, "FlagPole", Vector3.new(0.5, 10, 0.5), CFrame.new(tx, g.y + 45, gz), WOOD_DARK, Enum.Material.Wood)
+		deco(gate, "Flag", Vector3.new(0.3, 4, 6), CFrame.new(tx, g.y + 48, gz + 3.2), th.accent, Enum.Material.SmoothPlastic)
+		-- tochas nas duas faces da torre
+		for _, fz in ipairs({ -1, 1 }) do
+			torch(gate, CFrame.new(tx - s * 2.5, g.y + 9, gz + fz * 6.7), (index == 4) and th.accent or Color3.fromRGB(255, 170, 60))
+		end
+	end
+
+	-- viga de cima
+	block(gate, "GateBeam", Vector3.new(width + 4, 5, 10), CFrame.new(g.cx, g.y + 33.5, gz), th.gate, th.gateMat)
+	deco(gate, "GateBeamTrim", Vector3.new(width + 4.4, 1.2, 10.4), CFrame.new(g.cx, g.y + 31.4, gz), th.accent, Enum.Material.SmoothPlastic)
+	for k = -3, 3 do
+		deco(gate, "Merlon", Vector3.new(3.5, 2.6, 3.5), CFrame.new(g.cx + k * 10, g.y + 37.3, gz), stoneDark, th.gateMat)
+	end
+
+	-- faixa com o nome da zona e a força recomendada
+	block(gate, "BannerFrame", Vector3.new(60, 15, 1), CFrame.new(g.cx, g.y + 22.5, gz), WOOD_DARK, Enum.Material.Wood, { CanCollide = false })
+	local banner = block(gate, "Banner", Vector3.new(57.5, 12.8, 1.4), CFrame.new(g.cx, g.y + 22.5, gz), th.banner, Enum.Material.SmoothPlastic, { CanCollide = false })
+	for _, s in ipairs({ -1, 1 }) do
+		deco(gate, "Chain", Vector3.new(0.6, 1.2, 0.6), CFrame.new(g.cx + s * 24, g.y + 30.6, gz), Color3.fromRGB(70, 70, 75), Enum.Material.Metal)
+	end
+	local strength = zoneStrength(index)
+	local subtitle = strength and ("Força Recomendada: 💪 " .. Format.Short(strength)) or nil
+	bannerGui(banner, ("Zona %d - %s"):format(index, zone.name), subtitle, th.banner, th.accent)
+	return gate
+end
+
+-- Penhascos em degraus de um lado do corredor (z de zSouth até zNorth)
+local function cliffWalls(folder, g, side, zSouth, zNorth, th, index, rng)
+	local seg = 22
+	local n = math.max(1, math.floor((zSouth - zNorth) / seg + 0.5))
+	local len = (zSouth - zNorth) / n
+	for k = 0, n - 1 do
+		local zc = zSouth - (k + 0.5) * len
+		local tops = {}
+		for tier = 1, 3 do
+			local h = TIER_H[tier] + rng:NextInteger(-1, 3)
+			tops[tier] = h
+			local xin = g.hx + (tier - 1) * TIER_W
+			local cx = g.cx + side * (xin + TIER_W / 2)
+			local color = th.wall[(tier + k) % 2 + 1]
+			block(folder, "Cliff", Vector3.new(TIER_W, h, len), CFrame.new(cx, g.y + h / 2, zc), color, th.wallMat)
+			-- "grama"/neve/cinza por cima, um pouco para fora do degrau
+			block(folder, "CliffTop", Vector3.new(TIER_W + 0.6, 1.2, len), CFrame.new(cx - side * 0.3, g.y + h + 0.6, zc), th.cap, th.capMat)
+		end
+
+		-- detalhes na face de dentro do primeiro degrau
+		local faceX = g.cx + side * (g.hx - 0.15)
+		local dz = rng:NextNumber(-len * 0.3, len * 0.3)
+		if index == 1 then
 			if k % 2 == 0 then
-				deco(z, "Bush", Vector3.new(4, 2.4, 4), CFrame.new(p + Vector3.new(0, 1.2, 0)), Color3.fromRGB(55, 165, 55), Enum.Material.Grass)
-				deco(z, "Bush", Vector3.new(2.6, 1.6, 2.6), CFrame.new(p + Vector3.new(1.4, 2.6, 0.6)), Color3.fromRGB(90, 200, 70), Enum.Material.Grass)
-			else
-				for f = 1, 3 do
-					deco(z, "Flower", Vector3.new(0.9, 0.9, 0.9), CFrame.new(p + Vector3.new(f * 1.3 - 2.6, 0.5, (f % 2) * 1.2)), ({ Color3.fromRGB(255, 90, 120), Color3.fromRGB(255, 230, 70), Color3.new(1, 1, 1) })[f], Enum.Material.SmoothPlastic)
+				local vh = rng:NextNumber(4, 8)
+				deco(folder, "Vine", Vector3.new(0.4, vh, 2.2), CFrame.new(faceX, g.y + tops[1] - vh / 2 + 0.6, zc + dz), Color3.fromRGB(70, 180, 60), Enum.Material.Grass)
+			end
+		elseif index == 2 then
+			for c = -1, 1 do
+				local ih = rng:NextNumber(1.5, 3)
+				deco(folder, "Icicle", Vector3.new(0.8, ih, 0.8), CFrame.new(faceX - side * 0.3, g.y + tops[1] - ih / 2, zc + c * len * 0.3), Color3.fromRGB(180, 225, 255), Enum.Material.Ice)
+			end
+		elseif index == 3 then
+			if k % 2 == 1 then
+				local fall = deco(folder, "LavaFall", Vector3.new(0.5, tops[1], 3), CFrame.new(faceX, g.y + tops[1] / 2, zc + dz), Color3.fromRGB(255, 110, 10), Enum.Material.Neon)
+				deco(folder, "LavaPool", Vector3.new(3, 0.3, 5), CFrame.new(faceX - side * 1.6, g.y + 0.5, zc + dz), Color3.fromRGB(255, 140, 20), Enum.Material.Neon)
+				if k % 4 == 1 then
+					local light = Instance.new("PointLight")
+					light.Color = Color3.fromRGB(255, 120, 40)
+					light.Range = 14
+					light.Brightness = 1
+					light.Parent = fall
 				end
+			end
+		else
+			deco(folder, "NeonTrim", Vector3.new(0.3, 0.5, len), CFrame.new(faceX, g.y + tops[1] - 0.8, zc), th.accent, Enum.Material.Neon)
+		end
+
+		-- decoração em cima do último degrau
+		local topX = g.cx + side * (g.hx + 2.5 * TIER_W)
+		local topY = g.y + tops[3] + 1.2
+		local p = Vector3.new(topX, topY, zc + rng:NextNumber(-4, 4))
+		if index == 1 then
+			deco(folder, "TreeTrunk", Vector3.new(1.4, 4, 1.4), CFrame.new(p + Vector3.new(0, 2, 0)), WOOD_DARK, Enum.Material.Wood)
+			deco(folder, "TreeLeaves", Vector3.new(6, 4.5, 6), CFrame.new(p + Vector3.new(0, 6, 0)), Color3.fromRGB(55, 170, 55), Enum.Material.Plastic)
+			deco(folder, "TreeLeaves", Vector3.new(4, 2.5, 4), CFrame.new(p + Vector3.new(0, 9.3, 0)), Color3.fromRGB(110, 215, 75), Enum.Material.Plastic)
+		elseif index == 2 then
+			deco(folder, "TreeTrunk", Vector3.new(1.4, 3, 1.4), CFrame.new(p + Vector3.new(0, 1.5, 0)), WOOD_DARK, Enum.Material.Wood)
+			deco(folder, "Needles", Vector3.new(7, 3, 7), CFrame.new(p + Vector3.new(0, 4, 0)), Color3.fromRGB(40, 120, 80), Enum.Material.Plastic)
+			deco(folder, "Needles", Vector3.new(4.5, 3, 4.5), CFrame.new(p + Vector3.new(0, 7, 0)), Color3.fromRGB(45, 135, 85), Enum.Material.Plastic)
+			deco(folder, "Snow", Vector3.new(3, 1, 3), CFrame.new(p + Vector3.new(0, 9, 0)), SNOW, Enum.Material.Snow)
+		elseif index == 3 then
+			deco(folder, "VentRim", Vector3.new(5, 1.6, 5), CFrame.new(p + Vector3.new(0, 0.8, 0)), Color3.fromRGB(40, 32, 32), Enum.Material.Basalt)
+			deco(folder, "VentLava", Vector3.new(3.4, 0.4, 3.4), CFrame.new(p + Vector3.new(0, 1.5, 0)), Color3.fromRGB(255, 120, 20), Enum.Material.Neon)
+		else
+			local h = rng:NextNumber(5, 9)
+			deco(folder, "Crystal", Vector3.new(2, h, 2), CFrame.new(p + Vector3.new(0, h / 2, 0)) * CFrame.Angles(0, 0, math.rad(side * 12)), th.accent, Enum.Material.Neon)
+			deco(folder, "Crystal", Vector3.new(1.4, h * 0.6, 1.4), CFrame.new(p + Vector3.new(0, h * 0.3, 2)) * CFrame.Angles(math.rad(20), 0, 0), Color3.fromRGB(255, 120, 230), Enum.Material.Neon)
+		end
+		-- arbustos/pedras no degrau do meio
+		if k % 2 == 0 then
+			local mx = g.cx + side * (g.hx + 1.5 * TIER_W)
+			local my = g.y + tops[2] + 1.2
+			local c = (index == 3) and Color3.fromRGB(70, 60, 58) or ((index == 2) and SNOW or th.cap:Lerp(Color3.new(0, 0, 0), 0.15))
+			deco(folder, "Bump", Vector3.new(3.4, 2.2, 3.4), CFrame.new(mx, my + 1.1, zc - len * 0.25) * CFrame.Angles(0, math.rad(rng:NextInteger(0, 90)), 0), c, (index == 2) and Enum.Material.Snow or Enum.Material.Plastic)
+		end
+	end
+end
+
+-- Itens de decoração na beira do chão de cada zona
+local function edgeProp(folder, p, index, k, rng)
+	local up = function(y)
+		return p + Vector3.new(0, y, 0)
+	end
+	local spin = CFrame.Angles(0, math.rad(rng:NextInteger(0, 90)), 0)
+	local kind = k % 4
+	if index == 1 then
+		if kind == 0 then
+			deco(folder, "Bush", Vector3.new(4.6, 2.8, 4.6), CFrame.new(up(1.4)) * spin, Color3.fromRGB(55, 165, 55), Enum.Material.Grass)
+			deco(folder, "Bush", Vector3.new(3, 2, 3), CFrame.new(up(3.2) + Vector3.new(0.6, 0, 0.4)) * spin, Color3.fromRGB(100, 210, 70), Enum.Material.Grass)
+			deco(folder, "Berry", Vector3.new(0.8, 0.8, 0.8), CFrame.new(up(2.4) + Vector3.new(-1.6, 0, 1.8)), Color3.fromRGB(230, 40, 50), Enum.Material.SmoothPlastic)
+		elseif kind == 1 then
+			deco(folder, "MushStem", Vector3.new(1, 2, 1), CFrame.new(up(1)), Color3.fromRGB(245, 235, 215), Enum.Material.SmoothPlastic)
+			deco(folder, "MushCap", Vector3.new(3.4, 1.3, 3.4), CFrame.new(up(2.6)), Color3.fromRGB(225, 45, 45), Enum.Material.SmoothPlastic)
+			deco(folder, "MushDot", Vector3.new(0.9, 0.3, 0.9), CFrame.new(up(3.3) + Vector3.new(0.6, 0, -0.5)), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic)
+		elseif kind == 2 then
+			deco(folder, "Crate", Vector3.new(3.2, 3.2, 3.2), CFrame.new(up(1.6)) * spin, WOOD, Enum.Material.WoodPlanks)
+			deco(folder, "CrateBand", Vector3.new(3.4, 0.5, 3.4), CFrame.new(up(1.6)) * spin, WOOD_DARK, Enum.Material.Wood)
+		else
+			local colors = { Color3.fromRGB(255, 90, 120), Color3.fromRGB(255, 230, 70), Color3.fromRGB(255, 255, 255) }
+			for f = 1, 3 do
+				deco(folder, "Flower", Vector3.new(0.9, 0.9, 0.9), CFrame.new(up(0.6) + Vector3.new(f * 1.3 - 2.6, 0, (f % 2) * 1.2)), colors[f], Enum.Material.SmoothPlastic)
 			end
 		end
 	elseif index == 2 then
-		-- bonecos de neve quadrados e blocos de gelo
-		for k = 1, 11 do
-			local p = spot(k)
-			if k % 2 == 1 then
-				deco(z, "Snowman", Vector3.new(3.4, 3.4, 3.4), CFrame.new(p + Vector3.new(0, 1.7, 0)), SNOW, Enum.Material.Snow)
-				deco(z, "Snowman", Vector3.new(2.4, 2.4, 2.4), CFrame.new(p + Vector3.new(0, 4.6, 0)), SNOW, Enum.Material.Snow)
-				deco(z, "Nose", Vector3.new(0.4, 0.4, 1.2), CFrame.new(p + Vector3.new(0, 4.6, 1.6)), Color3.fromRGB(255, 140, 30), Enum.Material.SmoothPlastic)
-				deco(z, "Hat", Vector3.new(2, 1.4, 2), CFrame.new(p + Vector3.new(0, 6.5, 0)), Color3.fromRGB(30, 30, 35), Enum.Material.SmoothPlastic)
-			else
-				deco(z, "Ice", Vector3.new(3, 2.5, 3), CFrame.new(p + Vector3.new(0, 1.25, 0)) * CFrame.Angles(0, math.rad(rng:NextInteger(0, 90)), 0), Color3.fromRGB(170, 220, 255), Enum.Material.Ice)
-			end
+		if kind == 0 then
+			deco(folder, "Snowman", Vector3.new(3.4, 3.4, 3.4), CFrame.new(up(1.7)), SNOW, Enum.Material.Snow)
+			deco(folder, "Snowman", Vector3.new(2.4, 2.4, 2.4), CFrame.new(up(4.6)), SNOW, Enum.Material.Snow)
+			deco(folder, "Nose", Vector3.new(0.4, 0.4, 1.2), CFrame.new(up(4.6) + Vector3.new(0, 0, 1.6)), Color3.fromRGB(255, 140, 30), Enum.Material.SmoothPlastic)
+			deco(folder, "Hat", Vector3.new(2, 1.4, 2), CFrame.new(up(6.5)), Color3.fromRGB(30, 30, 35), Enum.Material.SmoothPlastic)
+		elseif kind == 1 then
+			deco(folder, "Ice", Vector3.new(3, 2.6, 3), CFrame.new(up(1.3)) * spin, Color3.fromRGB(170, 220, 255), Enum.Material.Ice)
+			deco(folder, "Ice", Vector3.new(1.8, 1.6, 1.8), CFrame.new(up(3.2)) * spin, Color3.fromRGB(200, 235, 255), Enum.Material.Ice)
+		elseif kind == 2 then
+			present(folder, CFrame.new(p) * spin, 2.4, Color3.fromRGB(60, 140, 255), Color3.new(1, 1, 1))
+		else
+			deco(folder, "SnowPile", Vector3.new(5, 1.4, 4), CFrame.new(up(0.7)) * spin, SNOW, Enum.Material.Snow)
+			deco(folder, "SnowPile", Vector3.new(3, 1, 2.6), CFrame.new(up(1.8)) * spin, SNOW, Enum.Material.Snow)
 		end
 	elseif index == 3 then
-		-- poças de lava e pedras pontudas
-		for k = 1, 11 do
-			local p = spot(k)
-			if k % 2 == 1 then
-				deco(z, "LavaRim", Vector3.new(8, 0.4, 8), CFrame.new(p + Vector3.new(0, 0.2, 0)), Color3.fromRGB(40, 32, 32), Enum.Material.Basalt)
-				local lava = deco(z, "LavaPool", Vector3.new(6, 0.5, 6), CFrame.new(p + Vector3.new(0, 0.3, 0)), Color3.fromRGB(255, 100, 0), Enum.Material.Neon)
+		if kind == 0 then
+			deco(folder, "LavaRim", Vector3.new(7, 0.4, 7), CFrame.new(up(0.2)), Color3.fromRGB(40, 32, 32), Enum.Material.Basalt)
+			local lava = deco(folder, "LavaPool", Vector3.new(5, 0.5, 5), CFrame.new(up(0.3)), Color3.fromRGB(255, 100, 0), Enum.Material.Neon)
+			if k % 8 == 0 then
 				local glow = Instance.new("PointLight")
 				glow.Color = Color3.fromRGB(255, 120, 40)
 				glow.Range = 12
 				glow.Brightness = 1
 				glow.Parent = lava
-			else
-				local h = rng:NextInteger(4, 8)
-				deco(z, "Spire", Vector3.new(2.5, h, 2.5), CFrame.new(p + Vector3.new(0, h / 2, 0)) * CFrame.Angles(0, math.rad(45), 0), Color3.fromRGB(50, 40, 40), Enum.Material.Basalt)
-				deco(z, "SpireTop", Vector3.new(1.4, 1.4, 1.4), CFrame.new(p + Vector3.new(0, h + 0.5, 0)) * CFrame.Angles(0, math.rad(45), 0), Color3.fromRGB(255, 110, 20), Enum.Material.Neon)
 			end
+		elseif kind == 1 then
+			local h = rng:NextInteger(4, 8)
+			deco(folder, "Spire", Vector3.new(2.5, h, 2.5), CFrame.new(up(h / 2)) * CFrame.Angles(0, math.rad(45), 0), Color3.fromRGB(50, 40, 40), Enum.Material.Basalt)
+			deco(folder, "SpireTop", Vector3.new(1.4, 1.4, 1.4), CFrame.new(up(h + 0.5)) * CFrame.Angles(0, math.rad(45), 0), Color3.fromRGB(255, 110, 20), Enum.Material.Neon)
+		elseif kind == 2 then
+			deco(folder, "Rock", Vector3.new(4, 2.6, 3.6), CFrame.new(up(1.3)) * spin, Color3.fromRGB(60, 50, 50), Enum.Material.Basalt)
+			deco(folder, "Ember", Vector3.new(1, 1, 1), CFrame.new(up(2.8)) * spin, Color3.fromRGB(255, 170, 40), Enum.Material.Neon)
+		else
+			deco(folder, "Crate", Vector3.new(3.2, 3.2, 3.2), CFrame.new(up(1.6)) * spin, Color3.fromRGB(35, 30, 35), Enum.Material.Slate)
+			deco(folder, "CrateBand", Vector3.new(3.4, 0.5, 3.4), CFrame.new(up(1.6)) * spin, Color3.fromRGB(255, 110, 20), Enum.Material.Neon)
 		end
-	elseif index == 4 then
-		-- cristais brilhantes
+	else
 		local crystalColors = { Color3.fromRGB(120, 230, 255), Color3.fromRGB(220, 120, 255), Color3.fromRGB(255, 140, 230) }
-		for k = 1, 13 do
-			local p = spot(k)
+		if kind == 0 or kind == 2 then
 			local h = rng:NextInteger(3, 7)
 			local col = crystalColors[k % #crystalColors + 1]
-			deco(z, "Crystal", Vector3.new(1.6, h, 1.6), CFrame.new(p + Vector3.new(0, h / 2, 0)) * CFrame.Angles(math.rad(rng:NextInteger(-15, 15)), 0, math.rad(rng:NextInteger(-15, 15))), col, Enum.Material.Neon)
-			deco(z, "Crystal", Vector3.new(1, h * 0.6, 1), CFrame.new(p + Vector3.new(1.2, h * 0.3, 0.6)) * CFrame.Angles(0, 0, math.rad(-25)), col, Enum.Material.Glass)
+			deco(folder, "Crystal", Vector3.new(1.6, h, 1.6), CFrame.new(up(h / 2)) * CFrame.Angles(math.rad(rng:NextInteger(-15, 15)), 0, math.rad(rng:NextInteger(-15, 15))), col, Enum.Material.Neon)
+			deco(folder, "Crystal", Vector3.new(1, h * 0.6, 1), CFrame.new(up(h * 0.3) + Vector3.new(1.2, 0, 0.6)) * CFrame.Angles(0, 0, math.rad(-25)), col, Enum.Material.Glass)
+		elseif kind == 1 then
+			deco(folder, "MushStem", Vector3.new(1, 2.4, 1), CFrame.new(up(1.2)), Color3.fromRGB(220, 210, 255), Enum.Material.SmoothPlastic)
+			deco(folder, "MushCap", Vector3.new(3.6, 1.2, 3.6), CFrame.new(up(2.9)), Color3.fromRGB(80, 240, 255), Enum.Material.Neon)
+		else
+			deco(folder, "Pedestal", Vector3.new(2.4, 2.4, 2.4), CFrame.new(up(1.2)), Color3.fromRGB(60, 40, 100), Enum.Material.Slate)
+			local orb = deco(folder, "Orb", Vector3.new(1.8, 1.8, 1.8), CFrame.new(up(3.6)), Color3.fromRGB(255, 120, 230), Enum.Material.Neon)
+			orb.Shape = Enum.PartType.Ball
 		end
+	end
+end
+
+local function buildZoneSection(zonesFolder, zone, index, rng)
+	local th = themeOf(index)
+	local g = zoneGeo(zone)
+	local z = Instance.new("Folder")
+	z.Name = "Zone" .. index
+	z.Parent = zonesFolder
+
+	-- chão da zona (o BossService procura peças chamadas "Ground")
+	local ground = block(z, "Ground", Vector3.new(g.hx * 2, 0.6, g.hz * 2), CFrame.new(zone.center + Vector3.new(0, 0.1, 0)), zone.ground, zone.groundMaterial)
+	ground.TopSurface = Enum.SurfaceType.Studs
+	-- xadrez de um tom mais claro por cima (só decorativo)
+	local nx = math.max(1, math.floor(g.hx * 2 / 11))
+	local nz = math.max(1, math.floor(g.hz * 2 / 11))
+	local tx, tz = g.hx * 2 / nx, g.hz * 2 / nz
+	for ix = 0, nx - 1 do
+		for iz = 0, nz - 1 do
+			if (ix + iz) % 2 == 0 then
+				local px = g.cx - g.hx + (ix + 0.5) * tx
+				local pz = g.north + (iz + 0.5) * tz
+				deco(z, "Checker", Vector3.new(tx, 0.1, tz), CFrame.new(px, g.y + 0.45, pz), th.checker, zone.groundMaterial)
+			end
+		end
+	end
+	-- faixa colorida na beira, junto dos penhascos
+	for _, s in ipairs({ -1, 1 }) do
+		deco(z, "Edge", Vector3.new(2.4, 0.16, g.hz * 2), CFrame.new(g.cx + s * (g.hx - 1.2), g.y + 0.5, g.cz), th.edge, (index >= 3) and Enum.Material.Neon or Enum.Material.SmoothPlastic)
+	end
+
+	-- portal na entrada (lado da praça)
+	zoneGate(z, zone, index, th)
+
+	-- penhascos dos dois lados (cobrem a zona + a faixa do portal)
+	local walls = Instance.new("Folder")
+	walls.Name = "Walls"
+	walls.Parent = z
+	for _, s in ipairs({ -1, 1 }) do
+		cliffWalls(walls, g, s, g.south + GATE_DEPTH, g.north, th, index, rng)
+	end
+
+	-- decoração na beira do chão
+	local decor = Instance.new("Folder")
+	decor.Name = "Decor"
+	decor.Parent = z
+	local k = 0
+	for pz = g.south - 7, g.north + 6, -11 do
+		for _, s in ipairs({ -1, 1 }) do
+			k += 1
+			local p = Vector3.new(g.cx + s * (g.hx - 5 + rng:NextNumber(-1, 1)), g.y + 0.4, pz + rng:NextNumber(-2, 2))
+			edgeProp(decor, p, index, k + (s > 0 and 1 or 0), rng)
+		end
+	end
+	return z
+end
+
+-- Parede do fim do corredor (depois da última zona)
+local function corridorEnd(zonesFolder, zone, rng)
+	local th = themeOf(#Config.Zones)
+	local g = zoneGeo(zone)
+	local m = Instance.new("Folder")
+	m.Name = "CorridorEnd"
+	m.Parent = zonesFolder
+	local width = g.hx * 2 + TIER_W * 6
+	for tier = 1, 3 do
+		local h = TIER_H[tier] + 2
+		local zc = g.north - (tier - 0.5) * TIER_W
+		block(m, "Cliff", Vector3.new(width, h, TIER_W), CFrame.new(g.cx, g.y + h / 2, zc), th.wall[tier % 2 + 1], th.wallMat)
+		block(m, "CliffTop", Vector3.new(width, 1.2, TIER_W + 0.6), CFrame.new(g.cx, g.y + h + 0.6, zc + 0.3), th.cap, th.capMat)
+	end
+	local sign = block(m, "Sign", Vector3.new(34, 6, 0.6), CFrame.new(g.cx, g.y + 6.5, g.north - 0.35), th.banner, Enum.Material.SmoothPlastic, { CanCollide = false })
+	surfaceText(sign, "🚧 Novas zonas em breve!", th.banner)
+	for _, s in ipairs({ -1, 1 }) do
+		local h = rng:NextNumber(8, 12)
+		deco(m, "Crystal", Vector3.new(2.6, h, 2.6), CFrame.new(g.cx + s * 24, g.y + h / 2, g.north + 3) * CFrame.Angles(0, 0, math.rad(s * 10)), th.accent, Enum.Material.Neon)
 	end
 end
 
@@ -733,17 +1082,15 @@ local function buildZones(map)
 	zonesFolder.Name = "Zones"
 	zonesFolder.Parent = map
 	local rng = Random.new(11)
+	local northMost
 	for i, zone in ipairs(Config.Zones) do
-		local z = Instance.new("Folder")
-		z.Name = "Zone" .. i
-		z.Parent = zonesFolder
-		local ground = block(z, "Ground", Vector3.new(zone.size.X, 0.6, zone.size.Z), CFrame.new(zone.center + Vector3.new(0, 0.1, 0)), zone.ground, zone.groundMaterial)
-		ground.TopSurface = Enum.SurfaceType.Studs
-		-- trilha de terra do portão até o meio da zona
-		local trailColor = (i == 1) and DIRT or zone.ground:Lerp(Color3.new(0, 0, 0), 0.18)
-		deco(z, "Trail", Vector3.new(8, 0.2, zone.size.Z / 2), CFrame.new(zone.center + Vector3.new(0, 0.45, zone.size.Z / 4)), trailColor, Enum.Material.Plastic)
-		zoneGate(z, zone, i)
-		zoneDecor(z, zone, i, rng)
+		buildZoneSection(zonesFolder, zone, i, rng)
+		if not northMost or zone.center.Z - zone.size.Z / 2 < northMost.center.Z - northMost.size.Z / 2 then
+			northMost = zone
+		end
+	end
+	if northMost then
+		corridorEnd(zonesFolder, northMost, rng)
 	end
 end
 
