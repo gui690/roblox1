@@ -15,12 +15,14 @@ local BossClient = require(Client.BossClient)
 local Jumpscare = require(Client.Jumpscare)
 local AnimationController = require(Client.AnimationController)
 local EggPlacer = require(Client.EggPlacer)
+local PetAnimator = require(Client.PetAnimator)
 
 UI.Init()
 AnimationController.Init()
 -- PetFollow desativado: os pets ficam só no cercado
 AxeController.Init()
 EggPlacer.Init()
+PetAnimator.Init()
 BossClient.Init()
 Jumpscare.Init()
 

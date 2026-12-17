@@ -1023,7 +1023,7 @@ local function buildShop()
 				subtitle = reqText .. " • " .. info
 			end
 			local extra
-			local bossSpeed = type(Config.BossSpeed) == "table" and Config.BossSpeed[i] or nil
+			local bossSpeed = Config.BossWalkSpeed and Config.BossWalkSpeed(i) or nil
 			if type(bossSpeed) == "number" then
 				if myMax < bossSpeed then
 					extra = { ("👹 Chefe: vel. %s • Treine na esteira para fugir!"):format(roundSpeed(bossSpeed)), Color3.fromRGB(255, 140, 120) }
@@ -2275,6 +2275,7 @@ local function createHud()
 		Position = UDim2.new(0.5, 0, 1, -86),
 		AnchorPoint = Vector2.new(0.5, 1),
 		BackgroundTransparency = 1,
+		Visible = false, -- barra de XP do ovo removida (pedido)
 		Parent = gui,
 	})
 	refs.egg = egg

@@ -1818,6 +1818,7 @@ local function addPenPet(plot, pet, cpsText)
 	local text = label(gui, "Cps", UDim2.fromScale(1, 1), UDim2.fromScale(0, 0), Color3.fromRGB(120, 255, 120), 2)
 	text.Text = cpsText
 
+	game:GetService("CollectionService"):AddTag(model, "PenPet")
 	model.Parent = plot.petsFolder
 	plot.penPets[tostring(pet.u)] = {
 		model = model,
@@ -1878,9 +1879,13 @@ local function wanderStep(plot, now)
 			local duration = math.max(0.6, (target - from).Magnitude / PET_WALK)
 			local flat = Vector3.new(target.X, from.Y, target.Z)
 			local facing = ((flat - from).Magnitude > 0.1) and CFrame.lookAt(from, flat) or entry.root.CFrame
-			entry.root.CFrame = facing
-			entry.tween = TweenService:Create(entry.root, TweenInfo.new(duration, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), { CFrame = facing.Rotation + target })
-			entry.tween:Play()
+			-- o cliente anima o passeio (PetAnimator.luau); aqui só fica a posição final
+			local m = entry.model
+			m:SetAttribute("WFrom", from)
+			m:SetAttribute("WTo", target)
+			m:SetAttribute("WT0", workspace:GetServerTimeNow())
+			m:SetAttribute("WDur", duration)
+			entry.root.CFrame = facing.Rotation + target
 			entry.nextMove = now + duration + 1 + math.random() * 3
 		end
 	end
