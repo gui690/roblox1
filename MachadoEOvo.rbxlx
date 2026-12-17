@@ -819,6 +819,88 @@ Config.Daily = {
 	{ coins = 400000, eggLevel = 10 },
 }
 
+-- MUTAÇÕES (sorteadas ao chocar; cor e tamanho são independentes e multiplicam renda e poder)
+-- chance em %; o nível do ovo aumenta a chance: chance * (1 + nível * MutationLevelBonus)
+Config.MutationLevelBonus = 0.08
+Config.ColorMutations = {
+	{ key = "dourado", name = "Dourado", chance = 4, mult = 3, color = Color3.fromRGB(255, 200, 40), material = Enum.Material.Foil, emoji = "✨" },
+	{ key = "cristal", name = "Cristal", chance = 1.5, mult = 6, color = Color3.fromRGB(120, 235, 255), material = Enum.Material.Glass, transparency = 0.25, emoji = "💎" },
+	{ key = "sombra", name = "Sombra", chance = 0.8, mult = 10, color = Color3.fromRGB(25, 15, 35), material = Enum.Material.SmoothPlastic, glow = Color3.fromRGB(170, 60, 255), emoji = "🌑" },
+	{ key = "neon", name = "Neon", chance = 0.4, mult = 20, color = Color3.fromRGB(255, 60, 200), color2 = Color3.fromRGB(40, 240, 255), material = Enum.Material.Neon, emoji = "⚡" },
+	{ key = "arcoiris", name = "Arco-íris", chance = 0.1, mult = 60, color = Color3.fromRGB(255, 80, 80), material = Enum.Material.Neon, rainbow = true, emoji = "🌈" },
+}
+Config.SizeMutations = {
+	{ key = "grande", name = "Grande", chance = 10, mult = 2, scale = 1.4, emoji = "🐘" },
+	{ key = "gigante", name = "Gigante", chance = 3, mult = 5, scale = 1.9, emoji = "🦣" },
+	{ key = "enorme", name = "Enorme", chance = 0.8, mult = 15, scale = 2.6, emoji = "🏔️" },
+	{ key = "colossal", name = "Colossal", chance = 0.15, mult = 50, scale = 3.4, emoji = "🌋" },
+}
+Config.ColorMutationByKey = {}
+for _, m in ipairs(Config.ColorMutations) do
+	Config.ColorMutationByKey[m.key] = m
+end
+Config.SizeMutationByKey = {}
+for _, m in ipairs(Config.SizeMutations) do
+	Config.SizeMutationByKey[m.key] = m
+end
+
+-- Sorteia uma mutação da lista (da mais rara para a mais comum); devolve a key ou nil
+function Config.RollMutation(list, eggLevel)
+	local bonus = 1 + (tonumber(eggLevel) or 1) * Config.MutationLevelBonus
+	local r = math.random() * 100
+	for i = #list, 1, -1 do
+		r -= list[i].chance * bonus
+		if r <= 0 then
+			return list[i].key
+		end
+	end
+	return nil
+end
+
+-- Mutação de cor efetiva (o "golden" antigo da fusão conta como dourado)
+function Config.PetColorMutation(pet)
+	if not pet then
+		return nil
+	end
+	return Config.ColorMutationByKey[pet.m] or (pet.golden and Config.ColorMutationByKey.dourado) or nil
+end
+
+-- Multiplicador total do pet: cor * tamanho * (dourado da fusão, se também tiver outra cor)
+function Config.PetMult(pet)
+	if not pet then
+		return 1
+	end
+	local mult = 1
+	local color = Config.ColorMutationByKey[pet.m]
+	if color then
+		mult *= color.mult
+	end
+	if pet.golden then
+		mult *= Config.GoldenMult
+	end
+	local size = Config.SizeMutationByKey[pet.s]
+	if size then
+		mult *= size.mult
+	end
+	return mult
+end
+
+-- "<Tamanho> <Cor> <Nome>", ex.: "Gigante Neon Lobo"
+function Config.PetDisplayName(pet, def)
+	def = def or (pet and Config.Pets[pet.k])
+	local parts = {}
+	local size = pet and Config.SizeMutationByKey[pet.s]
+	if size then
+		table.insert(parts, size.name)
+	end
+	local color = Config.PetColorMutation(pet)
+	if color then
+		table.insert(parts, color.name)
+	end
+	table.insert(parts, def and def.name or "?")
+	return table.concat(parts, " ")
+end
+
 return Config
 ]]></string>
         </Properties>
@@ -1745,25 +1827,128 @@ local function applyGolden(model, root)
 end
 PetModels.ApplyGolden = applyGolden
 
+-- Mutações de cor/tamanho (Config.ColorMutations / Config.SizeMutations)
+local Config
+local function cfg()
+	if Config == nil then
+		local ok, result = pcall(require, script.Parent.Config)
+		Config = ok and result or false
+	end
+	return Config or nil
+end
+
+local function emitter(root, name, c1, c2, rate, size)
+	local e = Instance.new("ParticleEmitter")
+	e.Name = name
+	e.Color = ColorSequence.new(c1, c2)
+	e.LightEmission = 1
+	e.LightInfluence = 0
+	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.05), NumberSequenceKeypoint.new(0.3, size), NumberSequenceKeypoint.new(1, 0) })
+	e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 0.5) })
+	e.Lifetime = NumberRange.new(0.6, 1.4)
+	e.Rate = rate
+	e.Speed = NumberRange.new(0.8, 2.2)
+	e.SpreadAngle = Vector2.new(180, 180)
+	e.Rotation = NumberRange.new(0, 360)
+	e.Parent = root
+	return e
+end
+
+local function light(root, name, col, range, brightness)
+	local l = Instance.new("PointLight")
+	l.Name = name
+	l.Color = col
+	l.Range = range
+	l.Brightness = brightness
+	l.Shadows = false
+	l.Parent = root
+	return l
+end
+
+local function applyColorMutation(model, root, mut)
+	local i = 0
+	for _, p in ipairs(model:GetDescendants()) do
+		if p:IsA("BasePart") and not KEEP_COLOR[p.Name] then
+			i += 1
+			local _, _, v = p.Color:ToHSV()
+			if mut.rainbow then
+				p.Color = Color3.fromHSV((i * 0.13) % 1, 0.85, 1)
+				p:SetAttribute("RainbowOffset", (i * 0.13) % 1)
+			elseif mut.color2 then
+				-- neon: partes claras num tom, escuras no outro
+				p.Color = (v > 0.55) and mut.color2 or mut.color
+			elseif mut.key == "sombra" then
+				p.Color = mut.color:Lerp(p.Color, 0.12)
+			else
+				p.Color = p.Color:Lerp(mut.color, 0.7)
+			end
+			if mut.material and not (p.Material == NEON and mut.key == "sombra") then
+				p.Material = mut.material
+			end
+			if mut.transparency then
+				p.Transparency = math.max(p.Transparency, mut.transparency)
+				p.Reflectance = 0.35
+			end
+		end
+	end
+	local glow = mut.glow or mut.color2 or mut.color
+	light(root, "MutationLight", glow, 10, 1.4)
+	local c2 = mut.rainbow and Color3.fromRGB(80, 160, 255) or (mut.color2 or WHITE)
+	emitter(root, "MutationSparkle", glow, c2, 6 + math.min(mut.mult or 1, 60) * 0.3, 0.35)
+	model:SetAttribute("Mutation", mut.key)
+	if mut.rainbow then
+		model:SetAttribute("Rainbow", true)
+	end
+end
+
+-- size: key de Config.SizeMutations ou número (escala). Devolve a escala (1 = normal).
+function PetModels.ScaleOf(size)
+	if type(size) == "number" then
+		return size > 0 and size or 1
+	end
+	local c = cfg()
+	local m = c and c.SizeMutationByKey and c.SizeMutationByKey[size]
+	return m and m.scale or 1
+end
+
 -- def: entrada de Config.Pets (usa def.key; def.size sobrepõe o tamanho do catálogo)
--- opts (opcional): { golden = true }
+-- opts (opcional): { golden = true, mutation = "neon", size = "gigante" | 2.0 }
 function PetModels.Build(def, opts)
 	local model, root, spec = buildRaw(def)
 	weld(model, root)
 	applyRarity(spec, root)
-	if type(opts) == "table" and opts.golden then
+	if type(opts) ~= "table" then
+		return model
+	end
+	local c = cfg()
+	local mut = opts.mutation and c and c.ColorMutationByKey and c.ColorMutationByKey[opts.mutation]
+	if opts.golden or (mut and mut.key == "dourado") then
 		applyGolden(model, root)
+	end
+	if mut and mut.key ~= "dourado" then
+		applyColorMutation(model, root, mut)
+	elseif mut then
+		model:SetAttribute("Mutation", mut.key)
+	end
+	local scale = PetModels.ScaleOf(opts.size)
+	if scale ~= 1 then
+		model:ScaleTo(scale)
+		model:SetAttribute("SizeScale", scale)
+		if type(opts.size) == "string" then
+			model:SetAttribute("SizeMutation", opts.size)
+		end
 	end
 	return model
 end
 
 -- Distância (studs) do chão até o centro do Root (calculada pela geometria, em cache)
 local offsets = {}
-function PetModels.GroundOffset(def)
+function PetModels.GroundOffset(def, size)
+	local scale = PetModels.ScaleOf(size)
 	local spec = specOf(def)
 	local id = tostring(def.key or def.name) .. "|" .. tostring(def.size or spec.size)
 	if offsets[id] then
-		return offsets[id]
+		return offsets[id] * scale
 	end
 	local model, root = buildRaw(def)
 	local minY = math.huge
@@ -1777,7 +1962,7 @@ function PetModels.GroundOffset(def)
 	local off = root.Position.Y - minY
 	model:Destroy()
 	offsets[id] = off
-	return off
+	return off * scale
 end
 
 -- Spec do catálogo (plan, cores, rarity...) para quem precisar
@@ -2845,7 +3030,7 @@ local function defaultData()
 		Eggs = { ["1"] = true },
 		Egg = 1,
 		Growth = {},
-		Pets = {}, -- { { u = uid, k = petKey } }
+		Pets = {}, -- { { u = uid, k = petKey, golden?, m? = cor, s? = tamanho } }
 		Equipped = {}, -- { uid }
 		Index = {}, -- [petKey] = true
 		Rebirths = 0,
@@ -2933,6 +3118,8 @@ local function reconcile(data, template)
 		if type(pet) == "table" and Config.Pets[pet.k] and type(pet.u) == "number" and not uids[pet.u] then
 			uids[pet.u] = true
 			pet.golden = pet.golden == true or nil
+			pet.m = Config.ColorMutationByKey[pet.m] and pet.m or nil
+			pet.s = Config.SizeMutationByKey[pet.s] and pet.s or nil
 			maxUid = math.max(maxUid, pet.u)
 			table.insert(valid, pet)
 		end
@@ -3575,9 +3762,9 @@ local function isEquipped(data, uid)
 	return false
 end
 
--- Multiplicador do pet dourado (x3 renda e poder)
+-- Multiplicador do pet: dourado (fusão) * mutação de cor * mutação de tamanho
 local function goldenMult(pet)
-	return (pet and pet.golden) and (Config.GoldenMult or 3) or 1
+	return Config.PetMult(pet)
 end
 GameService.GoldenMult = goldenMult
 
@@ -3991,6 +4178,8 @@ local function updateEquippedAttribute(player, data)
 	player:SetAttribute("Following", follower and tostring(follower.u) or "")
 	player:SetAttribute("FollowingKey", follower and follower.k or "")
 	player:SetAttribute("FollowingGolden", follower ~= nil and follower.golden == true)
+	player:SetAttribute("FollowingMutation", follower and follower.m or "")
+	player:SetAttribute("FollowingSize", follower and follower.s or "")
 end
 
 -- [i] = true/false para cada zona (lista de teleporte do cliente)
@@ -4002,11 +4191,11 @@ local function zoneUnlockedList(data)
 	return list
 end
 
--- Pets para o cliente: { u, k, golden, cps } (cps com renascimento e dourado)
+-- Pets para o cliente: { u, k, golden, m, s, cps } (cps com renascimento e mutações)
 local function petsSnapshot(data)
 	local list = {}
 	for i, pet in ipairs(data.Pets) do
-		list[i] = { u = pet.u, k = pet.k, golden = pet.golden, cps = GameService.PetCPS(data, pet) }
+		list[i] = { u = pet.u, k = pet.k, golden = pet.golden, m = pet.m, s = pet.s, cps = GameService.PetCPS(data, pet) }
 	end
 	return list
 end
@@ -4321,7 +4510,9 @@ GameService.RollPet = rollPet
 local function givePet(player, data, key, eggIndex, level)
 	local uid = data.NextUid
 	data.NextUid += 1
-	table.insert(data.Pets, { u = uid, k = key })
+	local m = Config.RollMutation(Config.ColorMutations, level)
+	local sz = Config.RollMutation(Config.SizeMutations, level)
+	table.insert(data.Pets, { u = uid, k = key, m = m, s = sz })
 	local isNew = not data.Index[key]
 	data.Index[key] = true
 	data.TotalHatched += 1
@@ -4331,11 +4522,21 @@ local function givePet(player, data, key, eggIndex, level)
 	if data.Following == nil then
 		data.Following = uid
 	end
-	Remotes.Hatched:FireClient(player, key, isNew, eggIndex, level)
+	Remotes.Hatched:FireClient(player, key, isNew, eggIndex, level, m, sz)
 	local def = Config.Pets[key]
-	if Config.Rarities[def.rarity].rank >= 5 then
+	local pet = { k = key, m = m, s = sz }
+	local colorMut = Config.ColorMutationByKey[m]
+	local sizeMut = Config.SizeMutationByKey[sz]
+	-- aviso global: raridade alta, mutação de cor rara (sombra+) ou tamanho enorme+
+	local rareMutation = (colorMut and colorMut.mult >= 10) or (sizeMut and sizeMut.mult >= 15) or (colorMut and sizeMut)
+	if Config.Rarities[def.rarity].rank >= 5 or rareMutation then
+		local color = colorMut and colorMut.color or Config.Rarities[def.rarity].color
+		local tag = ""
+		if colorMut or sizeMut then
+			tag = (" (%s x%s)"):format((sizeMut and sizeMut.emoji or "") .. (colorMut and colorMut.emoji or ""), Format.Short(Config.PetMult(pet)))
+		end
 		for _, other in ipairs(Players:GetPlayers()) do
-			GameService.Notify(other, ("🌟 %s chocou um %s %s!"):format(player.DisplayName, def.rarity, def.name), Config.Rarities[def.rarity].color)
+			GameService.Notify(other, ("🌟 %s chocou um %s %s!%s"):format(player.DisplayName, def.rarity, Config.PetDisplayName(pet, def), tag), color)
 		end
 	end
 	return key, uid
@@ -4793,19 +4994,22 @@ function Actions.ClaimOffline(player, data)
 end
 
 -- Funde 3 pets iguais (não dourados) em 1 pet dourado da mesma espécie
-function Actions.FusePets(player, data, petKey)
+function Actions.FusePets(player, data, petKey, mKey, sKey)
 	if type(petKey) ~= "string" or not Config.Pets[petKey] then
 		return false
 	end
+	-- mesma espécie E mesmas mutações (cor/tamanho); nil = sem mutação
+	mKey = Config.ColorMutationByKey[mKey] and mKey or nil
+	sKey = Config.SizeMutationByKey[sKey] and sKey or nil
 	local need = Config.FuseCount or 3
 	local candidates = {}
 	for _, pet in ipairs(data.Pets) do
-		if pet.k == petKey and not pet.golden then
+		if pet.k == petKey and not pet.golden and pet.m == mKey and pet.s == sKey then
 			table.insert(candidates, pet)
 		end
 	end
 	if #candidates < need then
-		return false, ("⭐ Precisa de %d %s (não dourados) para fundir."):format(need, Config.Pets[petKey].name)
+		return false, ("⭐ Precisa de %d %s iguais (não dourados) para fundir."):format(need, Config.PetDisplayName({ k = petKey, m = mKey, s = sKey }))
 	end
 	-- prefere gastar os que não estão seguindo nem equipados
 	local function weight(pet)
@@ -4844,7 +5048,7 @@ function Actions.FusePets(player, data, petKey)
 	end
 	local uid = data.NextUid
 	data.NextUid += 1
-	table.insert(data.Pets, { u = uid, k = petKey, golden = true })
+	table.insert(data.Pets, { u = uid, k = petKey, golden = true, m = mKey, s = sKey })
 	if wasFollowed then
 		data.Following = uid
 	end
@@ -4982,16 +5186,16 @@ end
 function GameService.Init(services)
 	S = services
 
-	Remotes.Action.OnServerInvoke = function(player, action, arg, arg2)
+	Remotes.Action.OnServerInvoke = function(player, action, arg, arg2, arg3)
 		local handler = Actions[action]
 		local data = S.Data.Get(player)
 		if type(action) ~= "string" or not handler or not data then
 			return false
 		end
-		if not validArg(arg) or not validArg(arg2) then
+		if not validArg(arg) or not validArg(arg2) or not validArg(arg3) then
 			return false
 		end
-		local ok, message = handler(player, data, arg, arg2)
+		local ok, message = handler(player, data, arg, arg2, arg3)
 		if message then
 			GameService.Notify(player, message, ok and GREEN or Color3.fromRGB(255, 120, 120))
 		end
@@ -8258,10 +8462,10 @@ end
 ----------------------------------------------------------------------
 -- Pets farmando no cercado (modelos do servidor passeando devagar)
 ----------------------------------------------------------------------
-local function randomPenPos(plot, def)
+local function randomPenPos(plot, def, size)
 	local f = plot.penFloor
 	local hx, hz = f.Size.X / 2 - 3, f.Size.Z / 2 - 2.5
-	local p = f.CFrame * CFrame.new((math.random() * 2 - 1) * hx, f.Size.Y / 2 + PetModels.GroundOffset(def), (math.random() * 2 - 1) * hz)
+	local p = f.CFrame * CFrame.new((math.random() * 2 - 1) * hx, f.Size.Y / 2 + PetModels.GroundOffset(def, size), (math.random() * 2 - 1) * hz)
 	return p.Position
 end
 
@@ -8287,7 +8491,7 @@ local function addPenPet(plot, pet, cpsText)
 	if not def then
 		return
 	end
-	local ok, model = pcall(PetModels.Build, def, { golden = pet.golden })
+	local ok, model = pcall(PetModels.Build, def, { golden = pet.golden, mutation = pet.m, size = pet.s })
 	if not ok or not model or not model.PrimaryPart then
 		return
 	end
@@ -8308,13 +8512,14 @@ local function addPenPet(plot, pet, cpsText)
 		end
 	end
 	root.Anchored = true
-	local start = randomPenPos(plot, def)
+	local scale = PetModels.ScaleOf(pet.s)
+	local start = randomPenPos(plot, def, pet.s)
 	model:PivotTo(CFrame.lookAt(start, start + Vector3.new(math.random() - 0.5, 0, math.random() - 0.5 + 0.01)))
 
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "FarmGui"
 	gui.Size = UDim2.fromOffset(70, 20)
-	gui.StudsOffsetWorldSpace = Vector3.new(0, 2.6 * (def.size or 1) + 0.8, 0)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, 2.6 * (def.size or 1) * scale + 0.8, 0)
 	gui.MaxDistance = 35
 	gui.LightInfluence = 0
 	gui.Parent = root
@@ -8326,6 +8531,8 @@ local function addPenPet(plot, pet, cpsText)
 		model = model,
 		root = root,
 		def = def,
+		size = pet.s,
+		sig = tostring(pet.golden) .. "|" .. tostring(pet.m) .. "|" .. tostring(pet.s),
 		label = text,
 		nextMove = os.clock() + math.random() * 3,
 	}
@@ -8353,7 +8560,7 @@ local function refreshPenPets(plot, data)
 		wanted[key] = true
 		local text = "+$" .. Format.Short(cps) .. "/s"
 		local entry = plot.penPets[key]
-		if entry and entry.def ~= def then
+		if entry and (entry.def ~= def or entry.sig ~= tostring(pet.golden) .. "|" .. tostring(pet.m) .. "|" .. tostring(pet.s)) then
 			removePenPet(plot, key)
 			entry = nil
 		end
@@ -8375,7 +8582,7 @@ local function wanderStep(plot, now)
 	for _, entry in pairs(plot.penPets) do
 		if now >= entry.nextMove and entry.root.Parent then
 			local from = entry.root.Position
-			local target = randomPenPos(plot, entry.def)
+			local target = randomPenPos(plot, entry.def, entry.size)
 			local duration = math.max(0.6, (target - from).Magnitude / PET_WALK)
 			local flat = Vector3.new(target.X, from.Y, target.Z)
 			local facing = ((flat - from).Magnitude > 0.1) and CFrame.lookAt(from, flat) or entry.root.CFrame
@@ -11199,8 +11406,8 @@ Remotes.Notify.OnClientEvent:Connect(function(text, color)
 	UI.Toast(text, color)
 end)
 
-Remotes.Hatched.OnClientEvent:Connect(function(petKey, isNew, eggIndex)
-	task.spawn(UI.PlayHatch, petKey, isNew, eggIndex)
+Remotes.Hatched.OnClientEvent:Connect(function(petKey, isNew, eggIndex, level, mutationInfo)
+	task.spawn(UI.PlayHatch, petKey, isNew, eggIndex, mutationInfo)
 end)
 
 Remotes.Effect.OnClientEvent:Connect(function(kind, position, amount)
@@ -11231,6 +11438,7 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local PetModels = require(Shared.PetModels)
+local Widgets = require(script.Parent:WaitForChild("Widgets"))
 
 local PetFollow = {}
 
@@ -11296,13 +11504,10 @@ local function isGoldenPet(pet)
 	return type(pet) == "table" and (pet.golden == true or pet.g == true or pet.gold == true)
 end
 
--- O pet seguido é dourado (fusão)? Atributo "FollowingGolden" do servidor; senão procura
--- o uid de "Following" nos pets do snapshot local.
-local function followGolden(player)
-	local attr = player:GetAttribute("FollowingGolden")
-	if type(attr) == "boolean" then
-		return attr
-	end
+-- Info do pet seguido: { golden, m, s }. Jogador local: pelo uid no snapshot.
+-- Outros: atributos "FollowingGolden"/"FollowingMutation"/"FollowingSize" (se o servidor marcar).
+local function followInfo(player)
+	local info = {}
 	if player == Players.LocalPlayer and localData and type(localData.Pets) == "table" then
 		local following = player:GetAttribute("Following")
 		if following == nil then
@@ -11311,35 +11516,42 @@ local function followGolden(player)
 		if following ~= nil and following ~= "" then
 			for _, pet in ipairs(localData.Pets) do
 				if tostring(pet.u) == tostring(following) then
-					return isGoldenPet(pet)
+					return { golden = isGoldenPet(pet), m = pet.m, s = pet.s }
 				end
 			end
 		end
 	end
-	return false
+	info.golden = player:GetAttribute("FollowingGolden") == true
+	local m, sz = player:GetAttribute("FollowingMutation"), player:GetAttribute("FollowingSize")
+	info.m = (type(m) == "string" and m ~= "") and m or nil
+	info.s = (type(sz) == "string" and sz ~= "") and sz or nil
+	return info
 end
 
 local function rebuild(player)
 	local key = followKey(player) or ""
-	local golden = key ~= "" and followGolden(player) or false
+	local info = key ~= "" and followInfo(player) or {}
+	local sig = key .. "|" .. tostring(info.golden) .. "|" .. tostring(info.m) .. "|" .. tostring(info.s)
 	local entry = followers[player]
-	if entry and entry.key == key and entry.golden == golden then
+	if entry and entry.sig == sig then
 		return
 	end
 	clearPlayer(player)
-	entry = { key = key, golden = golden, pets = {} }
+	entry = { key = key, sig = sig, pets = {} }
 	followers[player] = entry
 	local def = key ~= "" and Config.Pets[key] or nil
 	if def then
 		-- só entra no workspace depois de posicionado (senão aparece na origem do mapa
 		-- enquanto o personagem do dono ainda não carregou)
-		local model = PetModels.Build(def, { golden = golden })
-		table.insert(entry.pets, { model = model, def = def, cf = nil, phase = math.random() * 6 })
+		local model = PetModels.Build(def, Widgets.petOpts(info) or { golden = info.golden })
+		local scale = Widgets.sizeScale(info.s)
+		table.insert(entry.pets, { model = model, def = def, scale = scale, cf = nil, phase = math.random() * 6 })
+		Widgets.trackRainbow(model)
 	end
 end
 
 local function watch(player)
-	for _, attr in ipairs({ "Following", "FollowingPet", "FollowingKey", "FollowingGolden", "EquippedPets" }) do
+	for _, attr in ipairs({ "Following", "FollowingPet", "FollowingKey", "FollowingGolden", "FollowingMutation", "FollowingSize", "EquippedPets" }) do
 		player:GetAttributeChangedSignal(attr):Connect(function()
 			rebuild(player)
 		end)
@@ -11360,6 +11572,23 @@ function PetFollow.Init()
 	end
 	Players.PlayerAdded:Connect(watch)
 	Players.PlayerRemoving:Connect(clearPlayer)
+
+	-- pets do cercado (servidor) com mutação arco-íris: anima a cor aqui no cliente
+	local function checkRainbow(inst)
+		if inst:IsA("Model") then
+			task.defer(function()
+				if inst.Parent and inst:GetAttribute("Rainbow") then
+					Widgets.trackRainbow(inst)
+				end
+			end)
+		end
+	end
+	for _, d in ipairs(workspace:GetDescendants()) do
+		if d:IsA("Model") and d:GetAttribute("Rainbow") then
+			Widgets.trackRainbow(d)
+		end
+	end
+	workspace.DescendantAdded:Connect(checkRainbow)
 
 	-- snapshot do jogador local: resolve o uid de "Following" para a chave do pet
 	local ok, Remotes = pcall(require, Shared.Remotes)
@@ -11386,9 +11615,9 @@ function PetFollow.Init()
 				local groundY = base.Position.Y - (humanoid and (humanoid.HipHeight + root.Size.Y / 2) or 3)
 				local alpha = 1 - math.exp(-dt * 8)
 				for _, pet in ipairs(entry.pets) do
-					local target = flat * CFrame.new(OFFSET)
+					local target = flat * CFrame.new(OFFSET * math.max(1, pet.scale or 1))
 					local hop = moving and math.abs(math.sin(t * 10 + pet.phase)) * 1.2 or math.sin(t * 2 + pet.phase) * 0.25 + 0.25
-					local y = groundY + PetModels.GroundOffset(pet.def) + hop
+					local y = groundY + PetModels.GroundOffset(pet.def) * (pet.scale or 1) + hop
 					if pet.def.shape == "dragon" or pet.def.shape == "star" or (pet.def.shape == "bird" and pet.def.glow) then
 						y += 3 + math.sin(t * 2 + pet.phase) * 0.5 -- voadores
 					end
@@ -12489,14 +12718,15 @@ end
 -- Ações
 ----------------------------------------------------------------------
 local busy = false
-local function action(name, arg)
+local function action(name, ...)
+	local args = table.pack(...)
 	if busy then
 		return
 	end
 	busy = true
 	task.spawn(function()
 		pcall(function()
-			Remotes.Action:InvokeServer(name, arg)
+			Remotes.Action:InvokeServer(name, table.unpack(args, 1, args.n))
 		end)
 		busy = false
 	end)
@@ -13068,6 +13298,10 @@ local function petIncome(pet, mult)
 		return tonumber(pet.cps)
 	end
 	local def = Config.Pets[pet.k]
+	local mut = Widgets.mutationMult(pet)
+	if pet.m ~= nil or pet.s ~= nil or type(Config.PetMult) == "function" then
+		return (def and tonumber(def.cps) or 0) * (mult or 1) * mut
+	end
 	return (def and tonumber(def.cps) or 0) * (mult or 1) * (isGoldenPet(pet) and goldenMult() or 1)
 end
 
@@ -13087,13 +13321,20 @@ local function petCard(parent, def, order, opts)
 		new("UIStroke", { Thickness = golden and 5.5 or 4.5, Color = strokeColor, LineJoinMode = Enum.LineJoinMode.Round, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }),
 		Widgets.gradient(golden and Color3.fromRGB(255, 250, 215) or Color3.fromRGB(255, 255, 255), bottom),
 	})
-	local vf = Widgets.petViewport(def, { Size = UDim2.new(1, -10, 0, 82), Position = UDim2.fromOffset(5, 4), Parent = card, golden = golden })
+	local vf = Widgets.petViewport(def, { Size = UDim2.new(1, -10, 0, 82), Position = UDim2.fromOffset(5, 4), Parent = card, golden = golden, pet = opts.pet })
 	if opts.hidden then
 		vf.ImageColor3 = Color3.new(0, 0, 0)
 	end
-	local nameText = opts.hidden and "???" or ((golden and "⭐ " or "") .. def.name)
-	label({ Size = UDim2.new(1, -8, 0, 22), Position = UDim2.fromOffset(4, 86), Text = nameText, TextColor3 = golden and Color3.fromRGB(255, 225, 90) or Color3.new(1, 1, 1), StrokeThickness = 2.5, Parent = card })
-	if golden then
+	local tags = (not opts.hidden and opts.pet) and Widgets.mutationTags(opts.pet) or {}
+	local nameText = opts.hidden and "???" or ((golden and "⭐ " or "") .. (opts.pet and Widgets.petDisplayName(opts.pet, def) or def.name))
+	local nameColor = (#tags > 0 and tags[#tags].color) or (golden and Color3.fromRGB(255, 225, 90)) or Color3.new(1, 1, 1)
+	label({ Size = UDim2.new(1, -8, 0, 22), Position = UDim2.fromOffset(4, 86), Text = nameText, TextColor3 = nameColor, StrokeThickness = 2.5, Parent = card })
+	-- etiquetas de mutação (tamanho / cor) no topo do cartão
+	for i, tag in ipairs(tags) do
+		local pill = label({ Size = UDim2.new(1, -40, 0, 16), Position = UDim2.new(1, -4, 0, 4 + (i - 1) * 17), AnchorPoint = Vector2.new(1, 0), Text = tag.text, TextColor3 = tag.color, TextXAlignment = Enum.TextXAlignment.Right, StrokeThickness = 2, ZIndex = 3, Parent = card })
+		pill.TextScaled = true
+	end
+	if golden and #tags == 0 then
 		-- estrela dourada no canto direito
 		label({ Size = UDim2.fromOffset(30, 30), Position = UDim2.new(1, -4, 0, 2), AnchorPoint = Vector2.new(1, 0), Text = "⭐", StrokeThickness = 0, Parent = card })
 	end
@@ -13107,6 +13348,8 @@ local function petCard(parent, def, order, opts)
 	return card
 end
 
+local petFilterMutated = false -- filtro: só pets com mutação
+local PURPLE_F = Color3.fromRGB(170, 90, 230)
 local function buildPets()
 	local panel = panels.Pets
 	clear(panel.grid)
@@ -13132,7 +13375,16 @@ local function buildPets()
 	Widgets.setButtonColor(panel.deleteButton, deleteMode and RED or GRAY)
 	panel.deleteButton.Label.Text = deleteMode and "Liberando..." or "Liberar"
 
-	local list = table.clone(pets)
+	local list = {}
+	for _, p in ipairs(pets) do
+		if not petFilterMutated or p.m ~= nil or p.s ~= nil or isGoldenPet(p) then
+			table.insert(list, p)
+		end
+	end
+	if panel.filterButton then
+		panel.filterButton.Label.Text = petFilterMutated and "Mutados" or "Todos"
+		Widgets.setButtonColor(panel.filterButton, petFilterMutated and PURPLE_F or BLUE)
+	end
 	local function rank(p)
 		if newMode then
 			return (isFollowing(p.u) and 2 or 0) + (inPen[tostring(p.u)] and 1 or 0)
@@ -13151,20 +13403,24 @@ local function buildPets()
 		return tostring(a.u) < tostring(b.u)
 	end)
 	-- quantos NÃO dourados de cada espécie (3 iguais = fusão)
+	local function fuseId(p)
+		return tostring(p.k) .. "|" .. tostring(p.m) .. "|" .. tostring(p.s)
+	end
 	local plainCount = {}
 	for _, p in ipairs(pets) do
 		if not isGoldenPet(p) then
-			plainCount[p.k] = (plainCount[p.k] or 0) + 1
+			plainCount[fuseId(p)] = (plainCount[fuseId(p)] or 0) + 1
 		end
 	end
 	local fuseShown = {}
 	local anyFuse = false
 	-- botão "Fundir (3→⭐)": só no primeiro cartão comum de cada espécie com 3 ou mais
 	local function addFuse(card, pet, bottomOffset)
-		if isGoldenPet(pet) or fuseShown[pet.k] or (plainCount[pet.k] or 0) < 3 then
+		local id = fuseId(pet)
+		if isGoldenPet(pet) or fuseShown[id] or (plainCount[id] or 0) < (Config.FuseCount or 3) then
 			return
 		end
-		fuseShown[pet.k] = true
+		fuseShown[id] = true
 		anyFuse = true
 		local fuse = button({
 			Name = "Fuse",
@@ -13183,7 +13439,7 @@ local function buildPets()
 			if deleteMode then
 				action("DeletePet", pet.u)
 			else
-				action("FusePets", pet.k)
+				action("FusePets", pet.k, pet.m, pet.s)
 			end
 		end)
 	end
@@ -13210,6 +13466,7 @@ local function buildPets()
 					subtitle = subtitle,
 					badge = following and "👣" or (farming and "🏡" or nil),
 					golden = golden,
+					pet = pet,
 				})
 				addFuse(card, pet, 39)
 				card.MouseButton1Click:Connect(function()
@@ -13245,6 +13502,7 @@ local function buildPets()
 					subtitle = income,
 					badge = equipped and "✅" or nil,
 					golden = golden,
+					pet = pet,
 				})
 				addFuse(card, pet, 5)
 				card.MouseButton1Click:Connect(function()
@@ -13266,7 +13524,14 @@ end
 
 local function createPets()
 	local panel = makePanel("Pets", "🐾 Seus Pets", ORANGE)
-	panel.info = label({ Size = UDim2.new(1, -350, 0, 32), Position = UDim2.fromOffset(4, 7), Text = "", TextXAlignment = Enum.TextXAlignment.Left, StrokeThickness = 3, Parent = panel.body })
+	panel.info = label({ Size = UDim2.new(1, -490, 0, 32), Position = UDim2.fromOffset(4, 7), Text = "", TextXAlignment = Enum.TextXAlignment.Left, StrokeThickness = 3, Parent = panel.body })
+	-- filtro (Todos / Mutados); a lista já vem ordenada por $/s
+	local filter = button({ Text = "Todos", Icon = "✨", Color = BLUE, Size = UDim2.fromOffset(134, 46), Position = UDim2.new(1, -346, 0, 0), AnchorPoint = Vector2.new(1, 0), Parent = panel.body })
+	filter.MouseButton1Click:Connect(function()
+		petFilterMutated = not petFilterMutated
+		buildPets()
+	end)
+	panel.filterButton = filter
 	local best = button({ Text = "Melhores", Icon = "⭐", Color = GREEN, Size = UDim2.fromOffset(176, 46), Position = UDim2.new(1, -164, 0, 0), AnchorPoint = Vector2.new(1, 0), Parent = panel.body })
 	best.MouseButton1Click:Connect(function()
 		action("EquipBest")
@@ -15247,6 +15512,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local PetModels = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("PetModels"))
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 
 local Widgets = {}
 
@@ -15520,6 +15786,140 @@ function Widgets.progressBar(props)
 	return bar, set
 end
 
+
+----------------------------------------------------------------------
+-- Mutações (cor: pet.m, tamanho: pet.s). Tudo com nil-guard na Config.
+----------------------------------------------------------------------
+local function findMut(list, key)
+	if type(list) ~= "table" or key == nil or key == "" then
+		return nil
+	end
+	for _, m in ipairs(list) do
+		if type(m) == "table" and m.key == key then
+			return m
+		end
+	end
+	return nil
+end
+
+-- pet: {k, golden, m, s} (ou mutationInfo {m, s}). Dourado da fusão conta como "dourado".
+function Widgets.mutationOf(pet)
+	if type(pet) ~= "table" then
+		return nil, nil
+	end
+	local m = pet.m
+	if m == nil and (pet.golden == true or pet.g == true or pet.gold == true) then
+		m = "dourado"
+	end
+	return findMut(Config.ColorMutations, m), findMut(Config.SizeMutations, pet.s)
+end
+
+function Widgets.sizeScale(sizeKey)
+	local sd = findMut(Config.SizeMutations, sizeKey)
+	return sd and tonumber(sd.scale) or 1
+end
+
+local SIZE_ICON = { grande = "🐘", gigante = "🦣", enorme = "🦖", colossal = "🗿" }
+local function mutColor(md, fallback)
+	return (md and typeof(md.color) == "Color3") and md.color or fallback
+end
+-- Lista de etiquetas { {text, color}, ... } para cartões e chocar
+function Widgets.mutationTags(pet)
+	local cd, sd = Widgets.mutationOf(pet)
+	local tags = {}
+	if sd then
+		table.insert(tags, { text = (SIZE_ICON[sd.key] or "📏") .. " " .. string.upper(sd.name or sd.key), color = Color3.fromRGB(255, 170, 60) })
+	end
+	if cd then
+		local c = mutColor(cd, Color3.fromRGB(255, 220, 90))
+		if cd.key == "arcoiris" then
+			c = Color3.fromRGB(255, 120, 220)
+		end
+		table.insert(tags, { text = "✨ " .. string.upper(cd.name or cd.key), color = c })
+	end
+	return tags
+end
+
+-- Multiplicador total das mutações (usa Config.PetMult se existir)
+function Widgets.mutationMult(pet)
+	if type(Config.PetMult) == "function" then
+		local ok, v = pcall(Config.PetMult, pet)
+		if ok and tonumber(v) then
+			return tonumber(v)
+		end
+	end
+	local cd, sd = Widgets.mutationOf(pet)
+	return (cd and tonumber(cd.mult) or 1) * (sd and tonumber(sd.mult) or 1)
+end
+
+-- Nome exibido: "<Tamanho> <Cor> <Nome>"
+function Widgets.petDisplayName(pet, def)
+	if type(Config.PetDisplayName) == "function" then
+		local ok, v = pcall(Config.PetDisplayName, pet, def)
+		if ok and type(v) == "string" and v ~= "" then
+			return v
+		end
+	end
+	local cd, sd = Widgets.mutationOf(pet)
+	local parts = {}
+	if sd then
+		table.insert(parts, sd.name or sd.key)
+	end
+	if cd then
+		table.insert(parts, cd.name or cd.key)
+	end
+	table.insert(parts, def and def.name or "?")
+	return table.concat(parts, " ")
+end
+
+-- opts para PetModels.Build a partir do pet
+function Widgets.petOpts(pet)
+	if type(pet) ~= "table" then
+		return nil
+	end
+	local golden = pet.golden == true or pet.g == true or pet.gold == true
+	if not golden and pet.m == nil and pet.s == nil then
+		return nil
+	end
+	return { golden = golden, mutation = pet.m, size = pet.s }
+end
+
+-- Cor do arco-íris no tempo t
+function Widgets.rainbowColor(t, offset)
+	return Color3.fromHSV(((t or os.clock()) * 0.25 + (offset or 0)) % 1, 0.85, 1)
+end
+
+-- Anima (sem script por pet) as partes de modelos com atributo "Rainbow"
+local rainbowModels = {} -- removidos no Destroying
+local rainbowConn
+function Widgets.trackRainbow(model)
+	if not model or not model:GetAttribute("Rainbow") then
+		return
+	end
+	local parts = {}
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("BasePart") and d.Transparency < 1 and select(3, d.Color:ToHSV()) > 0.2 and not d:GetAttribute("NoTint") and not string.find(d.Name, "Eye") then
+			table.insert(parts, d)
+		end
+	end
+	if rainbowModels[model] == nil then
+		model.Destroying:Connect(function()
+			rainbowModels[model] = nil
+		end)
+	end
+	rainbowModels[model] = parts
+	if not rainbowConn then
+		rainbowConn = game:GetService("RunService").RenderStepped:Connect(function()
+			local t = os.clock()
+			for _, ps in pairs(rainbowModels) do
+				for i, p in ipairs(ps) do
+					p.Color = Widgets.rainbowColor(t, i * 0.07)
+				end
+			end
+		end)
+	end
+end
+
 -- ViewportFrame mostrando um pet (ou um ovo).
 function Widgets.petViewport(def, props)
 	local vf = new("ViewportFrame", {
@@ -15532,11 +15932,15 @@ function Widgets.petViewport(def, props)
 		LightDirection = Vector3.new(-1, -1, 1),
 		Parent = props.Parent,
 	})
-	-- props.golden: pet dourado (fusão); PetModels.Build ignora opts em versões antigas
-	local model = PetModels.Build(def, props.golden and { golden = true } or nil)
+	-- props.pet: {golden, m, s} (mutações); props.golden: legado (fusão)
+	local opts = Widgets.petOpts(props.pet) or (props.golden and { golden = true } or nil)
+	local model = PetModels.Build(def, opts)
 	model.Parent = vf
+	Widgets.trackRainbow(model)
 	local camera = new("Camera", { FieldOfView = 40, Parent = vf })
-	local s = def.size or 1
+	-- maiores aparecem um pouco maiores no cartão, mas sem sair do quadro
+	local sc = opts and Widgets.sizeScale(opts.size) or 1
+	local s = (def.size or 1) * (sc > 1 and sc ^ 0.8 or 1)
 	local dist = 7.5 * s
 	camera.CFrame = CFrame.lookAt(Vector3.new(dist * 0.45, dist * 0.3, -dist), Vector3.new(0, 0.2 * s, 0))
 	vf.CurrentCamera = camera

@@ -45,9 +45,9 @@ local function isEquipped(data, uid)
 	return false
 end
 
--- Multiplicador do pet dourado (x3 renda e poder)
+-- Multiplicador do pet: dourado (fusão) * mutação de cor * mutação de tamanho
 local function goldenMult(pet)
-	return (pet and pet.golden) and (Config.GoldenMult or 3) or 1
+	return Config.PetMult(pet)
 end
 GameService.GoldenMult = goldenMult
 
@@ -461,6 +461,8 @@ local function updateEquippedAttribute(player, data)
 	player:SetAttribute("Following", follower and tostring(follower.u) or "")
 	player:SetAttribute("FollowingKey", follower and follower.k or "")
 	player:SetAttribute("FollowingGolden", follower ~= nil and follower.golden == true)
+	player:SetAttribute("FollowingMutation", follower and follower.m or "")
+	player:SetAttribute("FollowingSize", follower and follower.s or "")
 end
 
 -- [i] = true/false para cada zona (lista de teleporte do cliente)
@@ -472,11 +474,11 @@ local function zoneUnlockedList(data)
 	return list
 end
 
--- Pets para o cliente: { u, k, golden, cps } (cps com renascimento e dourado)
+-- Pets para o cliente: { u, k, golden, m, s, cps } (cps com renascimento e mutações)
 local function petsSnapshot(data)
 	local list = {}
 	for i, pet in ipairs(data.Pets) do
-		list[i] = { u = pet.u, k = pet.k, golden = pet.golden, cps = GameService.PetCPS(data, pet) }
+		list[i] = { u = pet.u, k = pet.k, golden = pet.golden, m = pet.m, s = pet.s, cps = GameService.PetCPS(data, pet) }
 	end
 	return list
 end
@@ -791,7 +793,9 @@ GameService.RollPet = rollPet
 local function givePet(player, data, key, eggIndex, level)
 	local uid = data.NextUid
 	data.NextUid += 1
-	table.insert(data.Pets, { u = uid, k = key })
+	local m = Config.RollMutation(Config.ColorMutations, level)
+	local sz = Config.RollMutation(Config.SizeMutations, level)
+	table.insert(data.Pets, { u = uid, k = key, m = m, s = sz })
 	local isNew = not data.Index[key]
 	data.Index[key] = true
 	data.TotalHatched += 1
@@ -801,11 +805,21 @@ local function givePet(player, data, key, eggIndex, level)
 	if data.Following == nil then
 		data.Following = uid
 	end
-	Remotes.Hatched:FireClient(player, key, isNew, eggIndex, level)
+	Remotes.Hatched:FireClient(player, key, isNew, eggIndex, level, m, sz)
 	local def = Config.Pets[key]
-	if Config.Rarities[def.rarity].rank >= 5 then
+	local pet = { k = key, m = m, s = sz }
+	local colorMut = Config.ColorMutationByKey[m]
+	local sizeMut = Config.SizeMutationByKey[sz]
+	-- aviso global: raridade alta, mutação de cor rara (sombra+) ou tamanho enorme+
+	local rareMutation = (colorMut and colorMut.mult >= 10) or (sizeMut and sizeMut.mult >= 15) or (colorMut and sizeMut)
+	if Config.Rarities[def.rarity].rank >= 5 or rareMutation then
+		local color = colorMut and colorMut.color or Config.Rarities[def.rarity].color
+		local tag = ""
+		if colorMut or sizeMut then
+			tag = (" (%s x%s)"):format((sizeMut and sizeMut.emoji or "") .. (colorMut and colorMut.emoji or ""), Format.Short(Config.PetMult(pet)))
+		end
 		for _, other in ipairs(Players:GetPlayers()) do
-			GameService.Notify(other, ("🌟 %s chocou um %s %s!"):format(player.DisplayName, def.rarity, def.name), Config.Rarities[def.rarity].color)
+			GameService.Notify(other, ("🌟 %s chocou um %s %s!%s"):format(player.DisplayName, def.rarity, Config.PetDisplayName(pet, def), tag), color)
 		end
 	end
 	return key, uid
@@ -1263,19 +1277,22 @@ function Actions.ClaimOffline(player, data)
 end
 
 -- Funde 3 pets iguais (não dourados) em 1 pet dourado da mesma espécie
-function Actions.FusePets(player, data, petKey)
+function Actions.FusePets(player, data, petKey, mKey, sKey)
 	if type(petKey) ~= "string" or not Config.Pets[petKey] then
 		return false
 	end
+	-- mesma espécie E mesmas mutações (cor/tamanho); nil = sem mutação
+	mKey = Config.ColorMutationByKey[mKey] and mKey or nil
+	sKey = Config.SizeMutationByKey[sKey] and sKey or nil
 	local need = Config.FuseCount or 3
 	local candidates = {}
 	for _, pet in ipairs(data.Pets) do
-		if pet.k == petKey and not pet.golden then
+		if pet.k == petKey and not pet.golden and pet.m == mKey and pet.s == sKey then
 			table.insert(candidates, pet)
 		end
 	end
 	if #candidates < need then
-		return false, ("⭐ Precisa de %d %s (não dourados) para fundir."):format(need, Config.Pets[petKey].name)
+		return false, ("⭐ Precisa de %d %s iguais (não dourados) para fundir."):format(need, Config.PetDisplayName({ k = petKey, m = mKey, s = sKey }))
 	end
 	-- prefere gastar os que não estão seguindo nem equipados
 	local function weight(pet)
@@ -1314,7 +1331,7 @@ function Actions.FusePets(player, data, petKey)
 	end
 	local uid = data.NextUid
 	data.NextUid += 1
-	table.insert(data.Pets, { u = uid, k = petKey, golden = true })
+	table.insert(data.Pets, { u = uid, k = petKey, golden = true, m = mKey, s = sKey })
 	if wasFollowed then
 		data.Following = uid
 	end
@@ -1452,16 +1469,16 @@ end
 function GameService.Init(services)
 	S = services
 
-	Remotes.Action.OnServerInvoke = function(player, action, arg, arg2)
+	Remotes.Action.OnServerInvoke = function(player, action, arg, arg2, arg3)
 		local handler = Actions[action]
 		local data = S.Data.Get(player)
 		if type(action) ~= "string" or not handler or not data then
 			return false
 		end
-		if not validArg(arg) or not validArg(arg2) then
+		if not validArg(arg) or not validArg(arg2) or not validArg(arg3) then
 			return false
 		end
-		local ok, message = handler(player, data, arg, arg2)
+		local ok, message = handler(player, data, arg, arg2, arg3)
 		if message then
 			GameService.Notify(player, message, ok and GREEN or Color3.fromRGB(255, 120, 120))
 		end

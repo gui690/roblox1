@@ -597,14 +597,15 @@ end
 -- Ações
 ----------------------------------------------------------------------
 local busy = false
-local function action(name, arg)
+local function action(name, ...)
+	local args = table.pack(...)
 	if busy then
 		return
 	end
 	busy = true
 	task.spawn(function()
 		pcall(function()
-			Remotes.Action:InvokeServer(name, arg)
+			Remotes.Action:InvokeServer(name, table.unpack(args, 1, args.n))
 		end)
 		busy = false
 	end)
@@ -1176,6 +1177,10 @@ local function petIncome(pet, mult)
 		return tonumber(pet.cps)
 	end
 	local def = Config.Pets[pet.k]
+	local mut = Widgets.mutationMult(pet)
+	if pet.m ~= nil or pet.s ~= nil or type(Config.PetMult) == "function" then
+		return (def and tonumber(def.cps) or 0) * (mult or 1) * mut
+	end
 	return (def and tonumber(def.cps) or 0) * (mult or 1) * (isGoldenPet(pet) and goldenMult() or 1)
 end
 
@@ -1195,13 +1200,20 @@ local function petCard(parent, def, order, opts)
 		new("UIStroke", { Thickness = golden and 5.5 or 4.5, Color = strokeColor, LineJoinMode = Enum.LineJoinMode.Round, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }),
 		Widgets.gradient(golden and Color3.fromRGB(255, 250, 215) or Color3.fromRGB(255, 255, 255), bottom),
 	})
-	local vf = Widgets.petViewport(def, { Size = UDim2.new(1, -10, 0, 82), Position = UDim2.fromOffset(5, 4), Parent = card, golden = golden })
+	local vf = Widgets.petViewport(def, { Size = UDim2.new(1, -10, 0, 82), Position = UDim2.fromOffset(5, 4), Parent = card, golden = golden, pet = opts.pet })
 	if opts.hidden then
 		vf.ImageColor3 = Color3.new(0, 0, 0)
 	end
-	local nameText = opts.hidden and "???" or ((golden and "⭐ " or "") .. def.name)
-	label({ Size = UDim2.new(1, -8, 0, 22), Position = UDim2.fromOffset(4, 86), Text = nameText, TextColor3 = golden and Color3.fromRGB(255, 225, 90) or Color3.new(1, 1, 1), StrokeThickness = 2.5, Parent = card })
-	if golden then
+	local tags = (not opts.hidden and opts.pet) and Widgets.mutationTags(opts.pet) or {}
+	local nameText = opts.hidden and "???" or ((golden and "⭐ " or "") .. (opts.pet and Widgets.petDisplayName(opts.pet, def) or def.name))
+	local nameColor = (#tags > 0 and tags[#tags].color) or (golden and Color3.fromRGB(255, 225, 90)) or Color3.new(1, 1, 1)
+	label({ Size = UDim2.new(1, -8, 0, 22), Position = UDim2.fromOffset(4, 86), Text = nameText, TextColor3 = nameColor, StrokeThickness = 2.5, Parent = card })
+	-- etiquetas de mutação (tamanho / cor) no topo do cartão
+	for i, tag in ipairs(tags) do
+		local pill = label({ Size = UDim2.new(1, -40, 0, 16), Position = UDim2.new(1, -4, 0, 4 + (i - 1) * 17), AnchorPoint = Vector2.new(1, 0), Text = tag.text, TextColor3 = tag.color, TextXAlignment = Enum.TextXAlignment.Right, StrokeThickness = 2, ZIndex = 3, Parent = card })
+		pill.TextScaled = true
+	end
+	if golden and #tags == 0 then
 		-- estrela dourada no canto direito
 		label({ Size = UDim2.fromOffset(30, 30), Position = UDim2.new(1, -4, 0, 2), AnchorPoint = Vector2.new(1, 0), Text = "⭐", StrokeThickness = 0, Parent = card })
 	end
@@ -1215,6 +1227,8 @@ local function petCard(parent, def, order, opts)
 	return card
 end
 
+local petFilterMutated = false -- filtro: só pets com mutação
+local PURPLE_F = Color3.fromRGB(170, 90, 230)
 local function buildPets()
 	local panel = panels.Pets
 	clear(panel.grid)
@@ -1240,7 +1254,16 @@ local function buildPets()
 	Widgets.setButtonColor(panel.deleteButton, deleteMode and RED or GRAY)
 	panel.deleteButton.Label.Text = deleteMode and "Liberando..." or "Liberar"
 
-	local list = table.clone(pets)
+	local list = {}
+	for _, p in ipairs(pets) do
+		if not petFilterMutated or p.m ~= nil or p.s ~= nil or isGoldenPet(p) then
+			table.insert(list, p)
+		end
+	end
+	if panel.filterButton then
+		panel.filterButton.Label.Text = petFilterMutated and "Mutados" or "Todos"
+		Widgets.setButtonColor(panel.filterButton, petFilterMutated and PURPLE_F or BLUE)
+	end
 	local function rank(p)
 		if newMode then
 			return (isFollowing(p.u) and 2 or 0) + (inPen[tostring(p.u)] and 1 or 0)
@@ -1259,20 +1282,24 @@ local function buildPets()
 		return tostring(a.u) < tostring(b.u)
 	end)
 	-- quantos NÃO dourados de cada espécie (3 iguais = fusão)
+	local function fuseId(p)
+		return tostring(p.k) .. "|" .. tostring(p.m) .. "|" .. tostring(p.s)
+	end
 	local plainCount = {}
 	for _, p in ipairs(pets) do
 		if not isGoldenPet(p) then
-			plainCount[p.k] = (plainCount[p.k] or 0) + 1
+			plainCount[fuseId(p)] = (plainCount[fuseId(p)] or 0) + 1
 		end
 	end
 	local fuseShown = {}
 	local anyFuse = false
 	-- botão "Fundir (3→⭐)": só no primeiro cartão comum de cada espécie com 3 ou mais
 	local function addFuse(card, pet, bottomOffset)
-		if isGoldenPet(pet) or fuseShown[pet.k] or (plainCount[pet.k] or 0) < 3 then
+		local id = fuseId(pet)
+		if isGoldenPet(pet) or fuseShown[id] or (plainCount[id] or 0) < (Config.FuseCount or 3) then
 			return
 		end
-		fuseShown[pet.k] = true
+		fuseShown[id] = true
 		anyFuse = true
 		local fuse = button({
 			Name = "Fuse",
@@ -1291,7 +1318,7 @@ local function buildPets()
 			if deleteMode then
 				action("DeletePet", pet.u)
 			else
-				action("FusePets", pet.k)
+				action("FusePets", pet.k, pet.m, pet.s)
 			end
 		end)
 	end
@@ -1318,6 +1345,7 @@ local function buildPets()
 					subtitle = subtitle,
 					badge = following and "👣" or (farming and "🏡" or nil),
 					golden = golden,
+					pet = pet,
 				})
 				addFuse(card, pet, 39)
 				card.MouseButton1Click:Connect(function()
@@ -1353,6 +1381,7 @@ local function buildPets()
 					subtitle = income,
 					badge = equipped and "✅" or nil,
 					golden = golden,
+					pet = pet,
 				})
 				addFuse(card, pet, 5)
 				card.MouseButton1Click:Connect(function()
@@ -1374,7 +1403,14 @@ end
 
 local function createPets()
 	local panel = makePanel("Pets", "🐾 Seus Pets", ORANGE)
-	panel.info = label({ Size = UDim2.new(1, -350, 0, 32), Position = UDim2.fromOffset(4, 7), Text = "", TextXAlignment = Enum.TextXAlignment.Left, StrokeThickness = 3, Parent = panel.body })
+	panel.info = label({ Size = UDim2.new(1, -490, 0, 32), Position = UDim2.fromOffset(4, 7), Text = "", TextXAlignment = Enum.TextXAlignment.Left, StrokeThickness = 3, Parent = panel.body })
+	-- filtro (Todos / Mutados); a lista já vem ordenada por $/s
+	local filter = button({ Text = "Todos", Icon = "✨", Color = BLUE, Size = UDim2.fromOffset(134, 46), Position = UDim2.new(1, -346, 0, 0), AnchorPoint = Vector2.new(1, 0), Parent = panel.body })
+	filter.MouseButton1Click:Connect(function()
+		petFilterMutated = not petFilterMutated
+		buildPets()
+	end)
+	panel.filterButton = filter
 	local best = button({ Text = "Melhores", Icon = "⭐", Color = GREEN, Size = UDim2.fromOffset(176, 46), Position = UDim2.new(1, -164, 0, 0), AnchorPoint = Vector2.new(1, 0), Parent = panel.body })
 	best.MouseButton1Click:Connect(function()
 		action("EquipBest")

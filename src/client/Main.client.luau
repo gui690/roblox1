@@ -31,8 +31,8 @@ Remotes.Notify.OnClientEvent:Connect(function(text, color)
 	UI.Toast(text, color)
 end)
 
-Remotes.Hatched.OnClientEvent:Connect(function(petKey, isNew, eggIndex)
-	task.spawn(UI.PlayHatch, petKey, isNew, eggIndex)
+Remotes.Hatched.OnClientEvent:Connect(function(petKey, isNew, eggIndex, level, mutationInfo)
+	task.spawn(UI.PlayHatch, petKey, isNew, eggIndex, mutationInfo)
 end)
 
 Remotes.Effect.OnClientEvent:Connect(function(kind, position, amount)

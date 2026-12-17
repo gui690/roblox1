@@ -1503,10 +1503,10 @@ end
 ----------------------------------------------------------------------
 -- Pets farmando no cercado (modelos do servidor passeando devagar)
 ----------------------------------------------------------------------
-local function randomPenPos(plot, def)
+local function randomPenPos(plot, def, size)
 	local f = plot.penFloor
 	local hx, hz = f.Size.X / 2 - 3, f.Size.Z / 2 - 2.5
-	local p = f.CFrame * CFrame.new((math.random() * 2 - 1) * hx, f.Size.Y / 2 + PetModels.GroundOffset(def), (math.random() * 2 - 1) * hz)
+	local p = f.CFrame * CFrame.new((math.random() * 2 - 1) * hx, f.Size.Y / 2 + PetModels.GroundOffset(def, size), (math.random() * 2 - 1) * hz)
 	return p.Position
 end
 
@@ -1532,7 +1532,7 @@ local function addPenPet(plot, pet, cpsText)
 	if not def then
 		return
 	end
-	local ok, model = pcall(PetModels.Build, def, { golden = pet.golden })
+	local ok, model = pcall(PetModels.Build, def, { golden = pet.golden, mutation = pet.m, size = pet.s })
 	if not ok or not model or not model.PrimaryPart then
 		return
 	end
@@ -1553,13 +1553,14 @@ local function addPenPet(plot, pet, cpsText)
 		end
 	end
 	root.Anchored = true
-	local start = randomPenPos(plot, def)
+	local scale = PetModels.ScaleOf(pet.s)
+	local start = randomPenPos(plot, def, pet.s)
 	model:PivotTo(CFrame.lookAt(start, start + Vector3.new(math.random() - 0.5, 0, math.random() - 0.5 + 0.01)))
 
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "FarmGui"
 	gui.Size = UDim2.fromOffset(70, 20)
-	gui.StudsOffsetWorldSpace = Vector3.new(0, 2.6 * (def.size or 1) + 0.8, 0)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, 2.6 * (def.size or 1) * scale + 0.8, 0)
 	gui.MaxDistance = 35
 	gui.LightInfluence = 0
 	gui.Parent = root
@@ -1571,6 +1572,8 @@ local function addPenPet(plot, pet, cpsText)
 		model = model,
 		root = root,
 		def = def,
+		size = pet.s,
+		sig = tostring(pet.golden) .. "|" .. tostring(pet.m) .. "|" .. tostring(pet.s),
 		label = text,
 		nextMove = os.clock() + math.random() * 3,
 	}
@@ -1598,7 +1601,7 @@ local function refreshPenPets(plot, data)
 		wanted[key] = true
 		local text = "+$" .. Format.Short(cps) .. "/s"
 		local entry = plot.penPets[key]
-		if entry and entry.def ~= def then
+		if entry and (entry.def ~= def or entry.sig ~= tostring(pet.golden) .. "|" .. tostring(pet.m) .. "|" .. tostring(pet.s)) then
 			removePenPet(plot, key)
 			entry = nil
 		end
@@ -1620,7 +1623,7 @@ local function wanderStep(plot, now)
 	for _, entry in pairs(plot.penPets) do
 		if now >= entry.nextMove and entry.root.Parent then
 			local from = entry.root.Position
-			local target = randomPenPos(plot, entry.def)
+			local target = randomPenPos(plot, entry.def, entry.size)
 			local duration = math.max(0.6, (target - from).Magnitude / PET_WALK)
 			local flat = Vector3.new(target.X, from.Y, target.Z)
 			local facing = ((flat - from).Magnitude > 0.1) and CFrame.lookAt(from, flat) or entry.root.CFrame

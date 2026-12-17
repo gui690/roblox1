@@ -556,4 +556,86 @@ Config.Daily = {
 	{ coins = 400000, eggLevel = 10 },
 }
 
+-- MUTAÇÕES (sorteadas ao chocar; cor e tamanho são independentes e multiplicam renda e poder)
+-- chance em %; o nível do ovo aumenta a chance: chance * (1 + nível * MutationLevelBonus)
+Config.MutationLevelBonus = 0.08
+Config.ColorMutations = {
+	{ key = "dourado", name = "Dourado", chance = 4, mult = 3, color = Color3.fromRGB(255, 200, 40), material = Enum.Material.Foil, emoji = "✨" },
+	{ key = "cristal", name = "Cristal", chance = 1.5, mult = 6, color = Color3.fromRGB(120, 235, 255), material = Enum.Material.Glass, transparency = 0.25, emoji = "💎" },
+	{ key = "sombra", name = "Sombra", chance = 0.8, mult = 10, color = Color3.fromRGB(25, 15, 35), material = Enum.Material.SmoothPlastic, glow = Color3.fromRGB(170, 60, 255), emoji = "🌑" },
+	{ key = "neon", name = "Neon", chance = 0.4, mult = 20, color = Color3.fromRGB(255, 60, 200), color2 = Color3.fromRGB(40, 240, 255), material = Enum.Material.Neon, emoji = "⚡" },
+	{ key = "arcoiris", name = "Arco-íris", chance = 0.1, mult = 60, color = Color3.fromRGB(255, 80, 80), material = Enum.Material.Neon, rainbow = true, emoji = "🌈" },
+}
+Config.SizeMutations = {
+	{ key = "grande", name = "Grande", chance = 10, mult = 2, scale = 1.4, emoji = "🐘" },
+	{ key = "gigante", name = "Gigante", chance = 3, mult = 5, scale = 1.9, emoji = "🦣" },
+	{ key = "enorme", name = "Enorme", chance = 0.8, mult = 15, scale = 2.6, emoji = "🏔️" },
+	{ key = "colossal", name = "Colossal", chance = 0.15, mult = 50, scale = 3.4, emoji = "🌋" },
+}
+Config.ColorMutationByKey = {}
+for _, m in ipairs(Config.ColorMutations) do
+	Config.ColorMutationByKey[m.key] = m
+end
+Config.SizeMutationByKey = {}
+for _, m in ipairs(Config.SizeMutations) do
+	Config.SizeMutationByKey[m.key] = m
+end
+
+-- Sorteia uma mutação da lista (da mais rara para a mais comum); devolve a key ou nil
+function Config.RollMutation(list, eggLevel)
+	local bonus = 1 + (tonumber(eggLevel) or 1) * Config.MutationLevelBonus
+	local r = math.random() * 100
+	for i = #list, 1, -1 do
+		r -= list[i].chance * bonus
+		if r <= 0 then
+			return list[i].key
+		end
+	end
+	return nil
+end
+
+-- Mutação de cor efetiva (o "golden" antigo da fusão conta como dourado)
+function Config.PetColorMutation(pet)
+	if not pet then
+		return nil
+	end
+	return Config.ColorMutationByKey[pet.m] or (pet.golden and Config.ColorMutationByKey.dourado) or nil
+end
+
+-- Multiplicador total do pet: cor * tamanho * (dourado da fusão, se também tiver outra cor)
+function Config.PetMult(pet)
+	if not pet then
+		return 1
+	end
+	local mult = 1
+	local color = Config.ColorMutationByKey[pet.m]
+	if color then
+		mult *= color.mult
+	end
+	if pet.golden then
+		mult *= Config.GoldenMult
+	end
+	local size = Config.SizeMutationByKey[pet.s]
+	if size then
+		mult *= size.mult
+	end
+	return mult
+end
+
+-- "<Tamanho> <Cor> <Nome>", ex.: "Gigante Neon Lobo"
+function Config.PetDisplayName(pet, def)
+	def = def or (pet and Config.Pets[pet.k])
+	local parts = {}
+	local size = pet and Config.SizeMutationByKey[pet.s]
+	if size then
+		table.insert(parts, size.name)
+	end
+	local color = Config.PetColorMutation(pet)
+	if color then
+		table.insert(parts, color.name)
+	end
+	table.insert(parts, def and def.name or "?")
+	return table.concat(parts, " ")
+end
+
 return Config

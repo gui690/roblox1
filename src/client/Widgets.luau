@@ -5,6 +5,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local PetModels = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("PetModels"))
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 
 local Widgets = {}
 
@@ -278,6 +279,140 @@ function Widgets.progressBar(props)
 	return bar, set
 end
 
+
+----------------------------------------------------------------------
+-- Mutações (cor: pet.m, tamanho: pet.s). Tudo com nil-guard na Config.
+----------------------------------------------------------------------
+local function findMut(list, key)
+	if type(list) ~= "table" or key == nil or key == "" then
+		return nil
+	end
+	for _, m in ipairs(list) do
+		if type(m) == "table" and m.key == key then
+			return m
+		end
+	end
+	return nil
+end
+
+-- pet: {k, golden, m, s} (ou mutationInfo {m, s}). Dourado da fusão conta como "dourado".
+function Widgets.mutationOf(pet)
+	if type(pet) ~= "table" then
+		return nil, nil
+	end
+	local m = pet.m
+	if m == nil and (pet.golden == true or pet.g == true or pet.gold == true) then
+		m = "dourado"
+	end
+	return findMut(Config.ColorMutations, m), findMut(Config.SizeMutations, pet.s)
+end
+
+function Widgets.sizeScale(sizeKey)
+	local sd = findMut(Config.SizeMutations, sizeKey)
+	return sd and tonumber(sd.scale) or 1
+end
+
+local SIZE_ICON = { grande = "🐘", gigante = "🦣", enorme = "🦖", colossal = "🗿" }
+local function mutColor(md, fallback)
+	return (md and typeof(md.color) == "Color3") and md.color or fallback
+end
+-- Lista de etiquetas { {text, color}, ... } para cartões e chocar
+function Widgets.mutationTags(pet)
+	local cd, sd = Widgets.mutationOf(pet)
+	local tags = {}
+	if sd then
+		table.insert(tags, { text = (SIZE_ICON[sd.key] or "📏") .. " " .. string.upper(sd.name or sd.key), color = Color3.fromRGB(255, 170, 60) })
+	end
+	if cd then
+		local c = mutColor(cd, Color3.fromRGB(255, 220, 90))
+		if cd.key == "arcoiris" then
+			c = Color3.fromRGB(255, 120, 220)
+		end
+		table.insert(tags, { text = "✨ " .. string.upper(cd.name or cd.key), color = c })
+	end
+	return tags
+end
+
+-- Multiplicador total das mutações (usa Config.PetMult se existir)
+function Widgets.mutationMult(pet)
+	if type(Config.PetMult) == "function" then
+		local ok, v = pcall(Config.PetMult, pet)
+		if ok and tonumber(v) then
+			return tonumber(v)
+		end
+	end
+	local cd, sd = Widgets.mutationOf(pet)
+	return (cd and tonumber(cd.mult) or 1) * (sd and tonumber(sd.mult) or 1)
+end
+
+-- Nome exibido: "<Tamanho> <Cor> <Nome>"
+function Widgets.petDisplayName(pet, def)
+	if type(Config.PetDisplayName) == "function" then
+		local ok, v = pcall(Config.PetDisplayName, pet, def)
+		if ok and type(v) == "string" and v ~= "" then
+			return v
+		end
+	end
+	local cd, sd = Widgets.mutationOf(pet)
+	local parts = {}
+	if sd then
+		table.insert(parts, sd.name or sd.key)
+	end
+	if cd then
+		table.insert(parts, cd.name or cd.key)
+	end
+	table.insert(parts, def and def.name or "?")
+	return table.concat(parts, " ")
+end
+
+-- opts para PetModels.Build a partir do pet
+function Widgets.petOpts(pet)
+	if type(pet) ~= "table" then
+		return nil
+	end
+	local golden = pet.golden == true or pet.g == true or pet.gold == true
+	if not golden and pet.m == nil and pet.s == nil then
+		return nil
+	end
+	return { golden = golden, mutation = pet.m, size = pet.s }
+end
+
+-- Cor do arco-íris no tempo t
+function Widgets.rainbowColor(t, offset)
+	return Color3.fromHSV(((t or os.clock()) * 0.25 + (offset or 0)) % 1, 0.85, 1)
+end
+
+-- Anima (sem script por pet) as partes de modelos com atributo "Rainbow"
+local rainbowModels = {} -- removidos no Destroying
+local rainbowConn
+function Widgets.trackRainbow(model)
+	if not model or not model:GetAttribute("Rainbow") then
+		return
+	end
+	local parts = {}
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("BasePart") and d.Transparency < 1 and select(3, d.Color:ToHSV()) > 0.2 and not d:GetAttribute("NoTint") and not string.find(d.Name, "Eye") then
+			table.insert(parts, d)
+		end
+	end
+	if rainbowModels[model] == nil then
+		model.Destroying:Connect(function()
+			rainbowModels[model] = nil
+		end)
+	end
+	rainbowModels[model] = parts
+	if not rainbowConn then
+		rainbowConn = game:GetService("RunService").RenderStepped:Connect(function()
+			local t = os.clock()
+			for _, ps in pairs(rainbowModels) do
+				for i, p in ipairs(ps) do
+					p.Color = Widgets.rainbowColor(t, i * 0.07)
+				end
+			end
+		end)
+	end
+end
+
 -- ViewportFrame mostrando um pet (ou um ovo).
 function Widgets.petViewport(def, props)
 	local vf = new("ViewportFrame", {
@@ -290,11 +425,15 @@ function Widgets.petViewport(def, props)
 		LightDirection = Vector3.new(-1, -1, 1),
 		Parent = props.Parent,
 	})
-	-- props.golden: pet dourado (fusão); PetModels.Build ignora opts em versões antigas
-	local model = PetModels.Build(def, props.golden and { golden = true } or nil)
+	-- props.pet: {golden, m, s} (mutações); props.golden: legado (fusão)
+	local opts = Widgets.petOpts(props.pet) or (props.golden and { golden = true } or nil)
+	local model = PetModels.Build(def, opts)
 	model.Parent = vf
+	Widgets.trackRainbow(model)
 	local camera = new("Camera", { FieldOfView = 40, Parent = vf })
-	local s = def.size or 1
+	-- maiores aparecem um pouco maiores no cartão, mas sem sair do quadro
+	local sc = opts and Widgets.sizeScale(opts.size) or 1
+	local s = (def.size or 1) * (sc > 1 and sc ^ 0.8 or 1)
 	local dist = 7.5 * s
 	camera.CFrame = CFrame.lookAt(Vector3.new(dist * 0.45, dist * 0.3, -dist), Vector3.new(0, 0.2 * s, 0))
 	vf.CurrentCamera = camera

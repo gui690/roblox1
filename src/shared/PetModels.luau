@@ -597,25 +597,128 @@ local function applyGolden(model, root)
 end
 PetModels.ApplyGolden = applyGolden
 
+-- Mutações de cor/tamanho (Config.ColorMutations / Config.SizeMutations)
+local Config
+local function cfg()
+	if Config == nil then
+		local ok, result = pcall(require, script.Parent.Config)
+		Config = ok and result or false
+	end
+	return Config or nil
+end
+
+local function emitter(root, name, c1, c2, rate, size)
+	local e = Instance.new("ParticleEmitter")
+	e.Name = name
+	e.Color = ColorSequence.new(c1, c2)
+	e.LightEmission = 1
+	e.LightInfluence = 0
+	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.05), NumberSequenceKeypoint.new(0.3, size), NumberSequenceKeypoint.new(1, 0) })
+	e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 0.5) })
+	e.Lifetime = NumberRange.new(0.6, 1.4)
+	e.Rate = rate
+	e.Speed = NumberRange.new(0.8, 2.2)
+	e.SpreadAngle = Vector2.new(180, 180)
+	e.Rotation = NumberRange.new(0, 360)
+	e.Parent = root
+	return e
+end
+
+local function light(root, name, col, range, brightness)
+	local l = Instance.new("PointLight")
+	l.Name = name
+	l.Color = col
+	l.Range = range
+	l.Brightness = brightness
+	l.Shadows = false
+	l.Parent = root
+	return l
+end
+
+local function applyColorMutation(model, root, mut)
+	local i = 0
+	for _, p in ipairs(model:GetDescendants()) do
+		if p:IsA("BasePart") and not KEEP_COLOR[p.Name] then
+			i += 1
+			local _, _, v = p.Color:ToHSV()
+			if mut.rainbow then
+				p.Color = Color3.fromHSV((i * 0.13) % 1, 0.85, 1)
+				p:SetAttribute("RainbowOffset", (i * 0.13) % 1)
+			elseif mut.color2 then
+				-- neon: partes claras num tom, escuras no outro
+				p.Color = (v > 0.55) and mut.color2 or mut.color
+			elseif mut.key == "sombra" then
+				p.Color = mut.color:Lerp(p.Color, 0.12)
+			else
+				p.Color = p.Color:Lerp(mut.color, 0.7)
+			end
+			if mut.material and not (p.Material == NEON and mut.key == "sombra") then
+				p.Material = mut.material
+			end
+			if mut.transparency then
+				p.Transparency = math.max(p.Transparency, mut.transparency)
+				p.Reflectance = 0.35
+			end
+		end
+	end
+	local glow = mut.glow or mut.color2 or mut.color
+	light(root, "MutationLight", glow, 10, 1.4)
+	local c2 = mut.rainbow and Color3.fromRGB(80, 160, 255) or (mut.color2 or WHITE)
+	emitter(root, "MutationSparkle", glow, c2, 6 + math.min(mut.mult or 1, 60) * 0.3, 0.35)
+	model:SetAttribute("Mutation", mut.key)
+	if mut.rainbow then
+		model:SetAttribute("Rainbow", true)
+	end
+end
+
+-- size: key de Config.SizeMutations ou número (escala). Devolve a escala (1 = normal).
+function PetModels.ScaleOf(size)
+	if type(size) == "number" then
+		return size > 0 and size or 1
+	end
+	local c = cfg()
+	local m = c and c.SizeMutationByKey and c.SizeMutationByKey[size]
+	return m and m.scale or 1
+end
+
 -- def: entrada de Config.Pets (usa def.key; def.size sobrepõe o tamanho do catálogo)
--- opts (opcional): { golden = true }
+-- opts (opcional): { golden = true, mutation = "neon", size = "gigante" | 2.0 }
 function PetModels.Build(def, opts)
 	local model, root, spec = buildRaw(def)
 	weld(model, root)
 	applyRarity(spec, root)
-	if type(opts) == "table" and opts.golden then
+	if type(opts) ~= "table" then
+		return model
+	end
+	local c = cfg()
+	local mut = opts.mutation and c and c.ColorMutationByKey and c.ColorMutationByKey[opts.mutation]
+	if opts.golden or (mut and mut.key == "dourado") then
 		applyGolden(model, root)
+	end
+	if mut and mut.key ~= "dourado" then
+		applyColorMutation(model, root, mut)
+	elseif mut then
+		model:SetAttribute("Mutation", mut.key)
+	end
+	local scale = PetModels.ScaleOf(opts.size)
+	if scale ~= 1 then
+		model:ScaleTo(scale)
+		model:SetAttribute("SizeScale", scale)
+		if type(opts.size) == "string" then
+			model:SetAttribute("SizeMutation", opts.size)
+		end
 	end
 	return model
 end
 
 -- Distância (studs) do chão até o centro do Root (calculada pela geometria, em cache)
 local offsets = {}
-function PetModels.GroundOffset(def)
+function PetModels.GroundOffset(def, size)
+	local scale = PetModels.ScaleOf(size)
 	local spec = specOf(def)
 	local id = tostring(def.key or def.name) .. "|" .. tostring(def.size or spec.size)
 	if offsets[id] then
-		return offsets[id]
+		return offsets[id] * scale
 	end
 	local model, root = buildRaw(def)
 	local minY = math.huge
@@ -629,7 +732,7 @@ function PetModels.GroundOffset(def)
 	local off = root.Position.Y - minY
 	model:Destroy()
 	offsets[id] = off
-	return off
+	return off * scale
 end
 
 -- Spec do catálogo (plan, cores, rarity...) para quem precisar

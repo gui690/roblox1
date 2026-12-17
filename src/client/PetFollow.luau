@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local PetModels = require(Shared.PetModels)
+local Widgets = require(script.Parent:WaitForChild("Widgets"))
 
 local PetFollow = {}
 
@@ -73,13 +74,10 @@ local function isGoldenPet(pet)
 	return type(pet) == "table" and (pet.golden == true or pet.g == true or pet.gold == true)
 end
 
--- O pet seguido é dourado (fusão)? Atributo "FollowingGolden" do servidor; senão procura
--- o uid de "Following" nos pets do snapshot local.
-local function followGolden(player)
-	local attr = player:GetAttribute("FollowingGolden")
-	if type(attr) == "boolean" then
-		return attr
-	end
+-- Info do pet seguido: { golden, m, s }. Jogador local: pelo uid no snapshot.
+-- Outros: atributos "FollowingGolden"/"FollowingMutation"/"FollowingSize" (se o servidor marcar).
+local function followInfo(player)
+	local info = {}
 	if player == Players.LocalPlayer and localData and type(localData.Pets) == "table" then
 		local following = player:GetAttribute("Following")
 		if following == nil then
@@ -88,35 +86,42 @@ local function followGolden(player)
 		if following ~= nil and following ~= "" then
 			for _, pet in ipairs(localData.Pets) do
 				if tostring(pet.u) == tostring(following) then
-					return isGoldenPet(pet)
+					return { golden = isGoldenPet(pet), m = pet.m, s = pet.s }
 				end
 			end
 		end
 	end
-	return false
+	info.golden = player:GetAttribute("FollowingGolden") == true
+	local m, sz = player:GetAttribute("FollowingMutation"), player:GetAttribute("FollowingSize")
+	info.m = (type(m) == "string" and m ~= "") and m or nil
+	info.s = (type(sz) == "string" and sz ~= "") and sz or nil
+	return info
 end
 
 local function rebuild(player)
 	local key = followKey(player) or ""
-	local golden = key ~= "" and followGolden(player) or false
+	local info = key ~= "" and followInfo(player) or {}
+	local sig = key .. "|" .. tostring(info.golden) .. "|" .. tostring(info.m) .. "|" .. tostring(info.s)
 	local entry = followers[player]
-	if entry and entry.key == key and entry.golden == golden then
+	if entry and entry.sig == sig then
 		return
 	end
 	clearPlayer(player)
-	entry = { key = key, golden = golden, pets = {} }
+	entry = { key = key, sig = sig, pets = {} }
 	followers[player] = entry
 	local def = key ~= "" and Config.Pets[key] or nil
 	if def then
 		-- só entra no workspace depois de posicionado (senão aparece na origem do mapa
 		-- enquanto o personagem do dono ainda não carregou)
-		local model = PetModels.Build(def, { golden = golden })
-		table.insert(entry.pets, { model = model, def = def, cf = nil, phase = math.random() * 6 })
+		local model = PetModels.Build(def, Widgets.petOpts(info) or { golden = info.golden })
+		local scale = Widgets.sizeScale(info.s)
+		table.insert(entry.pets, { model = model, def = def, scale = scale, cf = nil, phase = math.random() * 6 })
+		Widgets.trackRainbow(model)
 	end
 end
 
 local function watch(player)
-	for _, attr in ipairs({ "Following", "FollowingPet", "FollowingKey", "FollowingGolden", "EquippedPets" }) do
+	for _, attr in ipairs({ "Following", "FollowingPet", "FollowingKey", "FollowingGolden", "FollowingMutation", "FollowingSize", "EquippedPets" }) do
 		player:GetAttributeChangedSignal(attr):Connect(function()
 			rebuild(player)
 		end)
@@ -137,6 +142,23 @@ function PetFollow.Init()
 	end
 	Players.PlayerAdded:Connect(watch)
 	Players.PlayerRemoving:Connect(clearPlayer)
+
+	-- pets do cercado (servidor) com mutação arco-íris: anima a cor aqui no cliente
+	local function checkRainbow(inst)
+		if inst:IsA("Model") then
+			task.defer(function()
+				if inst.Parent and inst:GetAttribute("Rainbow") then
+					Widgets.trackRainbow(inst)
+				end
+			end)
+		end
+	end
+	for _, d in ipairs(workspace:GetDescendants()) do
+		if d:IsA("Model") and d:GetAttribute("Rainbow") then
+			Widgets.trackRainbow(d)
+		end
+	end
+	workspace.DescendantAdded:Connect(checkRainbow)
 
 	-- snapshot do jogador local: resolve o uid de "Following" para a chave do pet
 	local ok, Remotes = pcall(require, Shared.Remotes)
@@ -163,9 +185,9 @@ function PetFollow.Init()
 				local groundY = base.Position.Y - (humanoid and (humanoid.HipHeight + root.Size.Y / 2) or 3)
 				local alpha = 1 - math.exp(-dt * 8)
 				for _, pet in ipairs(entry.pets) do
-					local target = flat * CFrame.new(OFFSET)
+					local target = flat * CFrame.new(OFFSET * math.max(1, pet.scale or 1))
 					local hop = moving and math.abs(math.sin(t * 10 + pet.phase)) * 1.2 or math.sin(t * 2 + pet.phase) * 0.25 + 0.25
-					local y = groundY + PetModels.GroundOffset(pet.def) + hop
+					local y = groundY + PetModels.GroundOffset(pet.def) * (pet.scale or 1) + hop
 					if pet.def.shape == "dragon" or pet.def.shape == "star" or (pet.def.shape == "bird" and pet.def.glow) then
 						y += 3 + math.sin(t * 2 + pet.phase) * 0.5 -- voadores
 					end

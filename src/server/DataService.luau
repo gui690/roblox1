@@ -26,7 +26,7 @@ local function defaultData()
 		Eggs = { ["1"] = true },
 		Egg = 1,
 		Growth = {},
-		Pets = {}, -- { { u = uid, k = petKey } }
+		Pets = {}, -- { { u = uid, k = petKey, golden?, m? = cor, s? = tamanho } }
 		Equipped = {}, -- { uid }
 		Index = {}, -- [petKey] = true
 		Rebirths = 0,
@@ -114,6 +114,8 @@ local function reconcile(data, template)
 		if type(pet) == "table" and Config.Pets[pet.k] and type(pet.u) == "number" and not uids[pet.u] then
 			uids[pet.u] = true
 			pet.golden = pet.golden == true or nil
+			pet.m = Config.ColorMutationByKey[pet.m] and pet.m or nil
+			pet.s = Config.SizeMutationByKey[pet.s] and pet.s or nil
 			maxUid = math.max(maxUid, pet.u)
 			table.insert(valid, pet)
 		end
