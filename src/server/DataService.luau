@@ -39,7 +39,14 @@ local function defaultData()
 		TrainProgress = 0, -- Força ganha desde o nível atual do treino
 		Speed = 0, -- ⚡ Velocidade (sobe na esteira)
 		TreadLevel = 1, -- nível da Esteira
-		TreadProgress = 0, -- Velocidade ganha desde o nível atual da esteira
+		TreadProgress = 0, -- (obsoleto: a esteira agora é comprada com moedas)
+		NestEgg = nil, -- { egg = índice em Config.Eggs, points = número } (criado no reconcile)
+		EggInv = {}, -- { { id = "e12", egg = 1, tier = 3, luck = 0 }, ... }
+		Incubators = {}, -- [tostring(slot)] = { id, egg, tier, luck, startedAt = os.time(), duration }
+		PenLevel = 1, -- nível do cercado (chocadeiras e pets farmando)
+		Following = nil, -- uid do pet que acompanha o jogador
+		NextEggId = 1,
+		BossScareSeen = false, -- já viu o "jumpscare" do boss?
 	}
 end
 
@@ -121,10 +128,23 @@ local function reconcile(data, template)
 		data.TreadLevel = 1
 	end
 	data.TreadLevel = math.clamp(math.floor(data.TreadLevel), 1, maxTread)
-	-- zonas acompanham a Força (o cliente ainda lê data.Zones)
+	-- Migração única: zonas que o jogador já tinha antes da Velocidade ser exigida
+	-- continuam abertas (ganha a Velocidade mínima delas).
+	if not data.ZoneSpeedGranted then
+		data.ZoneSpeedGranted = true
+		if Config.ZoneSpeed and type(data.Zones) == "table" then
+			for i, speedNeed in ipairs(Config.ZoneSpeed) do
+				if data.Zones[tostring(i)] and data.Speed < speedNeed then
+					data.Speed = speedNeed
+				end
+			end
+		end
+	end
+	-- zonas acompanham a Força E a Velocidade (o cliente ainda lê data.Zones)
 	if Config.ZoneStrength then
 		for i, need in ipairs(Config.ZoneStrength) do
-			if data.Strength >= need then
+			local speedNeed = (Config.ZoneSpeed and Config.ZoneSpeed[i]) or 0
+			if data.Strength >= need and data.Speed >= speedNeed then
 				data.Zones[tostring(i)] = true
 			end
 		end
@@ -133,6 +153,79 @@ local function reconcile(data, template)
 	data.Eggs["1"] = true
 	if not data.Eggs[tostring(data.Egg)] then
 		data.Egg = 1
+	end
+
+	-- Ovo do ninho (sistema sem limite). Saves antigos: o crescimento do ovo
+	-- selecionado (Growth) vira pontos (crescimento / valor da fruta da zona).
+	if type(data.NestEgg) ~= "table" or not Config.Eggs[data.NestEgg.egg] then
+		local points = 0
+		if type(data.Growth) == "table" then
+			local old = tonumber(data.Growth[tostring(data.Egg)]) or 0
+			local egg = Config.Eggs[data.Egg]
+			if old > 0 and egg then
+				points = old / (egg.unit or 1)
+			end
+		end
+		data.NestEgg = { egg = data.Egg, points = points }
+		data.Growth = {}
+	end
+	if type(data.NestEgg.points) ~= "number" or data.NestEgg.points ~= data.NestEgg.points or data.NestEgg.points < 0 or data.NestEgg.points == math.huge then
+		data.NestEgg.points = 0
+	end
+
+	local maxPen = Config.Pen and #Config.Pen.levels or 1
+	if type(data.PenLevel) ~= "number" or data.PenLevel ~= data.PenLevel then
+		data.PenLevel = 1
+	end
+	data.PenLevel = math.clamp(math.floor(data.PenLevel), 1, maxPen)
+
+	if type(data.NextEggId) ~= "number" or data.NextEggId < 1 then
+		data.NextEggId = 1
+	end
+	local function eggEntry(e)
+		return type(e) == "table" and Config.Eggs[e.egg] ~= nil and type(e.id) == "string"
+	end
+	local function cleanEgg(e)
+		e.tier = math.clamp(math.floor(tonumber(e.tier) or 1), 1, #Config.EggTiers)
+		e.luck = math.max(0, tonumber(e.luck) or 0)
+		local n = tonumber(string.match(e.id, "%d+"))
+		if n and n >= data.NextEggId then
+			data.NextEggId = n + 1
+		end
+	end
+	local inv = {}
+	local ids = {}
+	if type(data.EggInv) == "table" then
+		for _, e in ipairs(data.EggInv) do
+			if eggEntry(e) and not ids[e.id] and #inv < (Config.EggInvMax or 50) then
+				ids[e.id] = true
+				cleanEgg(e)
+				table.insert(inv, e)
+			end
+		end
+	end
+	data.EggInv = inv
+	local incubators = {}
+	if type(data.Incubators) == "table" then
+		for slot, e in pairs(data.Incubators) do
+			local n = tonumber(slot)
+			if n and eggEntry(e) and not ids[e.id] then
+				ids[e.id] = true
+				cleanEgg(e)
+				e.startedAt = tonumber(e.startedAt) or os.time()
+				e.duration = tonumber(e.duration) or Config.EggTierHatchTime[e.tier] or 20
+				-- chave em texto (DataStore não aceita tabela mista/esparsa)
+				incubators[tostring(math.floor(n))] = e
+			end
+		end
+	end
+	data.Incubators = incubators
+
+	if data.Following ~= nil and not uids[data.Following] then
+		data.Following = nil
+	end
+	if type(data.BossScareSeen) ~= "boolean" then
+		data.BossScareSeen = false
 	end
 	return data
 end

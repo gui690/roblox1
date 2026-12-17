@@ -222,6 +222,116 @@ do
 end
 
 ----------------------------------------------------------------------
+-- Ovo do ninho (sem limite): cada fruta dá "pontos" ao ovo; com mais pontos
+-- o ovo sobe de raridade (tier) e os pets raros ficam mais prováveis.
+-- Pontos em "frutas normais da zona do ovo" (1 maçã normal = 1 ponto no Ovo Comum).
+-- Média de uma fruta ~3 pontos (tamanhos Grande/Gigante/MEGA). Depois do último
+-- tier, os pontos extras viram `luck` (sobe devagar: x2 pontos = +0.25).
+----------------------------------------------------------------------
+Config.EggTiers = {
+	{ name = "Comum", points = 0, color = Color3.fromRGB(215, 215, 220) },
+	{ name = "Incomum", points = 5, color = Color3.fromRGB(110, 230, 110) },
+	{ name = "Raro", points = 20, color = Color3.fromRGB(70, 150, 255) },
+	{ name = "Épico", points = 60, color = Color3.fromRGB(175, 80, 255) },
+	{ name = "Lendário", points = 180, color = Color3.fromRGB(255, 190, 40) },
+	{ name = "Mítico", points = 500, color = Color3.fromRGB(255, 60, 130) },
+	{ name = "Divino", points = 1400, color = Color3.fromRGB(255, 250, 170) },
+	{ name = "Cósmico", points = 4000, color = Color3.fromRGB(120, 255, 255) },
+}
+Config.EggTierHatchTime = { 20, 40, 75, 120, 180, 270, 400, 600 } -- segundos na chocadeira
+Config.EggTierBoost = 1.35 -- cada tier multiplica o peso de cada degrau de raridade
+Config.EggLuckPerDouble = 0.25 -- sorte extra por dobrar os pontos depois do último tier
+Config.EggInvMax = 50
+
+-- Valor "unidade" de cada ovo = valor da fruta normal da zona dele
+for i, egg in ipairs(Config.Eggs) do
+	local zone = Config.Zones[i]
+	egg.unit = (zone and zone.fruitValue) or 1
+end
+
+-- Tier (1..#EggTiers) e sorte de um ovo com `points` pontos
+function Config.EggTierFor(points)
+	points = tonumber(points) or 0
+	local tier = 1
+	for i, t in ipairs(Config.EggTiers) do
+		if points >= t.points then
+			tier = i
+		end
+	end
+	local last = Config.EggTiers[#Config.EggTiers].points
+	local luck = 0
+	if points > last and last > 0 then
+		luck = math.log(points / last, 2) * Config.EggLuckPerDouble
+	end
+	return tier, luck
+end
+
+-- Pontos que o próximo tier pede (nil no último tier)
+function Config.EggNextTierPoints(points)
+	local tier = Config.EggTierFor(points)
+	local nextTier = Config.EggTiers[tier + 1]
+	return nextTier and nextTier.points or nil
+end
+
+-- Pontos que uma fruta (zona fruitZone, valor fruitValue) dá ao ovo eggIndex
+-- (antes do bônus de renascimento). Frutas de zonas acima rendem só um pouco
+-- mais (+50% por zona), frutas de zonas abaixo rendem pouco.
+function Config.EggPointsFor(eggIndex, fruitZone, fruitValue)
+	local egg = Config.Eggs[eggIndex] or Config.Eggs[1]
+	local zone = Config.Zones[fruitZone]
+	local zoneValue = (zone and zone.fruitValue) or egg.unit
+	local sizeMult = (tonumber(fruitValue) or zoneValue) / zoneValue
+	local ratio = zoneValue / egg.unit
+	local diff = (fruitZone or 1) - (table.find(Config.Eggs, egg) or 1)
+	if diff > 0 then
+		ratio = math.min(ratio, 1 + 0.5 * diff)
+	end
+	return sizeMult * ratio
+end
+
+-- Chances do ovo eggKey (índice em Config.Eggs) com tier/sorte.
+-- Devolve { { key, name, rarity, chance (%) }, ... } na ordem do ovo ("Conteúdo do ovo").
+function Config.EggOdds(eggKey, tier, luck)
+	local egg = Config.Eggs[tonumber(eggKey) or 1] or Config.Eggs[1]
+	tier = math.clamp(math.floor(tonumber(tier) or 1), 1, #Config.EggTiers)
+	local boost = Config.EggTierBoost ^ (tier - 1) * (1 + math.max(0, tonumber(luck) or 0))
+	local weights = {}
+	local total = 0
+	for i, entry in ipairs(egg.pets) do
+		local w = entry[2] * boost ^ (i - 1)
+		weights[i] = w
+		total += w
+	end
+	local list = {}
+	for i, entry in ipairs(egg.pets) do
+		local def = Config.Pets[entry[1]]
+		table.insert(list, {
+			key = entry[1],
+			name = def and def.name or entry[1],
+			rarity = def and def.rarity or "Comum",
+			chance = weights[i] / total * 100,
+		})
+	end
+	return list
+end
+
+----------------------------------------------------------------------
+-- Cercado (pen): chocadeiras + pets farmando moedas. Upgrade com moedas.
+-- slots = chocadeiras liberadas, pets = quantos pets farmam no cercado
+-- (o pet que segue o jogador também farma, fora dessa conta).
+----------------------------------------------------------------------
+Config.Pen = {
+	levels = {
+		{ slots = 1, pets = 4, cost = 0 },
+		{ slots = 2, pets = 6, cost = 750 },
+		{ slots = 3, pets = 8, cost = 8000 },
+		{ slots = 4, pets = 10, cost = 75000 },
+		{ slots = 5, pets = 12, cost = 600000 },
+		{ slots = 6, pets = 15, cost = 5000000 },
+	},
+}
+
+----------------------------------------------------------------------
 -- Mapa
 ----------------------------------------------------------------------
 -- Layout: praça no centro (0, 0, 0) com 96x96, corredor de zonas ao norte
@@ -246,6 +356,9 @@ Config.PlotSize = 40
 Config.StrengthDamageDiv = 50
 -- Força mínima para cortar em cada zona (mesma ordem de Config.Zones)
 Config.ZoneStrength = { 0, 1000, 15000, 200000 }
+-- ⚡ Velocidade mínima para cada zona (precisa de Força E Velocidade).
+-- WalkSpeedFor: 350 -> ~15.3, 1500 -> 24, 7000 -> ~33 (+6 correndo) > boss da zona.
+Config.ZoneSpeed = { 0, 350, 1500, 7000 }
 -- Vida das árvores com a Força (substitui Zones[i].treeHP). Pensado para
 -- 8 a 15 golpes ao chegar na Força pedida com o machado "da época":
 --   zona 1: Madeira, Força 0      -> 1 dano      -> 10 golpes
@@ -258,45 +371,43 @@ Config.ZoneTreeHP = { 10, 800, 60000, 2500000 }
 Config.AxeTrainMult = { 1, 1.5, 2, 3, 5, 8, 12, 20 }
 
 -- Força por golpe no tronco = nível.gain * AxeTrainMult * renasc. * (1 + poder dos pets)
--- O treino é GRÁTIS: cada golpe soma a Força ganha em TrainProgress; quando
--- TrainProgress >= need, o jogador melhora o tronco de graça (need = nil no máximo).
--- Com ~2.5 golpes/s e machado de madeira, cada nível leva ~1 a 6 min
--- (bem menos com machados melhores e pets). Zona 2 ~3 min, zona 3 ~12 min, zona 4 ~33 min.
+-- Golpear o tronco é GRÁTIS; os NÍVEIS do tronco (quanto de Força por golpe)
+-- são comprados com moedas: `cost` = preço para chegar a esse nível (nível 1 = 0).
+-- As zonas continuam liberando só com Força + Velocidade (nunca com moedas).
 Config.Training = {
 	cooldown = 0.35,
 	range = 14,
 	levels = {
-		{ gain = 1, need = 150 },
-		{ gain = 2, need = 500 },
-		{ gain = 4, need = 1300 },
-		{ gain = 7, need = 3000 },
-		{ gain = 12, need = 6500 },
-		{ gain = 20, need = 13000 },
-		{ gain = 35, need = 26000 },
-		{ gain = 60, need = 52000 },
-		{ gain = 100, need = 100000 },
-		{ gain = 170, need = nil },
+		{ gain = 1, cost = 0 },
+		{ gain = 2, cost = 100 },
+		{ gain = 4, cost = 600 },
+		{ gain = 7, cost = 2500 },
+		{ gain = 12, cost = 9000 },
+		{ gain = 20, cost = 30000 },
+		{ gain = 35, cost = 100000 },
+		{ gain = 60, cost = 350000 },
+		{ gain = 100, cost = 1200000 },
+		{ gain = 170, cost = 4000000 },
 	},
 }
 
 ----------------------------------------------------------------------
 -- Velocidade e Esteira
 -- Correr na esteira da base dá ⚡ Velocidade a cada `tick` segundos
--- (gain * renasc.). Melhorias da esteira são GRÁTIS, como o treino.
--- O personagem começa LENTO (10) e chega a ~20 em ~3 min de esteira,
--- ~27 em ~6 min, ~34 em ~11 min e 36 (máximo) em ~17 min.
+-- (gain * renasc.). Os níveis da esteira são comprados com moedas (`cost`).
+-- O personagem começa LENTO (10). Velocidade mínima de cada zona em Config.ZoneSpeed.
 ----------------------------------------------------------------------
 Config.Treadmill = {
 	tick = 0.5,
 	levels = {
-		{ gain = 1, need = 60 },
-		{ gain = 2, need = 240 },
-		{ gain = 3, need = 600 },
-		{ gain = 5, need = 1400 },
-		{ gain = 8, need = 3000 },
-		{ gain = 12, need = 6000 },
-		{ gain = 18, need = 11000 },
-		{ gain = 26, need = nil },
+		{ gain = 1, cost = 0 },
+		{ gain = 2, cost = 80 },
+		{ gain = 3, cost = 500 },
+		{ gain = 5, cost = 2000 },
+		{ gain = 8, cost = 8000 },
+		{ gain = 12, cost = 30000 },
+		{ gain = 18, cost = 120000 },
+		{ gain = 26, cost = 500000 },
 	},
 }
 
@@ -315,11 +426,14 @@ end
 Config.SprintBonus = 6
 
 -- Velocidade base dos bosses por zona (sobe até +15% numa perseguição longa)
---   zona 1 (11 -> 12.7): foge correndo desde o começo (10 + 6 = 16)
---   zona 2 (18 -> 20.7): precisa andar ~15+ (Velocidade ~330)
---   zona 3 (26 -> 29.9): precisa andar ~24+ (Velocidade ~1500)
---   zona 4 (34 -> 39.1): precisa andar ~33+ (Velocidade ~7100)
-Config.BossSpeed = { 11, 18, 26, 34 }
+--   zona 1 (12 -> 13.8): um pouco mais rápido que o jogador andando (10), foge correndo (10 + 6 = 16)
+--   zona 2 (19 -> 21.9): precisa andar ~16+ (Velocidade ~350)
+--   zona 3 (27 -> 31.1): precisa andar ~25+ (Velocidade ~1500)
+--   zona 4 (35 -> 40.3): precisa andar ~34+ (Velocidade ~7000)
+-- Ao alcançar o jogador o boss faz um ataque (preparo legível + investida).
+Config.BossSpeed = { 12, 19, 27, 35 }
+Config.BossWindup = 0.42 -- segundos de preparo do golpe (dá para desviar)
+Config.BossLunge = 6 -- studs que o boss avança na investida (correr no preparo = desvia)
 Config.BossRamp = 0.15 -- +15% no máximo
 Config.BossRampTime = 8 -- segundos de perseguição contínua até o máximo
 

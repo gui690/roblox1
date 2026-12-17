@@ -1,12 +1,13 @@
 --!nocheck
 -- Efeitos visuais locais: números de dano, crescimento do ovo, força, velocidade, nível,
--- árvores (golpe/queda) e moedas.
+-- árvores (golpe/queda), ovo (alimentar/subir de nível) e moedas.
 local TweenService = game:GetService("TweenService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Players = game:GetService("Players")
 
 local Format = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Format"))
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local AnimationController = require(script.Parent.AnimationController)
 local TreeFx = require(script.Parent.TreeFx)
 
@@ -141,6 +142,42 @@ local function play(name, id, volume, pitch)
 	s:Play()
 end
 
+-- Nome e cor de um nível do ovo (Config.EggTiers); sem nível, usa o do ovo no ninho.
+local function eggTierInfo(tier, ui)
+	if tier == nil and ui and ui.GetData then
+		local data = ui.GetData()
+		tier = data and type(data.NestEgg) == "table" and data.NestEgg.tier or nil
+	end
+	local tiers = type(Config.EggTiers) == "table" and Config.EggTiers or nil
+	local def = tiers and tiers[tonumber(tier) or 0]
+	local name = (type(def) == "table" and def.name) or (tier and ("Nível " .. tostring(tier))) or "Ovo"
+	local color = (type(def) == "table" and typeof(def.color) == "Color3" and def.color) or Color3.fromRGB(255, 215, 60)
+	return name, color
+end
+
+-- anel que cresce no chão (explosão de nível do ovo)
+local function ring(position, color)
+	local part = Instance.new("Part")
+	part.Name = "FxRing"
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	part.Material = Enum.Material.Neon
+	part.Color = color
+	part.Shape = Enum.PartType.Cylinder
+	part.Size = Vector3.new(0.3, 2, 2)
+	part.Transparency = 0.2
+	part.CFrame = CFrame.new(position) * CFrame.Angles(0, 0, math.rad(90))
+	part.Parent = workspace
+	local t = TweenService:Create(part, TweenInfo.new(0.7, Enum.EasingStyle.Quad), { Size = Vector3.new(0.3, 26, 26), Transparency = 1 })
+	t:Play()
+	t.Completed:Connect(function()
+		part:Destroy()
+	end)
+end
+
 local function playCoin()
 	play("Coin", "rbxasset://sounds/electronicpingshort.wav", 0.4)
 end
@@ -210,6 +247,46 @@ function Effects.Handle(kind, position, amount, ui)
 		play("LevelUp", "rbxasset://sounds/electronicpingshort.wav", 0.6, 0.55)
 		task.delay(0.12, play, "LevelUp2", "rbxasset://sounds/electronicpingshort.wav", 0.5, 0.82)
 		task.delay(0.24, play, "LevelUp3", "rbxasset://sounds/electronicpingshort.wav", 0.5, 1.1)
+	elseif kind == "EggFeed" and position then
+		-- brilho pequeno + "+N" no ovo (amount = pontos ganhos ou novo nível do ovo)
+		local n = amount
+		local tierIndex = nil
+		if type(amount) == "table" then
+			n = amount.points or amount.amount or amount.gain
+			tierIndex = amount.tier
+		end
+		local _, tierColor = eggTierInfo(tierIndex, ui)
+		floatingText(position + Vector3.new(0, 2, 0), "+" .. Format.Short(tonumber(n) or 0) .. " 🥚", Color3.fromRGB(150, 255, 150), {
+			pop = 1.8,
+			hold = 0.04,
+			size = 180,
+			rise = 4.5,
+			life = 1,
+			spread = 1.2,
+		})
+		burst(position + Vector3.new(0, 1, 0), tierColor, 12)
+		playCoin()
+	elseif kind == "EggTierUp" and position then
+		-- explosão grande na cor do nível + nome do nível
+		local tier, color = eggTierInfo(type(amount) == "table" and amount.tier or amount, ui)
+		floatingText(position + Vector3.new(0, 3, 0), tier .. "!", color, {
+			pop = 3.4,
+			hold = 0.15,
+			size = 360,
+			rise = 7,
+			life = 2.4,
+			bounce = true,
+			stroke = 4.5,
+			spread = 0.3,
+		})
+		burst(position + Vector3.new(0, 1, 0), color, 50)
+		burst(position + Vector3.new(0, 3, 0), Color3.new(1, 1, 1), 20)
+		TreeFx.Confetti(position, 50)
+		ring(position, color)
+		AnimationController.HitFeedback(0.8)
+		play("TierUp", "rbxasset://sounds/electronicpingshort.wav", 0.6, 0.6)
+		task.delay(0.1, play, "TierUp2", "rbxasset://sounds/electronicpingshort.wav", 0.55, 0.9)
+		task.delay(0.2, play, "TierUp3", "rbxasset://sounds/electronicpingshort.wav", 0.55, 1.2)
 	elseif kind == "Coins" then
 		ui.CoinPopup(amount)
 		playCoin()

@@ -6,6 +6,9 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Remotes = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Remotes"))
 
 local player = Players.LocalPlayer
 
@@ -155,10 +158,45 @@ local function applyKnock()
 	end
 end
 
+-- o boss começou a preparar o golpe em mim: aviso rápido e bem visível
+local warnToken = 0
+local function attackWarning()
+	if not gui then
+		return
+	end
+	warnToken += 1
+	local token = warnToken
+	local bossName = player:GetAttribute("ChasedBy")
+	gui.Enabled = true
+	bannerText.Text = "⚠️ ELE VAI ATACAR! DESVIE!"
+	banner.Size = UDim2.new(0.8, 0, 0, 86)
+	TweenService:Create(banner, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+		Size = UDim2.new(0.62, 0, 0, 64),
+	}):Play()
+	for _, edge in ipairs(edges) do
+		edge.BackgroundTransparency = 0
+	end
+	task.delay(0.7, function()
+		if token ~= warnToken then
+			return
+		end
+		if shown and bossName and player:GetAttribute("ChasedBy") then
+			bannerText.Text = ("⚠️ O %s acordou! CORRA para fora da zona!"):format(player:GetAttribute("ChasedBy"))
+		elseif not shown then
+			gui.Enabled = false
+		end
+	end)
+end
+
 function BossClient.Init()
 	build()
 	player:GetAttributeChangedSignal("ChasedBy"):Connect(refresh)
 	player:GetAttributeChangedSignal("BossKnockAt"):Connect(applyKnock)
+	Remotes.Effect.OnClientEvent:Connect(function(kind)
+		if kind == "BossAttack" then
+			attackWarning()
+		end
+	end)
 	refresh()
 end
 

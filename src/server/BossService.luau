@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
+local Remotes = require(Shared.Remotes)
 
 local BossService = {}
 local S
@@ -29,6 +30,12 @@ local RETURN_SPEED = 9
 local TURN_RATE = 8 -- rapidez com que vira para o alvo
 local KNOCK_SPEED = 70
 local KNOCK_UP = 38
+-- ataque: para, se prepara (legível) e dá uma investida com pancada no chão
+local ATTACK_TRIGGER = 1.2 -- começa o golpe um pouco antes de encostar
+local SLAM_TIME = 0.16 -- duração da investida
+local SLAM_REACH = 1.2 -- folga extra de alcance no fim da investida
+local MISS_RECOVER = 0.9 -- pausa se o golpe errar
+local EYE_RAGE = Color3.fromRGB(255, 35, 35)
 
 -- Definições dos bosses (uma por zona, na mesma ordem de Config.Zones)
 local BOSSES = {
@@ -189,8 +196,9 @@ local function buildRig(boss)
 	addPart(boss, "body", Vector3.new(5.6, 1.4, 4), CFrame.new(0, 5.3, 0), d.limb, d.bodyMat) -- cintura
 	local head = addPart(boss, "body", Vector3.new(4.6, 4, 4.2), CFrame.new(0, 13, -0.3), d.body, d.bodyMat)
 	-- olhos brilhantes e boca
+	boss.eyes = {}
 	for _, x in ipairs({ -1.05, 1.05 }) do
-		addPart(boss, "body", Vector3.new(1, 0.75, 0.3), CFrame.new(x, 13.5, -2.45), d.eye, neon)
+		table.insert(boss.eyes, addPart(boss, "body", Vector3.new(1, 0.75, 0.3), CFrame.new(x, 13.5, -2.45), d.eye, neon))
 		addPart(boss, "body", Vector3.new(1.3, 0.35, 0.35), CFrame.new(x, 14.15, -2.45) * CFrame.Angles(0, 0, x > 0 and 0.25 or -0.25), d.limb:Lerp(Color3.new(0, 0, 0), 0.4), Enum.Material.SmoothPlastic) -- sobrancelha brava
 	end
 	addPart(boss, "body", Vector3.new(2.6, 0.6, 0.3), CFrame.new(0, 12.1, -2.45), Color3.fromRGB(25, 15, 15), Enum.Material.SmoothPlastic)
@@ -396,6 +404,8 @@ local function spawnBoss(zoneIndex)
 		phase = 0,
 		walk = 0,
 		raise = 0,
+		lean = 0,
+		shake = 0,
 		patrolGoal = nil,
 		patrolWait = math.random() * 2,
 	}
@@ -404,6 +414,23 @@ local function spawnBoss(zoneIndex)
 	buildGui(boss, head)
 	boss.roar = makeSound(torso, "rbxasset://sounds/uuhhh.mp3", 2, 0.45)
 	boss.stompSound = makeSound(torso, "rbxasset://sounds/swordlunge.wav", 1.5, 0.6)
+	boss.growl = makeSound(torso, "rbxasset://sounds/uuhhh.mp3", 2.2, 0.28)
+	boss.whoosh = makeSound(torso, "rbxasset://sounds/swordslash.wav", 1.6, 0.55)
+	boss.thud = makeSound(torso, "rbxasset://sounds/action_jump_land.mp3", 3, 0.45)
+	local rage = Instance.new("PointLight")
+	rage.Name = "RageLight"
+	rage.Color = EYE_RAGE
+	rage.Range = 14
+	rage.Brightness = 4
+	rage.Enabled = false
+	rage.Parent = head
+	boss.rageLight = rage
+	-- cores para o "susto" no cliente (Jumpscare.luau)
+	model:SetAttribute("BodyColor", def.body)
+	model:SetAttribute("LimbColor", def.limb)
+	model:SetAttribute("EyeColor", def.eye)
+	model:SetAttribute("AccentColor", def.accent)
+	model:SetAttribute("Style", def.style)
 	boss.pos = Vector3.new(zone.center.X, groundY(boss, zone.center.X, zone.center.Z), zone.center.Z)
 	model:SetAttribute("BossName", def.name)
 	model:SetAttribute("Zone", zoneIndex)
@@ -421,7 +448,12 @@ local function pose(boss, t)
 	local sw = math.sin(boss.phase)
 	local swing = sw * 0.65 * w
 	local bob = math.abs(sw) * 0.6 * w + math.sin(t * 2) * 0.08 * s
-	local body = root * CFrame.new(0, bob, 0) * CFrame.Angles(-0.1 * w, 0, sw * 0.05 * w)
+	local shake = boss.shake
+	if shake > 0 then
+		root = root * CFrame.new((math.random() - 0.5) * shake, 0, (math.random() - 0.5) * shake)
+	end
+	local waist = CFrame.new(0, HIP_Y * s, 0)
+	local body = root * CFrame.new(0, bob, 0) * waist * CFrame.Angles(-0.1 * w + boss.lean, 0, sw * 0.05 * w) * waist:Inverse()
 	local raise = boss.raise
 	local pivots = {
 		body = body,
@@ -453,10 +485,22 @@ local function clearChased(boss, player)
 	end
 end
 
+local function setRage(boss, on)
+	if boss.raging == on then
+		return
+	end
+	boss.raging = on
+	for _, eye in ipairs(boss.eyes) do
+		eye.Color = on and EYE_RAGE or boss.def.eye
+	end
+	boss.rageLight.Enabled = on
+end
+
 local function setState(boss, state)
 	boss.state = state
 	boss.stateTime = 0
-	boss.alertLabel.Visible = state == "wake"
+	boss.alertLabel.Visible = state == "wake" or state == "windup"
+	setRage(boss, state == "windup" or state == "slam")
 	if state == "idle" then
 		setLabel(boss, "Dormindo… 💤", Color3.fromRGB(200, 210, 230))
 		boss.patrolGoal = nil
@@ -466,6 +510,14 @@ local function setState(boss, state)
 		boss.roar:Play()
 	elseif state == "chase" then
 		setLabel(boss, "CORRA!", Color3.fromRGB(255, 60, 60))
+	elseif state == "windup" then
+		setLabel(boss, "⚠️ CUIDADO!", Color3.fromRGB(255, 40, 40))
+		boss.growl:Play()
+		if boss.victim then
+			Remotes.Effect:FireClient(boss.victim, "BossAttack", boss.pos, 0)
+		end
+	elseif state == "slam" then
+		boss.whoosh:Play()
 	elseif state == "stun" then
 		setLabel(boss, "CORRA!", Color3.fromRGB(255, 160, 60))
 	elseif state == "return" then
@@ -532,7 +584,16 @@ local function stompEffect(boss, position)
 	ring.CFrame = CFrame.new(position + Vector3.new(0, 0.3, 0)) * CFrame.Angles(0, 0, math.rad(90))
 	ring.Parent = bossesFolder
 	TweenService:Create(ring, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		Size = Vector3.new(0.3, 22, 22),
+		Size = Vector3.new(0.3, 26 * d.scale, 26 * d.scale),
+		Transparency = 1,
+	}):Play()
+	-- segundo anel, mais lento, para a onda "rolar" pelo chão
+	local ring2 = ring:Clone()
+	ring2.Transparency = 0.45
+	ring2.Color = Color3.fromRGB(255, 255, 255)
+	ring2.Parent = bossesFolder
+	TweenService:Create(ring2, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = Vector3.new(0.3, 16 * d.scale, 16 * d.scale),
 		Transparency = 1,
 	}):Play()
 
@@ -555,11 +616,25 @@ local function stompEffect(boss, position)
 	emitter.EmissionDirection = Enum.NormalId.Top
 	emitter.Rate = 0
 	emitter.Parent = dust
-	emitter:Emit(25)
+	emitter:Emit(35)
+	-- pedrinhas que pulam do chão
+	local rocks = Instance.new("ParticleEmitter")
+	rocks.Color = ColorSequence.new(d.limb)
+	rocks.Size = NumberSequence.new(0.5)
+	rocks.Lifetime = NumberRange.new(0.5, 0.8)
+	rocks.Speed = NumberRange.new(16, 26)
+	rocks.SpreadAngle = Vector2.new(50, 50)
+	rocks.Acceleration = Vector3.new(0, -60, 0)
+	rocks.EmissionDirection = Enum.NormalId.Top
+	rocks.Rate = 0
+	rocks.Parent = dust
+	rocks:Emit(14)
 
 	boss.stompSound:Play()
+	boss.thud:Play()
 	task.delay(1.2, function()
 		ring:Destroy()
+		ring2:Destroy()
 		dust:Destroy()
 	end)
 end
@@ -575,10 +650,20 @@ local function hitPlayer(boss, player)
 	end
 	away = away.Unit
 
-	stompEffect(boss, Vector3.new(root.Position.X, boss.pos.Y, root.Position.Z))
 	-- a fruta cai para trás, entre o jogador e o boss
 	S.Fruit.KnockOff(player, -away)
 	humanoid:TakeDamage(boss.def.damage)
+
+	if humanoid.Health <= 0 then
+		-- morreu para o boss: na primeira vez, o "susto" (jumpscare) na tela
+		local data = S.Data and S.Data.Get and S.Data.Get(player)
+		if data and not data.BossScareSeen then
+			data.BossScareSeen = true
+			Remotes.Effect:FireClient(player, "BossScare", boss.pos, boss.zoneIndex)
+		else
+			Remotes.Effect:FireClient(player, "BossKO", boss.pos, boss.zoneIndex)
+		end
+	end
 
 	local knock = away * KNOCK_SPEED + Vector3.new(0, KNOCK_UP, 0)
 	pcall(function()
@@ -664,6 +749,7 @@ local function updateBoss(boss, dt, t)
 
 	local speedNow = 0
 	local raiseGoal = 0
+	local leanGoal = 0
 	if state == "wake" then
 		raiseGoal = 2.7
 		boss.target = pickTarget(boss)
@@ -684,14 +770,64 @@ local function updateBoss(boss, dt, t)
 			local remaining
 			remaining, speedNow = stepToward(boss, root.Position, chaseSpeed(boss), dt)
 			local reach = (flat(root.Position) - flat(boss.pos)).Magnitude
-			if reach <= HIT_RANGE * boss.def.scale then
-				local victim = boss.target
+			if reach <= (HIT_RANGE + ATTACK_TRIGGER) * boss.def.scale then
+				boss.victim = boss.target
+				setState(boss, "windup")
+				state = "windup"
+			end
+		end
+	elseif state == "windup" then
+		-- para, empina para trás com os braços para cima e os olhos vermelhos
+		raiseGoal = 3.05
+		leanGoal = 0.32
+		boss.shake = 0.25 * boss.def.scale
+		local root = boss.victim and characterRoot(boss.victim)
+		if root then
+			faceToward(boss, root.Position, dt * 1.5)
+		end
+		if boss.stateTime >= (Config.BossWindup or 0.42) then
+			-- trava a direção da investida
+			local goal = boss.pos + boss.look * (Config.BossLunge or 6) * boss.def.scale
+			if root then
+				local delta = flat(root.Position - boss.pos)
+				local lunge = math.min(delta.Magnitude, (Config.BossLunge or 6) * boss.def.scale)
+				if delta.Magnitude > 0.1 then
+					goal = boss.pos + delta.Unit * lunge
+				end
+			end
+			boss.lungeFrom = boss.pos
+			boss.lungeTo = clampToZone(zone, goal)
+			setState(boss, "slam")
+			state = "slam"
+		end
+	elseif state == "slam" then
+		-- investida rápida + pancada no chão
+		raiseGoal = 0.55
+		leanGoal = -0.5
+		boss.shake = 0
+		local a = math.clamp(boss.stateTime / SLAM_TIME, 0, 1)
+		local e = 1 - (1 - a) * (1 - a)
+		local p = boss.lungeFrom:Lerp(boss.lungeTo, e)
+		boss.pos = Vector3.new(p.X, groundY(boss, p.X, p.Z), p.Z)
+		if a >= 1 then
+			local impact = boss.pos + boss.look * 3 * boss.def.scale
+			stompEffect(boss, Vector3.new(impact.X, boss.pos.Y, impact.Z))
+			local victim = boss.victim
+			boss.victim = nil
+			local root = victim and boss.aggro[victim] and characterRoot(victim)
+			local hit = root and (flat(root.Position) - flat(boss.pos)).Magnitude <= HIT_RANGE * boss.def.scale + SLAM_REACH
+			if hit then
 				hitPlayer(boss, victim)
 				boss.aggro[victim] = nil
 				clearChased(boss, victim)
 				boss.target = nil
 				setState(boss, "stun")
+			else
+				-- errou: pausa curta e volta a perseguir
+				setState(boss, "stun")
+				boss.stateTime = STUN_TIME - MISS_RECOVER
 			end
+			state = "stun"
 		end
 	elseif state == "stun" then
 		raiseGoal = boss.stateTime < 0.35 and -0.3 or 0.2
@@ -725,7 +861,12 @@ local function updateBoss(boss, dt, t)
 
 	local walkGoal = math.clamp(speedNow / 8, 0, 1)
 	boss.walk += (walkGoal - boss.walk) * math.clamp(dt * 8, 0, 1)
-	boss.raise += (raiseGoal - boss.raise) * math.clamp(dt * 7, 0, 1)
+	local limbRate = (state == "slam" and 30) or (state == "windup" and 14) or 7
+	boss.raise += (raiseGoal - boss.raise) * math.clamp(dt * limbRate, 0, 1)
+	boss.lean += (leanGoal - boss.lean) * math.clamp(dt * limbRate, 0, 1)
+	if state ~= "windup" then
+		boss.shake = 0
+	end
 	if state == "wake" then
 		-- tremidinha do rugido
 		boss.phase += dt * 20

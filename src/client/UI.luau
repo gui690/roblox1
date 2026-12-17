@@ -92,6 +92,7 @@ local TRACKS = {
 		need = "TrainNeed",
 		max = "TrainMaxLevel",
 		gain = "TrainGain",
+		cost = "TrainNextCost",
 		action = "UpgradeTraining",
 		config = function()
 			return Config.Training
@@ -103,6 +104,7 @@ local TRACKS = {
 		need = "TreadNeed",
 		max = "TreadMaxLevel",
 		gain = "TreadGain",
+		cost = "TreadNextCost",
 		action = "UpgradeTreadmill",
 		config = function()
 			return Config.Treadmill
@@ -158,17 +160,42 @@ local function trackGain(t)
 	return levels and levelGain(levels[trackLevel(t)]) or nil
 end
 
+-- Preço (moedas) de um nível (tabela de Config); nil se não tiver preço.
+local function levelCost(lvl)
+	return type(lvl) == "table" and type(lvl.cost) == "number" and lvl.cost or nil
+end
+
+-- Preço do PRÓXIMO nível: snapshot (TrainNextCost/TreadNextCost) ou Config.levels[nível+1].cost.
+local function trackCost(t)
+	if data and type(data[t.cost]) == "number" then
+		return data[t.cost]
+	end
+	local levels = trackLevels(t)
+	return levels and levelCost(levels[trackLevel(t) + 1]) or nil
+end
+
+local function getCoins()
+	return player:GetAttribute("Coins") or (data and data.Coins) or 0
+end
+
 -- Estado completo: nível, progresso, meta, no máximo?, pronto para melhorar?, conhecido?
+-- Melhorias agora custam MOEDAS (cost); sem preço conhecido cai no modo antigo (barra grátis).
 local function trackState(t)
 	local level = trackLevel(t)
 	local progress = stat(t.progress)
 	progress = type(progress) == "number" and progress or 0
-	local need = trackNeed(t)
+	local cost = trackCost(t)
+	local need = cost == nil and trackNeed(t) or nil
 	local maxLevel = trackMaxLevel(t)
-	local known = need ~= nil or maxLevel ~= nil or stat(t.level) ~= nil
-	local maxed = need == nil and maxLevel ~= nil and level >= maxLevel
-	local ready = need ~= nil and progress >= need
-	return { level = level, progress = progress, need = need, maxed = maxed, ready = ready, known = known }
+	local known = cost ~= nil or need ~= nil or maxLevel ~= nil or stat(t.level) ~= nil
+	local maxed = cost == nil and need == nil and maxLevel ~= nil and level >= maxLevel
+	local ready
+	if cost then
+		ready = getCoins() >= cost
+	else
+		ready = need ~= nil and progress >= need
+	end
+	return { level = level, progress = progress, need = need, cost = cost, maxed = maxed, ready = ready, known = known }
 end
 
 local function getSpeed()
@@ -207,38 +234,255 @@ local function zoneStrength(i)
 	return zone and zone.strength or nil
 end
 
+-- Velocidade pedida para a zona i (Config.ZoneSpeed / snapshot ZoneSpeed); nil = sem exigência
+local function zoneSpeed(i)
+	local list = (data and type(data.ZoneSpeed) == "table" and data.ZoneSpeed) or Config.ZoneSpeed
+	if type(list) == "table" and type(list[i]) == "number" then
+		return list[i]
+	end
+	return nil
+end
+
 local function hasZoneStrength()
 	return zoneStrength(1) ~= nil
 end
 
-local function zoneUnlocked(i, strength)
+-- Zona liberada = Força >= ZoneStrength[i] E Velocidade >= ZoneSpeed[i] (nunca moedas)
+local function zoneUnlocked(i, strength, speed)
 	local req = zoneStrength(i)
 	if req then
-		return (strength or getStrength()) >= req
+		local sreq = zoneSpeed(i) or 0
+		return (strength or getStrength()) >= req and (speed or getSpeed()) >= sreq
 	end
 	return data ~= nil and data.Zones ~= nil and data.Zones[tostring(i)] == true
 end
 
--- Primeira zona ainda trancada pela Força (índice, força pedida) ou nil.
-local function nextLockedZone(strength)
+-- Primeira zona ainda trancada (índice, força pedida, velocidade pedida) ou nil.
+local function nextLockedZone(strength, speed)
 	strength = strength or getStrength()
+	speed = speed or getSpeed()
 	for i in ipairs(Config.Zones) do
 		local req = zoneStrength(i)
-		if req and strength < req then
-			return i, req
+		local sreq = zoneSpeed(i) or 0
+		if req and (strength < req or speed < sreq) then
+			return i, req, sreq
 		end
 	end
 	return nil
 end
 
-local function unlockedCount(strength)
+local function unlockedCount(strength, speed)
 	local n = 0
 	for i in ipairs(Config.Zones) do
-		if zoneUnlocked(i, strength) then
+		if zoneUnlocked(i, strength, speed) then
 			n += 1
 		end
 	end
 	return n
+end
+
+----------------------------------------------------------------------
+-- Ovo no ninho (níveis de raridade), mochila de ovos e chocadeiras.
+-- Tudo protegido contra nil: o servidor pode ainda não mandar estes campos.
+----------------------------------------------------------------------
+local function eggDefOf(key)
+	if key == nil then
+		return Config.Eggs[1]
+	end
+	return Config.Eggs[tonumber(key) or key] or Config.Eggs[1]
+end
+
+local function eggTiers()
+	return type(Config.EggTiers) == "table" and Config.EggTiers or nil
+end
+
+local function tierDef(tier)
+	local tiers = eggTiers()
+	local def = tiers and tiers[tonumber(tier) or 0]
+	return type(def) == "table" and def or nil
+end
+
+local function tierName(tier)
+	local def = tierDef(tier)
+	return (def and def.name) or ("Nível " .. tostring(tier or 1))
+end
+
+local TIER_FALLBACK = {
+	Color3.fromRGB(215, 220, 225),
+	Color3.fromRGB(110, 220, 90),
+	Color3.fromRGB(70, 150, 255),
+	Color3.fromRGB(175, 80, 255),
+	Color3.fromRGB(255, 190, 40),
+	Color3.fromRGB(255, 60, 130),
+	Color3.fromRGB(255, 245, 150),
+	Color3.fromRGB(80, 240, 255),
+}
+local function tierColor(tier)
+	local def = tierDef(tier)
+	if def and typeof(def.color) == "Color3" then
+		return def.color
+	end
+	return TIER_FALLBACK[math.clamp(tonumber(tier) or 1, 1, #TIER_FALLBACK)]
+end
+
+-- Estado do ovo no ninho: { egg, eggDef, points, tier, curPoints, nextPoints, luck } ou nil
+local function nestState()
+	local n = data and data.NestEgg
+	if type(n) ~= "table" then
+		return nil
+	end
+	local points = tonumber(n.points) or 0
+	local tier = tonumber(n.tier)
+	local tiers = eggTiers()
+	if not tier then
+		tier = 1
+		if tiers then
+			for i, t in ipairs(tiers) do
+				if points >= (t.points or 0) then
+					tier = i
+				end
+			end
+		end
+	end
+	local cur = tierDef(tier)
+	local nextPoints = tonumber(n.nextTierPoints)
+	if nextPoints == nil and tiers and tiers[tier + 1] then
+		nextPoints = tiers[tier + 1].points
+	end
+	return {
+		egg = n.egg,
+		eggDef = eggDefOf(n.egg),
+		points = points,
+		tier = tier,
+		curPoints = (cur and cur.points) or 0,
+		nextPoints = nextPoints,
+		luck = tonumber(n.luck) or 0,
+		odds = n.odds,
+	}
+end
+
+-- Chances do ovo por raridade, em % (soma 100), da mais comum para a mais rara.
+local function eggOdds(eggKey, tier, luck, fallback)
+	local raw = nil
+	if type(Config.EggOdds) == "function" then
+		local ok, r = pcall(Config.EggOdds, eggKey, tier, luck)
+		if ok and type(r) == "table" then
+			raw = r
+		end
+	end
+	if not raw and type(fallback) == "table" then
+		raw = fallback
+	end
+	if not raw and data and type(data.EggOdds) == "table" then
+		raw = data.EggOdds
+	end
+	local list = {}
+	if raw then
+		for k, entry in pairs(raw) do
+			if type(entry) == "table" then
+				local rarity = entry.rarity or entry.name or entry[1]
+				local chance = tonumber(entry.chance or entry[2])
+				if rarity and chance then
+					table.insert(list, { rarity = rarity, chance = chance, pet = entry.pet or entry.key })
+				end
+			elseif type(k) == "string" and tonumber(entry) then
+				table.insert(list, { rarity = k, chance = tonumber(entry) })
+			end
+		end
+	end
+	if #list == 0 then
+		-- reserva: chances base dos pets do ovo, somadas por raridade
+		local egg = eggDefOf(eggKey)
+		local by = {}
+		for _, e in ipairs(egg.pets or {}) do
+			local def = Config.Pets[e[1]]
+			if def then
+				by[def.rarity] = (by[def.rarity] or 0) + e[2]
+			end
+		end
+		for rarity, chance in pairs(by) do
+			table.insert(list, { rarity = rarity, chance = chance })
+		end
+	end
+	local total = 0
+	for _, e in ipairs(list) do
+		total += e.chance
+	end
+	for _, e in ipairs(list) do
+		e.chance = total > 0 and e.chance / total * 100 or 0
+	end
+	local function rank(r)
+		local def = Config.Rarities[r]
+		return def and def.rank or 99
+	end
+	table.sort(list, function(a, b)
+		local ra, rb = rank(a.rarity), rank(b.rarity)
+		if ra ~= rb then
+			return ra < rb
+		end
+		return a.chance > b.chance
+	end)
+	return list
+end
+
+local function rarityColor(r)
+	local def = Config.Rarities[r]
+	return def and def.color or Color3.new(1, 1, 1)
+end
+
+local function eggInv()
+	return (data and type(data.EggInv) == "table") and data.EggInv or {}
+end
+
+-- Chocadeiras: [slot] = { ..., readyAt = os.clock() em que termina }
+local incubators = {}
+local function readIncubators()
+	incubators = {}
+	if not data or type(data.Incubators) ~= "table" then
+		return
+	end
+	for k, inc in pairs(data.Incubators) do
+		local slot = tonumber(k)
+		if slot and type(inc) == "table" then
+			local remaining = tonumber(inc.remaining or inc.left or inc.timeLeft or inc.Remaining)
+			if remaining == nil and tonumber(inc.startedAt) and tonumber(inc.duration) then
+				remaining = inc.startedAt + inc.duration - os.time()
+			end
+			incubators[slot] = {
+				egg = inc.egg,
+				tier = inc.tier,
+				readyAt = os.clock() + math.max(0, remaining or 0),
+			}
+		end
+	end
+end
+
+local function penSlots()
+	if data and type(data.PenSlots) == "number" then
+		return data.PenSlots
+	end
+	local pen = Config.Pen
+	local lvl = pen and pen.levels and pen.levels[(data and data.PenLevel) or 1]
+	return type(lvl) == "table" and lvl.slots or 0
+end
+
+local function anyIncubatorReady()
+	for _, inc in pairs(incubators) do
+		if os.clock() >= inc.readyAt then
+			return true
+		end
+	end
+	return false
+end
+
+local function freeIncubators()
+	local free = 0
+	for slot = 1, penSlots() do
+		if not incubators[slot] then
+			free += 1
+		end
+	end
+	return free
 end
 
 ----------------------------------------------------------------------
@@ -537,12 +781,17 @@ local function buildShop()
 			end
 		end
 	elseif shopTab == "Eggs" then
+		local owned = type(data.Eggs) == "table" and data.Eggs or {}
+		local nestEggIndex = data.Egg
+		if type(data.NestEgg) == "table" and data.NestEgg.egg ~= nil then
+			nestEggIndex = tonumber(data.NestEgg.egg) or data.NestEgg.egg
+		end
 		for i, egg in ipairs(Config.Eggs) do
 			local key = tostring(i)
 			local text, color, click
 			local buyable = false
-			if data.Eggs[key] then
-				if data.Egg == i then
+			if owned[key] or i == 1 then
+				if nestEggIndex == i then
 					text, color = "No ninho", GRAY
 				else
 					text, color = "Usar", BLUE
@@ -550,7 +799,7 @@ local function buildShop()
 						action("BuyEgg", i)
 					end
 				end
-			elseif data.Eggs[tostring(i - 1)] then
+			elseif owned[tostring(i - 1)] or i == 2 then
 				buyable = true
 				text = "$" .. Format.Short(egg.price)
 				color = coins >= egg.price and GREEN or RED
@@ -564,13 +813,13 @@ local function buildShop()
 			for _, entry in ipairs(egg.pets) do
 				table.insert(names, Config.Pets[entry[1]].name)
 			end
-			local _, b = shopRow(list, i, { egg = egg }, egg.name, "Comida: " .. Format.Short(egg.growth) .. " • " .. table.concat(names, ", "), text, color, click)
+			local _, b = shopRow(list, i, { egg = egg }, egg.name, (type(data.NestEgg) == "table" and "" or ("Comida: " .. Format.Short(egg.growth or 0) .. " • ")) .. table.concat(names, ", "), text, color, click)
 			if buyable then
 				table.insert(panel.prices, { button = b, price = egg.price })
 			end
 		end
 	elseif shopTab == "Train" then
-		-- Treino e esteira: só informação. Os níveis sobem DE GRAÇA enchendo a barra.
+		-- Treino e esteira: os níveis (quanto ganha por golpe/tick) são comprados com moedas.
 		local axeMult = (Config.AxeTrainMult and Config.AxeTrainMult[data.Axe]) or 1
 		local order = 0
 		local function header(text, color)
@@ -585,28 +834,40 @@ local function buildShop()
 				return
 			end
 			local st = trackState(t)
+			local coins = getCoins()
 			for i, lvl in ipairs(levels) do
-				local text, color
+				local text, color, click
+				local price = (i == st.level + 1 and st.cost) or levelCost(lvl)
+				local buyable = false
 				if i < st.level then
 					text, color = "✔ Tem", GRAY
 				elseif i == st.level then
 					text, color = "Atual", BLUE
+				elseif i == st.level + 1 and price then
+					buyable = true
+					text = "$" .. Format.Short(price)
+					color = coins >= price and GREEN or RED
+					click = function()
+						action(t.action)
+					end
 				elseif i == st.level + 1 and st.ready then
-					text, color = "GRÁTIS!", GREEN
+					text, color = "GRÁTIS!", GREEN -- servidor antigo (barra grátis)
 				else
 					text, color = "🔒", GRAY
 				end
-				local need = type(lvl) == "table" and lvl.need or nil
 				local extra
-				if i == st.level and need then
-					extra = { ("Progresso: %s / %s"):format(Format.Short(st.progress), Format.Short(st.need or need)), st.ready and GREEN or Color3.fromRGB(200, 225, 255) }
-				elseif i == st.level and st.maxed then
+				if i == st.level and st.maxed then
 					extra = { "⭐ Nível máximo!", GOLD }
-				elseif need then
-					extra = { ("Meta para o próximo nível: %s"):format(Format.Short(need)), Color3.fromRGB(200, 225, 255) }
+				elseif i > st.level + 1 and price then
+					extra = { ("Preço: $%s (compre o nível anterior)"):format(Format.Short(price)), Color3.fromRGB(200, 225, 255) }
+				elseif i == st.level and st.need then
+					extra = { ("Progresso: %s / %s"):format(Format.Short(st.progress), Format.Short(st.need)), st.ready and GREEN or Color3.fromRGB(200, 225, 255) }
 				end
 				order += 1
-				shopRow(list, order, swatch, titleFmt:format(i), describe(levelGain(lvl) or 0), text, color, nil, true, extra)
+				local _, b = shopRow(list, order, swatch, titleFmt:format(i), describe(levelGain(lvl) or 0), text, color, click, not click, extra)
+				if buyable then
+					table.insert(panel.prices, { button = b, price = price })
+				end
 			end
 		end
 		header("💪 TREINO DO MACHADO: golpeie o tronco!", Color3.fromRGB(255, 175, 60))
@@ -623,13 +884,15 @@ local function buildShop()
 			return ("+%s Velocidade a cada %ss correndo"):format(Format.Short(gain), tostring(tickSec))
 		end)
 	else
-		-- Zonas: liberadas pela Força (só informação, sem compra)
+		-- Zonas: liberadas pela Força E pela Velocidade (só informação, sem compra)
 		local strength = getStrength()
+		local speed = getSpeed()
 		local myMax = getWalkBase() + sprintBonus()
-		panel.zoneCount = unlockedCount(strength)
+		panel.zoneCount = unlockedCount(strength, speed)
 		for i, zone in ipairs(Config.Zones) do
 			local req = zoneStrength(i)
-			local unlocked = zoneUnlocked(i, strength)
+			local sreq = zoneSpeed(i)
+			local unlocked = zoneUnlocked(i, strength, speed)
 			local text, color
 			if unlocked then
 				text, color = "✔ Liberada", GREEN
@@ -638,7 +901,14 @@ local function buildShop()
 			end
 			local hp = (Config.ZoneTreeHP and Config.ZoneTreeHP[i]) or zone.treeHP
 			local info = ("%s +%s • Vida: %s"):format(zone.fruit, Format.Short(zone.fruitValue), Format.Short(hp))
-			local subtitle = req and (("💪 %s de Força • %s"):format(Format.Short(req), info)) or info
+			local subtitle = info
+			if req then
+				local reqText = ("💪 %s %s"):format(Format.Short(req), strength >= req and "✔" or "🔒")
+				if sreq then
+					reqText ..= ("   ⚡ %s %s"):format(Format.Short(sreq), speed >= sreq and "✔" or "🔒")
+				end
+				subtitle = reqText .. " • " .. info
+			end
 			local extra
 			local bossSpeed = type(Config.BossSpeed) == "table" and Config.BossSpeed[i] or nil
 			if type(bossSpeed) == "number" then
@@ -691,12 +961,52 @@ end
 -- Pets
 ----------------------------------------------------------------------
 local function isEquipped(uid)
-	for _, u in ipairs(data.Equipped) do
+	for _, u in ipairs((data and data.Equipped) or {}) do
 		if u == uid then
 			return true
 		end
 	end
 	return false
+end
+
+-- Servidor novo (cercado + 1 pet seguindo)? Senão usa o modo antigo de equipar vários.
+local function penMode()
+	return data ~= nil and (data.PetsInPen ~= nil or data.PenLevel ~= nil or data.Following ~= nil)
+end
+
+local function followingUid()
+	local f = player:GetAttribute("Following")
+	if f == nil and data then
+		f = data.Following
+	end
+	if f == nil or f == "" or f == false then
+		return nil
+	end
+	return f
+end
+
+local function isFollowing(uid)
+	local f = followingUid()
+	return f ~= nil and tostring(f) == tostring(uid)
+end
+
+local function inPenSet()
+	local set = {}
+	if data and type(data.PetsInPen) == "table" then
+		for _, u in ipairs(data.PetsInPen) do
+			set[tostring(u)] = true
+		end
+	end
+	return set
+end
+
+local function penCap()
+	if data and type(data.PenPetCap) == "number" then
+		return data.PenPetCap
+	end
+	local pen = Config.Pen
+	local lvl = pen and pen.levels and pen.levels[(data and data.PenLevel) or 1]
+	return type(lvl) == "table" and lvl.pets or nil
 end
 
 local function petCard(parent, def, order, opts)
@@ -733,15 +1043,36 @@ local function buildPets()
 	if not data then
 		return
 	end
-	panel.info.Text = ("🐾 %d/%d   ✅ %d/%d   ⚔ +%d%%"):format(#data.Pets, Config.MaxPets, #data.Equipped, Config.MaxEquipped, math.floor(data.PetPower * 100 + 0.5))
+	local newMode = penMode()
+	local pets = data.Pets or {}
+	local inPen = inPenSet()
+	local mult = data.Mult or 1
+	if newMode then
+		local cap = penCap()
+		local penCount = 0
+		for _ in pairs(inPen) do
+			penCount += 1
+		end
+		panel.info.Text = ("🐾 %d/%d   🏡 Cercado: %d / %s pets"):format(#pets, Config.MaxPets or 0, penCount, cap and tostring(cap) or "?")
+	else
+		panel.info.Text = ("🐾 %d/%d   ✅ %d/%d   ⚔ +%d%%"):format(#pets, Config.MaxPets or 0, #(data.Equipped or {}), Config.MaxEquipped or 0, math.floor((data.PetPower or 0) * 100 + 0.5))
+	end
+	panel.bestButton.Visible = not newMode
+	panel.hint.Visible = newMode
 	Widgets.setButtonColor(panel.deleteButton, deleteMode and RED or GRAY)
 	panel.deleteButton.Label.Text = deleteMode and "Liberando..." or "Liberar"
 
-	local list = table.clone(data.Pets)
+	local list = table.clone(pets)
+	local function rank(p)
+		if newMode then
+			return (isFollowing(p.u) and 2 or 0) + (inPen[tostring(p.u)] and 1 or 0)
+		end
+		return isEquipped(p.u) and 1 or 0
+	end
 	table.sort(list, function(a, b)
-		local ea, eb = isEquipped(a.u), isEquipped(b.u)
-		if ea ~= eb then
-			return ea
+		local ra, rb = rank(a), rank(b)
+		if ra ~= rb then
+			return ra > rb
 		end
 		local da, db = Config.Pets[a.k], Config.Pets[b.k]
 		if da.cps ~= db.cps then
@@ -750,26 +1081,68 @@ local function buildPets()
 		return a.u < b.u
 	end)
 	if #list == 0 then
-		label({ Size = UDim2.new(1, -20, 0, 40), Text = "Nenhum pet ainda! Alimente o ovo no seu ninho 🥚", TextColor3 = GOLD, StrokeThickness = 3, Parent = panel.grid })
+		local text = newMode and "Nenhum pet ainda! Alimente o ovo, recolha e choque no cercado 🥚" or "Nenhum pet ainda! Alimente o ovo no seu ninho 🥚"
+		label({ Size = UDim2.new(1, -20, 0, 40), Text = text, TextColor3 = GOLD, StrokeThickness = 3, Parent = panel.grid })
 		return
 	end
 	for i, pet in ipairs(list) do
 		local def = Config.Pets[pet.k]
-		local equipped = isEquipped(pet.u)
-		local card = petCard(panel.grid, def, i, {
-			subtitle = "$" .. Format.Short(def.cps * data.Mult) .. "/s",
-			badge = equipped and "✅" or nil,
-		})
-		card.MouseButton1Click:Connect(function()
-			if deleteMode then
-				action("DeletePet", pet.u)
-			elseif equipped then
-				action("Unequip", pet.u)
+		if def then
+			local income = "$" .. Format.Short(def.cps * mult) .. "/s"
+			if newMode then
+				local following = isFollowing(pet.u)
+				local farming = inPen[tostring(pet.u)] == true
+				local card = petCard(panel.grid, def, i, {
+					subtitle = farming and ("🏡 +" .. income) or "Fora do cercado",
+					badge = following and "⭐" or (farming and "🏡" or nil),
+				})
+				card.MouseButton1Click:Connect(function()
+					if deleteMode then
+						action("DeletePet", pet.u)
+					end
+				end)
+				local follow = button({
+					Name = "Follow",
+					Text = following and "Seguindo ✔" or "Seguir",
+					Color = following and GOLD or BLUE,
+					Radius = 10,
+					BorderThickness = 2.5,
+					StrokeThickness = 2.5,
+					Size = UDim2.new(1, -12, 0, 30),
+					Position = UDim2.new(0.5, 0, 1, -5),
+					AnchorPoint = Vector2.new(0.5, 1),
+					ZIndex = 3,
+					Parent = card,
+				})
+				follow.MouseButton1Click:Connect(function()
+					if deleteMode then
+						action("DeletePet", pet.u)
+					elseif following then
+						action("FollowPet", "") -- toca de novo: para de seguir
+					else
+						action("FollowPet", pet.u)
+					end
+				end)
 			else
-				action("Equip", pet.u)
+				local equipped = isEquipped(pet.u)
+				local card = petCard(panel.grid, def, i, {
+					subtitle = income,
+					badge = equipped and "✅" or nil,
+				})
+				card.MouseButton1Click:Connect(function()
+					if deleteMode then
+						action("DeletePet", pet.u)
+					elseif equipped then
+						action("Unequip", pet.u)
+					else
+						action("Equip", pet.u)
+					end
+				end)
 			end
-		end)
+		end
 	end
+	-- células mais altas no modo novo (botão "Seguir" embaixo)
+	panel.layout.CellSize = UDim2.fromOffset(112, newMode and 164 or 130)
 end
 
 local function createPets()
@@ -779,6 +1152,8 @@ local function createPets()
 	best.MouseButton1Click:Connect(function()
 		action("EquipBest")
 	end)
+	panel.bestButton = best
+	panel.hint = label({ Size = UDim2.fromOffset(170, 40), Position = UDim2.new(1, -164, 0, 3), AnchorPoint = Vector2.new(1, 0), Text = "1 pet segue você, os outros farmam no cercado", TextColor3 = Color3.fromRGB(200, 225, 255), StrokeThickness = 2, Visible = false, Parent = panel.body })
 	local del = button({ Text = "Liberar", Icon = "🗑", Color = GRAY, Size = UDim2.fromOffset(152, 46), Position = UDim2.new(1, 0, 0, 0), AnchorPoint = Vector2.new(1, 0), Parent = panel.body })
 	del.MouseButton1Click:Connect(function()
 		deleteMode = not deleteMode
@@ -790,7 +1165,7 @@ local function createPets()
 	panel.deleteButton = del
 	local back = well(panel.body, { Size = UDim2.new(1, 0, 1, -56), Position = UDim2.fromOffset(0, 56) })
 	local grid = scroller(back, {})
-	new("UIGridLayout", { CellSize = UDim2.fromOffset(112, 130), CellPadding = UDim2.fromOffset(10, 10), SortOrder = Enum.SortOrder.LayoutOrder, Parent = grid })
+	panel.layout = new("UIGridLayout", { CellSize = UDim2.fromOffset(112, 130), CellPadding = UDim2.fromOffset(10, 10), SortOrder = Enum.SortOrder.LayoutOrder, Parent = grid })
 	new("UIPadding", { PaddingTop = UDim.new(0, 10), PaddingLeft = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10), Parent = grid })
 	panel.grid = grid
 	panel.build = buildPets
@@ -853,6 +1228,65 @@ local function createIndex()
 	new("UIPadding", { PaddingTop = UDim.new(0, 8), PaddingLeft = UDim.new(0, 12), Parent = list })
 	panel.list = list
 	panel.build = buildIndex
+end
+
+----------------------------------------------------------------------
+-- Ovos recolhidos (mochila de ovos)
+----------------------------------------------------------------------
+local function buildEggs()
+	local panel = panels.Eggs
+	clear(panel.grid)
+	if not data then
+		return
+	end
+	local inv = eggInv()
+	local busySlots = 0
+	for _ in pairs(incubators) do
+		busySlots += 1
+	end
+	panel.info.Text = ("🥚 %d ovos   🏡 Chocadeiras: %d / %d"):format(#inv, busySlots, penSlots())
+	if #inv == 0 then
+		label({ Size = UDim2.new(1, -20, 0, 40), Text = "Nenhum ovo! Alimente o ovo do ninho e toque em Recolher 🥚", TextColor3 = GOLD, StrokeThickness = 3, Parent = panel.grid })
+		return
+	end
+	local list = table.clone(inv)
+	table.sort(list, function(a, b)
+		local ta, tb = tonumber(a.tier) or 1, tonumber(b.tier) or 1
+		if ta ~= tb then
+			return ta > tb
+		end
+		return (tonumber(a.luck) or 0) > (tonumber(b.luck) or 0)
+	end)
+	for i, item in ipairs(list) do
+		local tier = tonumber(item.tier) or 1
+		local color = tierColor(tier)
+		local eggDef = eggDefOf(item.egg)
+		local card = new("Frame", {
+			BackgroundColor3 = Color3.new(1, 1, 1),
+			LayoutOrder = i,
+			Parent = panel.grid,
+		}, {
+			corner(16),
+			new("UIStroke", { Thickness = 4.5, Color = color:Lerp(DARK, 0.25), LineJoinMode = Enum.LineJoinMode.Round, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }),
+			Widgets.gradient(Color3.new(1, 1, 1), color:Lerp(Color3.new(1, 1, 1), 0.4)),
+		})
+		Widgets.eggViewport(eggDef, { Size = UDim2.new(1, -20, 0, 76), Position = UDim2.fromOffset(10, 4), Parent = card })
+		label({ Size = UDim2.new(1, -8, 0, 22), Position = UDim2.fromOffset(4, 82), Text = tierName(tier), TextColor3 = color, StrokeThickness = 2.5, Parent = card })
+		local luck = tonumber(item.luck) or 0
+		label({ Size = UDim2.new(1, -8, 0, 18), Position = UDim2.fromOffset(4, 106), Text = luck > 0 and ("🍀 +" .. Format.Short(luck)) or eggDef.name, StrokeThickness = 2, Parent = card })
+	end
+end
+
+local function createEggs()
+	local panel = makePanel("Eggs", "🥚 Seus Ovos", PINK)
+	panel.info = label({ Size = UDim2.new(0.5, -10, 0, 32), Position = UDim2.fromOffset(4, 7), Text = "", TextXAlignment = Enum.TextXAlignment.Left, StrokeThickness = 3, Parent = panel.body })
+	label({ Size = UDim2.new(0.5, -10, 0, 30), Position = UDim2.new(1, -4, 0, 8), AnchorPoint = Vector2.new(1, 0), Text = "Coloque nas chocadeiras do cercado 🏡", TextColor3 = GOLD, TextXAlignment = Enum.TextXAlignment.Right, StrokeThickness = 2.5, Parent = panel.body })
+	local back = well(panel.body, { Size = UDim2.new(1, 0, 1, -56), Position = UDim2.fromOffset(0, 56) })
+	local grid = scroller(back, {})
+	new("UIGridLayout", { CellSize = UDim2.fromOffset(112, 130), CellPadding = UDim2.fromOffset(10, 10), SortOrder = Enum.SortOrder.LayoutOrder, Parent = grid })
+	new("UIPadding", { PaddingTop = UDim.new(0, 10), PaddingLeft = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10), Parent = grid })
+	panel.grid = grid
+	panel.build = buildEggs
 end
 
 ----------------------------------------------------------------------
