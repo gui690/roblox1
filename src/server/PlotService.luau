@@ -749,13 +749,16 @@ local function buildPen(model, index, L, fenceRun)
 	for _, sx in ipairs({ -1, 1 }) do
 		Block(pen, "PenGatePost", Vector3.new(1.2, 8, 1.2), L(sx * PEN_GATE, GROUND + 4, PEN_MIN_Z), POST_DARK, Enum.Material.WoodPlanks)
 	end
-	local penSign = Block(pen, "PenSign", Vector3.new(PEN_GATE * 2 + 6, 3.4, 0.5), L(0, GROUND + 9.4, PEN_MIN_Z), Color3.fromRGB(60, 140, 220))
-	S.Map.SurfaceText(penSign, "🐾 Cercado", Color3.fromRGB(60, 140, 220))
+	-- placa "Melhorar Cercado" num poste ao lado do portão, na altura dos olhos
+	local PEN_SIGN_BG = Color3.fromRGB(28, 40, 92)
+	local signX = -(PEN_GATE + 5)
+	Block(pen, "PenSignPost", Vector3.new(0.6, 5.5, 0.6), L(signX, GROUND + 2.75, PEN_MIN_Z - 1.2), POST_DARK, Enum.Material.WoodPlanks)
+	local penSign = Block(pen, "PenSign", Vector3.new(7.5, 4.6, 0.4), L(signX, GROUND + 6.2, PEN_MIN_Z - 1.5), PEN_SIGN_BG, Enum.Material.SmoothPlastic)
+	S.Map.SurfaceText(penSign, "Melhorar Cercado", PEN_SIGN_BG)
 	richBoard(penSign)
-	compactBoard(penSign, 45, 34)
+	compactBoard(penSign, 40, 30)
 	local penUpgrade = newPrompt(penSign, "PenUpgradePrompt", "Expandir cercado", "", Enum.KeyCode.F, 14)
 	penUpgrade.HoldDuration = 0.3
-	deco(pen, "PenSignTrim", Vector3.new(PEN_GATE * 2 + 6.6, 0.45, 0.9), L(0, GROUND + 11.3, PEN_MIN_Z), PEN_RAIL, Enum.Material.SmoothPlastic)
 
 	-- chocadeiras (todas as do nível máximo; as trancadas ficam apagadas)
 	local incubators = {} -- (antigo) as chocadeiras não existem mais
@@ -1745,11 +1748,14 @@ local function refreshIncubators(plot, data)
 		local inPen = math.min(#penPetList(data), cap)
 		if nextCostPen then
 			local afford = (tonumber(data.Coins) or 0) >= nextCostPen
-			setBoardText(plot.penSign, ('🐾 Cercado Nv %d · %d/%d\n<font color="%s">Expandir $%s</font>'):format(penLevel(data), inPen, cap, afford and "#B6FF7A" or "#FFE14A", Format.Short(nextCostPen)), Color3.fromRGB(60, 140, 220))
+			local lv = penLevel(data)
+			local levels2 = penLevels()
+			local nextCap = levels2 and levels2[lv + 1] and levels2[lv + 1].pets or cap
+			setBoardText(plot.penSign, ('<b>Melhorar Cercado</b>\n<font color="#B6FF7A">Nível %d &gt; Nível %d</font>\n%d &gt; %d animais (%d/%d)\n<font color="%s">💵 $%s</font>'):format(lv, lv + 1, cap, nextCap, inPen, cap, afford and "#B6FF7A" or "#FF6B6B", Format.Short(nextCostPen)), Color3.fromRGB(28, 40, 92))
 			plot.penUpgrade.Enabled = true
 			plot.penUpgrade.ObjectText = "$" .. Format.Short(nextCostPen)
 		else
-			setBoardText(plot.penSign, ('🐾 Cercado Nv %d\n%d/%d pets'):format(penLevel(data), inPen, cap), Color3.fromRGB(60, 140, 220))
+			setBoardText(plot.penSign, ('<b>Cercado Nível %d</b>\n<font color="#FFE14A">MÁXIMO</font>\n%d/%d animais'):format(penLevel(data), inPen, cap), Color3.fromRGB(28, 40, 92))
 			plot.penUpgrade.Enabled = false
 		end
 	end
@@ -1951,7 +1957,7 @@ function PlotService.Release(player)
 		end
 	end
 	if plot.penSign then
-		setBoardText(plot.penSign, "🐾 Cercado", Color3.fromRGB(60, 140, 220))
+		setBoardText(plot.penSign, "Melhorar Cercado", Color3.fromRGB(28, 40, 92))
 	end
 	setSignText(plot, "Ninho livre", GREY_TEXT)
 	setBoardText(plot.mailPlate, "—", Color3.fromRGB(110, 75, 45))

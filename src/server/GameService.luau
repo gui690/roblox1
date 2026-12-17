@@ -1203,6 +1203,52 @@ function Actions.HoldPet(player, data, uid)
 	return false, "🎒 Esse pet não está na mochila."
 end
 
+-- Tira o pet do cercado e já coloca na mão (botão "Pegar")
+function Actions.TakePet(player, data, uid)
+	uid = tonumber(uid)
+	local pet = uid and petByUid(data, uid)
+	if not pet then
+		return false
+	end
+	pet.p = nil
+	if S.Tools then
+		S.Tools.Sync(player, data)
+		S.Tools.Equip(player, "P:" .. tostring(uid))
+	end
+	return true, "✋ Pet na mão!"
+end
+
+-- Coloca os melhores pets no cercado (até a capacidade); os outros vão para a mochila
+function Actions.PlaceBest(player, data)
+	local list = {}
+	for _, pet in ipairs(data.Pets) do
+		if Config.Pets[pet.k] then
+			table.insert(list, pet)
+		end
+		pet.p = nil
+	end
+	table.sort(list, function(a, b)
+		local ca, cb = GameService.PetCPS(data, a), GameService.PetCPS(data, b)
+		if ca ~= cb then
+			return ca > cb
+		end
+		return a.u < b.u
+	end)
+	local cap = GameService.PenPetCap(data)
+	for i = 1, math.min(cap, #list) do
+		list[i].p = true
+	end
+	return true, ("🏡 Os %d melhores pets estão no cercado!"):format(math.min(cap, #list))
+end
+
+-- Coloca um ovo da mochila na mão
+function Actions.HoldEgg(player, data, id)
+	if S.Tools and S.Tools.Equip(player, "E:" .. tostring(id)) then
+		return true
+	end
+	return false, "🥚 Esse ovo não está na mochila."
+end
+
 -- Os pets não seguem mais o jogador: ficam só no cercado
 function Actions.FollowPet(player, data)
 	data.Following = nil

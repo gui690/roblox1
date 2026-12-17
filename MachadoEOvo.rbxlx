@@ -5141,6 +5141,52 @@ function Actions.HoldPet(player, data, uid)
 	return false, "🎒 Esse pet não está na mochila."
 end
 
+-- Tira o pet do cercado e já coloca na mão (botão "Pegar")
+function Actions.TakePet(player, data, uid)
+	uid = tonumber(uid)
+	local pet = uid and petByUid(data, uid)
+	if not pet then
+		return false
+	end
+	pet.p = nil
+	if S.Tools then
+		S.Tools.Sync(player, data)
+		S.Tools.Equip(player, "P:" .. tostring(uid))
+	end
+	return true, "✋ Pet na mão!"
+end
+
+-- Coloca os melhores pets no cercado (até a capacidade); os outros vão para a mochila
+function Actions.PlaceBest(player, data)
+	local list = {}
+	for _, pet in ipairs(data.Pets) do
+		if Config.Pets[pet.k] then
+			table.insert(list, pet)
+		end
+		pet.p = nil
+	end
+	table.sort(list, function(a, b)
+		local ca, cb = GameService.PetCPS(data, a), GameService.PetCPS(data, b)
+		if ca ~= cb then
+			return ca > cb
+		end
+		return a.u < b.u
+	end)
+	local cap = GameService.PenPetCap(data)
+	for i = 1, math.min(cap, #list) do
+		list[i].p = true
+	end
+	return true, ("🏡 Os %d melhores pets estão no cercado!"):format(math.min(cap, #list))
+end
+
+-- Coloca um ovo da mochila na mão
+function Actions.HoldEgg(player, data, id)
+	if S.Tools and S.Tools.Equip(player, "E:" .. tostring(id)) then
+		return true
+	end
+	return false, "🥚 Esse ovo não está na mochila."
+end
+
 -- Os pets não seguem mais o jogador: ficam só no cercado
 function Actions.FollowPet(player, data)
 	data.Following = nil
@@ -8067,13 +8113,16 @@ local function buildPen(model, index, L, fenceRun)
 	for _, sx in ipairs({ -1, 1 }) do
 		Block(pen, "PenGatePost", Vector3.new(1.2, 8, 1.2), L(sx * PEN_GATE, GROUND + 4, PEN_MIN_Z), POST_DARK, Enum.Material.WoodPlanks)
 	end
-	local penSign = Block(pen, "PenSign", Vector3.new(PEN_GATE * 2 + 6, 3.4, 0.5), L(0, GROUND + 9.4, PEN_MIN_Z), Color3.fromRGB(60, 140, 220))
-	S.Map.SurfaceText(penSign, "🐾 Cercado", Color3.fromRGB(60, 140, 220))
+	-- placa "Melhorar Cercado" num poste ao lado do portão, na altura dos olhos
+	local PEN_SIGN_BG = Color3.fromRGB(28, 40, 92)
+	local signX = -(PEN_GATE + 5)
+	Block(pen, "PenSignPost", Vector3.new(0.6, 5.5, 0.6), L(signX, GROUND + 2.75, PEN_MIN_Z - 1.2), POST_DARK, Enum.Material.WoodPlanks)
+	local penSign = Block(pen, "PenSign", Vector3.new(7.5, 4.6, 0.4), L(signX, GROUND + 6.2, PEN_MIN_Z - 1.5), PEN_SIGN_BG, Enum.Material.SmoothPlastic)
+	S.Map.SurfaceText(penSign, "Melhorar Cercado", PEN_SIGN_BG)
 	richBoard(penSign)
-	compactBoard(penSign, 45, 34)
+	compactBoard(penSign, 40, 30)
 	local penUpgrade = newPrompt(penSign, "PenUpgradePrompt", "Expandir cercado", "", Enum.KeyCode.F, 14)
 	penUpgrade.HoldDuration = 0.3
-	deco(pen, "PenSignTrim", Vector3.new(PEN_GATE * 2 + 6.6, 0.45, 0.9), L(0, GROUND + 11.3, PEN_MIN_Z), PEN_RAIL, Enum.Material.SmoothPlastic)
 
 	-- chocadeiras (todas as do nível máximo; as trancadas ficam apagadas)
 	local incubators = {} -- (antigo) as chocadeiras não existem mais
@@ -9063,11 +9112,14 @@ local function refreshIncubators(plot, data)
 		local inPen = math.min(#penPetList(data), cap)
 		if nextCostPen then
 			local afford = (tonumber(data.Coins) or 0) >= nextCostPen
-			setBoardText(plot.penSign, ('🐾 Cercado Nv %d · %d/%d\n<font color="%s">Expandir $%s</font>'):format(penLevel(data), inPen, cap, afford and "#B6FF7A" or "#FFE14A", Format.Short(nextCostPen)), Color3.fromRGB(60, 140, 220))
+			local lv = penLevel(data)
+			local levels2 = penLevels()
+			local nextCap = levels2 and levels2[lv + 1] and levels2[lv + 1].pets or cap
+			setBoardText(plot.penSign, ('<b>Melhorar Cercado</b>\n<font color="#B6FF7A">Nível %d &gt; Nível %d</font>\n%d &gt; %d animais (%d/%d)\n<font color="%s">💵 $%s</font>'):format(lv, lv + 1, cap, nextCap, inPen, cap, afford and "#B6FF7A" or "#FF6B6B", Format.Short(nextCostPen)), Color3.fromRGB(28, 40, 92))
 			plot.penUpgrade.Enabled = true
 			plot.penUpgrade.ObjectText = "$" .. Format.Short(nextCostPen)
 		else
-			setBoardText(plot.penSign, ('🐾 Cercado Nv %d\n%d/%d pets'):format(penLevel(data), inPen, cap), Color3.fromRGB(60, 140, 220))
+			setBoardText(plot.penSign, ('<b>Cercado Nível %d</b>\n<font color="#FFE14A">MÁXIMO</font>\n%d/%d animais'):format(penLevel(data), inPen, cap), Color3.fromRGB(28, 40, 92))
 			plot.penUpgrade.Enabled = false
 		end
 	end
@@ -9269,7 +9321,7 @@ function PlotService.Release(player)
 		end
 	end
 	if plot.penSign then
-		setBoardText(plot.penSign, "🐾 Cercado", Color3.fromRGB(60, 140, 220))
+		setBoardText(plot.penSign, "Melhorar Cercado", Color3.fromRGB(28, 40, 92))
 	end
 	setSignText(plot, "Ninho livre", GREY_TEXT)
 	setBoardText(plot.mailPlate, "—", Color3.fromRGB(110, 75, 45))
@@ -13655,6 +13707,8 @@ local function readIncubators()
 			end
 			incubators[slot] = {
 				egg = inc.egg,
+				level = inc.level,
+				duration = tonumber(inc.duration),
 				tier = inc.tier,
 				readyAt = os.clock() + math.max(0, remaining or 0),
 			}
@@ -14324,212 +14378,6 @@ local function petCard(parent, def, order, opts)
 	return card
 end
 
-local petFilterMutated = false -- filtro: só pets com mutação
-local PURPLE_F = Color3.fromRGB(170, 90, 230)
-local function buildPets()
-	local panel = panels.Pets
-	clear(panel.grid)
-	if not data then
-		return
-	end
-	local newMode = penMode()
-	local pets = data.Pets or {}
-	local inPen = inPenSet()
-	local mult = data.Mult or 1
-	if newMode then
-		local cap = penCap()
-		local penCount = 0
-		for _ in pairs(inPen) do
-			penCount += 1
-		end
-		panel.info.Text = ("🐾 %d/%d   🏡 Cercado: %d / %s pets"):format(#pets, Config.MaxPets or 0, penCount, cap and tostring(cap) or "?")
-	else
-		panel.info.Text = ("🐾 %d/%d   ✅ %d/%d   ⚔ +%d%%"):format(#pets, Config.MaxPets or 0, #(data.Equipped or {}), Config.MaxEquipped or 0, math.floor((data.PetPower or 0) * 100 + 0.5))
-	end
-	panel.bestButton.Visible = not newMode
-	panel.hint.Visible = newMode
-	Widgets.setButtonColor(panel.deleteButton, deleteMode and RED or GRAY)
-	panel.deleteButton.Label.Text = deleteMode and "Liberando..." or "Liberar"
-
-	local list = {}
-	for _, p in ipairs(pets) do
-		if not petFilterMutated or p.m ~= nil or p.s ~= nil or isGoldenPet(p) then
-			table.insert(list, p)
-		end
-	end
-	if panel.filterButton then
-		panel.filterButton.Label.Text = petFilterMutated and "Mutados" or "Todos"
-		Widgets.setButtonColor(panel.filterButton, petFilterMutated and PURPLE_F or BLUE)
-	end
-	local function rank(p)
-		if newMode then
-			return (isFollowing(p.u) and 2 or 0) + (inPen[tostring(p.u)] and 1 or 0)
-		end
-		return isEquipped(p.u) and 1 or 0
-	end
-	table.sort(list, function(a, b)
-		local ra, rb = rank(a), rank(b)
-		if ra ~= rb then
-			return ra > rb
-		end
-		local ca, cb = petIncome(a, 1), petIncome(b, 1)
-		if ca ~= cb then
-			return ca > cb
-		end
-		return tostring(a.u) < tostring(b.u)
-	end)
-	-- quantos NÃO dourados de cada espécie (3 iguais = fusão)
-	local function fuseId(p)
-		return tostring(p.k) .. "|" .. tostring(p.m) .. "|" .. tostring(p.s)
-	end
-	local plainCount = {}
-	for _, p in ipairs(pets) do
-		if not isGoldenPet(p) then
-			plainCount[fuseId(p)] = (plainCount[fuseId(p)] or 0) + 1
-		end
-	end
-	local fuseShown = {}
-	local anyFuse = false
-	-- botão "Fundir (3→⭐)": só no primeiro cartão comum de cada espécie com 3 ou mais
-	local function addFuse(card, pet, bottomOffset)
-		local id = fuseId(pet)
-		if isGoldenPet(pet) or fuseShown[id] or (plainCount[id] or 0) < (Config.FuseCount or 3) then
-			return
-		end
-		fuseShown[id] = true
-		anyFuse = true
-		local fuse = button({
-			Name = "Fuse",
-			Text = "Fundir (3→⭐)",
-			Color = GOLD,
-			Radius = 10,
-			BorderThickness = 2.5,
-			StrokeThickness = 2.5,
-			Size = UDim2.new(1, -12, 0, 30),
-			Position = UDim2.new(0.5, 0, 1, -bottomOffset),
-			AnchorPoint = Vector2.new(0.5, 1),
-			ZIndex = 3,
-			Parent = card,
-		})
-		fuse.MouseButton1Click:Connect(function()
-			if deleteMode then
-				action("DeletePet", pet.u)
-			else
-				action("FusePets", pet.k, pet.m, pet.s)
-			end
-		end)
-	end
-	if #list == 0 then
-		local text = petFilterMutated and "Nenhum pet com mutação ainda ✨" or newMode and "Nenhum pet ainda! Alimente o ovo, recolha e choque no cercado 🥚" or "Nenhum pet ainda! Alimente o ovo no seu ninho 🥚"
-		label({ Size = UDim2.new(1, -20, 0, 40), Text = text, TextColor3 = GOLD, StrokeThickness = 3, Parent = panel.grid })
-		return
-	end
-	for i, pet in ipairs(list) do
-		local def = Config.Pets[pet.k]
-		if def then
-			local golden = isGoldenPet(pet)
-			local income = "$" .. Format.Short(petIncome(pet, mult)) .. "/s"
-			if newMode then
-				local following = isFollowing(pet.u)
-				local farming = inPen[tostring(pet.u)] == true
-				local subtitle = "🎒 Na mochila"
-				if farming then
-					subtitle = "🏡 +" .. income
-				end
-				local card = petCard(panel.grid, def, i, {
-					subtitle = subtitle,
-					badge = following and "👣" or (farming and "🏡" or nil),
-					golden = golden,
-					pet = pet,
-				})
-				addFuse(card, pet, 39)
-				card.MouseButton1Click:Connect(function()
-					if deleteMode then
-						action("DeletePet", pet.u)
-					end
-				end)
-				local follow = button({
-					Name = "Follow",
-					Text = farming and "Tirar 🎒" or "Segurar ✋",
-					Color = farming and ORANGE or BLUE,
-					Radius = 10,
-					BorderThickness = 2.5,
-					StrokeThickness = 2.5,
-					Size = UDim2.new(1, -12, 0, 30),
-					Position = UDim2.new(0.5, 0, 1, -5),
-					AnchorPoint = Vector2.new(0.5, 1),
-					ZIndex = 3,
-					Parent = card,
-				})
-				follow.MouseButton1Click:Connect(function()
-					if deleteMode then
-						action("DeletePet", pet.u)
-					elseif farming then
-						action("RemovePet", pet.u) -- volta para a mochila
-					else
-						action("HoldPet", pet.u) -- na mão: leve até o cercado e clique
-						UI.Close()
-					end
-				end)
-			else
-				local equipped = isEquipped(pet.u)
-				local card = petCard(panel.grid, def, i, {
-					subtitle = income,
-					badge = equipped and "✅" or nil,
-					golden = golden,
-					pet = pet,
-				})
-				addFuse(card, pet, 5)
-				card.MouseButton1Click:Connect(function()
-					if deleteMode then
-						action("DeletePet", pet.u)
-					elseif equipped then
-						action("Unequip", pet.u)
-					else
-						action("Equip", pet.u)
-					end
-				end)
-			end
-		end
-	end
-	-- células mais altas no modo novo (botão "Seguir" embaixo)
-	-- (+34 quando algum cartão tem o botão "Fundir")
-	panel.layout.CellSize = UDim2.fromOffset(112, (newMode and 164 or 130) + (anyFuse and 34 or 0))
-end
-
-local function createPets()
-	local panel = makePanel("Pets", "🐾 Seus Pets", ORANGE)
-	panel.info = label({ Size = UDim2.new(1, -490, 0, 32), Position = UDim2.fromOffset(4, 7), Text = "", TextXAlignment = Enum.TextXAlignment.Left, StrokeThickness = 3, Parent = panel.body })
-	-- filtro (Todos / Mutados); a lista já vem ordenada por $/s
-	local filter = button({ Text = "Todos", Icon = "✨", Color = BLUE, Size = UDim2.fromOffset(134, 46), Position = UDim2.new(1, -346, 0, 0), AnchorPoint = Vector2.new(1, 0), Parent = panel.body })
-	filter.MouseButton1Click:Connect(function()
-		petFilterMutated = not petFilterMutated
-		buildPets()
-	end)
-	panel.filterButton = filter
-	local best = button({ Text = "Melhores", Icon = "⭐", Color = GREEN, Size = UDim2.fromOffset(176, 46), Position = UDim2.new(1, -164, 0, 0), AnchorPoint = Vector2.new(1, 0), Parent = panel.body })
-	best.MouseButton1Click:Connect(function()
-		action("EquipBest")
-	end)
-	panel.bestButton = best
-	panel.hint = label({ Size = UDim2.fromOffset(170, 40), Position = UDim2.new(1, -164, 0, 3), AnchorPoint = Vector2.new(1, 0), Text = "Segure o pet e clique dentro do cercado para soltar", TextColor3 = Color3.fromRGB(200, 225, 255), StrokeThickness = 2, Visible = false, Parent = panel.body })
-	local del = button({ Text = "Liberar", Icon = "🗑", Color = GRAY, Size = UDim2.fromOffset(152, 46), Position = UDim2.new(1, 0, 0, 0), AnchorPoint = Vector2.new(1, 0), Parent = panel.body })
-	del.MouseButton1Click:Connect(function()
-		deleteMode = not deleteMode
-		buildPets()
-		if deleteMode then
-			UI.Toast("Modo liberar: clique num pet para trocá-lo por moedas.", Color3.fromRGB(255, 160, 160))
-		end
-	end)
-	panel.deleteButton = del
-	local back = well(panel.body, { Size = UDim2.new(1, 0, 1, -56), Position = UDim2.fromOffset(0, 56) })
-	local grid = scroller(back, {})
-	panel.layout = new("UIGridLayout", { CellSize = UDim2.fromOffset(112, 130), CellPadding = UDim2.fromOffset(10, 10), SortOrder = Enum.SortOrder.LayoutOrder, Parent = grid })
-	new("UIPadding", { PaddingTop = UDim.new(0, 10), PaddingLeft = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10), Parent = grid })
-	panel.grid = grid
-	panel.build = buildPets
-end
-
 ----------------------------------------------------------------------
 -- Índice
 ----------------------------------------------------------------------
@@ -14593,60 +14441,219 @@ end
 ----------------------------------------------------------------------
 -- Ovos recolhidos (mochila de ovos)
 ----------------------------------------------------------------------
-local function buildEggs()
-	local panel = panels.Eggs
-	clear(panel.grid)
+----------------------------------------------------------------------
+-- Painéis laterais compactos (Pets / Ovos): fundo azul-escuro, à esquerda
+-- da coluna de botões da direita, com uma lista de linhas.
+----------------------------------------------------------------------
+local SIDE_BG = Color3.fromRGB(16, 24, 48)
+local ROW_BG = Color3.fromRGB(30, 44, 82)
+local function makeSidePanel(name, title)
+	local frame = new("Frame", {
+		Name = name,
+		Size = UDim2.fromOffset(450, 430),
+		Position = UDim2.new(1, -124, 0.5, 10),
+		AnchorPoint = Vector2.new(1, 0.5),
+		BackgroundColor3 = SIDE_BG,
+		BackgroundTransparency = 0.05,
+		Visible = false,
+		ZIndex = 5,
+		Parent = gui,
+	}, { corner(16), border(3, Color3.fromRGB(8, 12, 24)) })
+	local titleLabel = label({ Name = "Title", Size = UDim2.new(1, -70, 0, 34), Position = UDim2.fromOffset(14, 8), Text = title, TextXAlignment = Enum.TextXAlignment.Left, StrokeThickness = 2, Parent = frame })
+	local close = button({ Name = "Close", Text = "X", Color = RED, Radius = 10, Size = UDim2.fromOffset(38, 38), Position = UDim2.new(1, -8, 0, 6), AnchorPoint = Vector2.new(1, 0), ZIndex = 3, Parent = frame })
+	close.MouseButton1Click:Connect(function()
+		UI.Close()
+	end)
+	local list = scroller(frame, { Size = UDim2.new(1, -16, 1, -56), Position = UDim2.fromOffset(8, 48) })
+	new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder, Parent = list })
+	new("UIPadding", { PaddingTop = UDim.new(0, 2), PaddingRight = UDim.new(0, 12), PaddingBottom = UDim.new(0, 8), Parent = list })
+	panels[name] = { frame = frame, title = titleLabel, list = list }
+	return panels[name]
+end
+
+-- linha: ícone (viewport) + nome/legenda + botão à direita
+local function sideRow(parent, order, borderColor)
+	local row = new("Frame", { Size = UDim2.new(1, 0, 0, 96), BackgroundColor3 = ROW_BG, LayoutOrder = order, Parent = parent }, { corner(12) })
+	local icon = new("Frame", { Name = "Icon", Size = UDim2.fromOffset(84, 84), Position = UDim2.fromOffset(6, 6), BackgroundColor3 = Color3.fromRGB(44, 60, 104), Parent = row }, { corner(12), border(3, borderColor or Color3.fromRGB(90, 110, 160)) })
+	return row, icon
+end
+
+local function sideButton(row, text, color, onClick)
+	local b = button({ Text = text, Color = color, Radius = 12, Size = UDim2.fromOffset(112, 50), Position = UDim2.new(1, -10, 0.5, 0), AnchorPoint = Vector2.new(1, 0.5), Parent = row })
+	b.MouseButton1Click:Connect(onClick)
+	return b
+end
+
+-- 🐾 Pets: primeiro os do cercado ("Pegar"), depois os da mochila ("Segurar")
+local function buildPets()
+	local panel = panels.Pets
+	clear(panel.list)
 	if not data then
 		return
 	end
-	local inv = eggInv()
-	local busySlots = 0
-	for _ in pairs(incubators) do
-		busySlots += 1
+	local pets = data.Pets or {}
+	local inPen = inPenSet()
+	local placed = 0
+	for _, p in ipairs(pets) do
+		if p.p == true or inPen[tostring(p.u)] then
+			placed += 1
+		end
 	end
-	panel.info.Text = ("🥚 %d ovos   🏡 Chocando: %d / %d"):format(#inv, busySlots, penSlots())
-	if #inv == 0 then
-		label({ Size = UDim2.new(1, -20, 0, 40), Text = "Nenhum ovo! Alimente o ovo do ninho e toque em Recolher 🥚", TextColor3 = GOLD, StrokeThickness = 3, Parent = panel.grid })
+	panel.title.Text = ("Animais de estimação %d/%d"):format(placed, penCap() or 0)
+	local list = table.clone(pets)
+	table.sort(list, function(a, b)
+		local pa = (a.p == true or inPen[tostring(a.u)]) and 1 or 0
+		local pb = (b.p == true or inPen[tostring(b.u)]) and 1 or 0
+		if pa ~= pb then
+			return pa > pb
+		end
+		local ca, cb = petIncome(a, 1), petIncome(b, 1)
+		if ca ~= cb then
+			return ca > cb
+		end
+		return tostring(a.u) < tostring(b.u)
+	end)
+	if #list == 0 then
+		label({ Size = UDim2.new(1, 0, 0, 60), Text = "Nenhum pet ainda! Choque ovos no cercado 🥚", TextWrapped = true, TextColor3 = GOLD, StrokeThickness = 2, Parent = panel.list })
+	end
+	-- fusão: 3 iguais (mesma espécie e mutações, não dourados) viram 1 dourado
+	local plainCount = {}
+	local function fuseId(p)
+		return tostring(p.k) .. "|" .. tostring(p.m) .. "|" .. tostring(p.s)
+	end
+	for _, p in ipairs(pets) do
+		if not isGoldenPet(p) then
+			plainCount[fuseId(p)] = (plainCount[fuseId(p)] or 0) + 1
+		end
+	end
+	local fuseShown = {}
+	for i, pet in ipairs(list) do
+		local def = Config.Pets[pet.k]
+		if def then
+			local farming = pet.p == true or inPen[tostring(pet.u)] == true
+			local rc = rarityColor(def.rarityIndex or def.rarity)
+			local row, icon = sideRow(panel.list, i, isGoldenPet(pet) and GOLDEN_BORDER or rc)
+			pcall(Widgets.petViewport, def, { Parent = icon, pet = pet })
+			local name = (Widgets.petDisplayName and Widgets.petDisplayName(pet, def)) or def.name
+			label({ Size = UDim2.new(1, -230, 0, 30), Position = UDim2.fromOffset(100, 12), Text = name, TextColor3 = rc, TextXAlignment = Enum.TextXAlignment.Left, StrokeThickness = 2, Parent = row })
+			label({ Size = UDim2.new(1, -230, 0, 26), Position = UDim2.fromOffset(100, 46), Text = (farming and "+$" or "🎒 $") .. Format.Short(petIncome(pet, 1)) .. "/s", TextColor3 = farming and Color3.fromRGB(120, 255, 120) or Color3.fromRGB(190, 200, 225), TextXAlignment = Enum.TextXAlignment.Left, StrokeThickness = 2, Parent = row })
+			if farming then
+				sideButton(row, "Pegar", RED, function()
+					action("TakePet", pet.u)
+					UI.Close()
+				end)
+			else
+				sideButton(row, "Segurar", BLUE, function()
+					action("HoldPet", pet.u)
+					UI.Close()
+				end)
+			end
+			local id = fuseId(pet)
+			if not isGoldenPet(pet) and not fuseShown[id] and (plainCount[id] or 0) >= (Config.FuseCount or 3) then
+				fuseShown[id] = true
+				local f = button({ Text = "Fundir 3→⭐", Color = GOLD, Radius = 8, Size = UDim2.fromOffset(104, 26), Position = UDim2.new(1, -14, 1, -4), AnchorPoint = Vector2.new(1, 1), ZIndex = 3, Parent = row })
+				f.MouseButton1Click:Connect(function()
+					action("FusePets", pet.k, pet.m, pet.s)
+				end)
+			end
+		end
+	end
+	local best = button({ Text = "Equipar o Melhor", Color = GREEN, Radius = 12, Size = UDim2.new(1, 0, 0, 52), LayoutOrder = 100000, Parent = panel.list })
+	best.MouseButton1Click:Connect(function()
+		action("PlaceBest")
+	end)
+end
+
+local function createPets()
+	local panel = makeSidePanel("Pets", "Animais de estimação")
+	panel.build = buildPets
+end
+
+-- 🥚 Ovos: chocando no cercado (barra de tempo) + ovos na mochila
+local function buildEggs()
+	local panel = panels.Eggs
+	clear(panel.list)
+	if not data then
 		return
 	end
-	local list = table.clone(inv)
-	table.sort(list, function(a, b)
-		local ta, tb = tonumber(a.tier) or 1, tonumber(b.tier) or 1
-		if ta ~= tb then
-			return ta > tb
+	readIncubators()
+	local busy = 0
+	for _ in pairs(incubators) do
+		busy += 1
+	end
+	panel.title.Text = ("Ovos em Crescimento %d/%d"):format(busy, penSlots())
+	panel.bars = {}
+	local order = 0
+	local slots = {}
+	for slot in pairs(incubators) do
+		table.insert(slots, slot)
+	end
+	table.sort(slots)
+	for _, slot in ipairs(slots) do
+		local inc = incubators[slot]
+		local egg = Config.Eggs[inc.egg]
+		order += 1
+		local row, icon = sideRow(panel.list, order)
+		if egg then
+			pcall(Widgets.eggViewport, egg, { Parent = icon })
 		end
-		return (tonumber(a.luck) or 0) > (tonumber(b.luck) or 0)
-	end)
-	for i, item in ipairs(list) do
-		local tier = tonumber(item.tier) or 1
-		local color = tierColor(tier)
-		local eggDef = eggDefOf(item.egg)
-		local card = new("Frame", {
-			BackgroundColor3 = Color3.new(1, 1, 1),
-			LayoutOrder = i,
-			Parent = panel.grid,
-		}, {
-			corner(16),
-			new("UIStroke", { Thickness = 4.5, Color = color:Lerp(DARK, 0.25), LineJoinMode = Enum.LineJoinMode.Round, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }),
-			Widgets.gradient(Color3.new(1, 1, 1), color:Lerp(Color3.new(1, 1, 1), 0.4)),
-		})
-		Widgets.eggViewport(eggDef, { Size = UDim2.new(1, -20, 0, 76), Position = UDim2.fromOffset(10, 4), Parent = card })
-		label({ Size = UDim2.new(1, -8, 0, 22), Position = UDim2.fromOffset(4, 82), Text = tierName(tier), TextColor3 = color, StrokeThickness = 2.5, Parent = card })
-		local luck = tonumber(item.luck) or 0
-		label({ Size = UDim2.new(1, -8, 0, 18), Position = UDim2.fromOffset(4, 106), Text = luck > 0 and ("🍀 +" .. Format.Short(luck)) or eggDef.name, StrokeThickness = 2, Parent = card })
+		label({ Size = UDim2.new(1, -230, 0, 28), Position = UDim2.fromOffset(100, 8), Text = ("%s  Lv %d"):format(egg and egg.name or "Ovo", tonumber(inc.level) or 1), TextColor3 = Color3.fromRGB(170, 220, 255), TextXAlignment = Enum.TextXAlignment.Left, StrokeThickness = 2, Parent = row })
+		local barBack = new("Frame", { Size = UDim2.new(1, -230, 0, 34), Position = UDim2.fromOffset(100, 48), BackgroundColor3 = Color3.fromRGB(12, 18, 36), Parent = row }, { corner(8) })
+		local fill = new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = GREEN, Parent = barBack }, { corner(8) })
+		local txt = label({ Size = UDim2.fromScale(1, 1), Text = "", StrokeThickness = 2, ZIndex = 2, Parent = barBack })
+		local b = sideButton(row, "⏳", GRAY, function()
+			if os.clock() >= inc.readyAt then
+				action("HatchSlot", slot)
+			end
+		end)
+		table.insert(panel.bars, { inc = inc, fill = fill, text = txt, button = b })
+	end
+	if #slots == 0 then
+		order += 1
+		label({ Size = UDim2.new(1, 0, 0, 50), Text = "Nenhum ovo chocando. Segure um ovo e clique no chão do cercado!", TextWrapped = true, TextColor3 = GOLD, StrokeThickness = 2, LayoutOrder = order, Parent = panel.list })
+	end
+	local inv = eggInv()
+	if #inv > 0 then
+		order += 1
+		label({ Size = UDim2.new(1, 0, 0, 30), Text = ("🎒 Na mochila (%d)"):format(#inv), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = GOLD, StrokeThickness = 2, LayoutOrder = order, Parent = panel.list })
+		for _, e in ipairs(inv) do
+			local egg = Config.Eggs[e.egg]
+			order += 1
+			local row, icon = sideRow(panel.list, order)
+			if egg then
+				pcall(Widgets.eggViewport, egg, { Parent = icon })
+			end
+			label({ Size = UDim2.new(1, -230, 0, 30), Position = UDim2.fromOffset(100, 32), Text = ("%s  Lv %d"):format(egg and egg.name or "Ovo", tonumber(e.level) or 1), TextColor3 = Color3.fromRGB(170, 220, 255), TextXAlignment = Enum.TextXAlignment.Left, StrokeThickness = 2, Parent = row })
+			sideButton(row, "Segurar", BLUE, function()
+				action("HoldEgg", e.id)
+				UI.Close()
+			end)
+		end
+	end
+	panel.tick()
+end
+
+local function tickEggs()
+	local panel = panels.Eggs
+	for _, bar in ipairs(panel.bars or {}) do
+		local left = bar.inc.readyAt - os.clock()
+		local total = math.max(1, tonumber(bar.inc.duration) or 1)
+		if left <= 0 then
+			bar.fill.Size = UDim2.fromScale(1, 1)
+			bar.text.Text = "PRONTO!"
+			bar.button.Label.Text = "Chocar!"
+			Widgets.setButtonColor(bar.button, GREEN)
+		else
+			bar.fill.Size = UDim2.fromScale(math.clamp(1 - left / total, 0, 1), 1)
+			bar.text.Text = Format.Time(left)
+		end
 	end
 end
 
 local function createEggs()
-	local panel = makePanel("Eggs", "🥚 Seus Ovos", PINK)
-	panel.info = label({ Size = UDim2.new(0.5, -10, 0, 32), Position = UDim2.fromOffset(4, 7), Text = "", TextXAlignment = Enum.TextXAlignment.Left, StrokeThickness = 3, Parent = panel.body })
-	label({ Size = UDim2.new(0.5, -10, 0, 30), Position = UDim2.new(1, -4, 0, 8), AnchorPoint = Vector2.new(1, 0), Text = "Segure o ovo e clique no chão do cercado 🏡", TextColor3 = GOLD, TextXAlignment = Enum.TextXAlignment.Right, StrokeThickness = 2.5, Parent = panel.body })
-	local back = well(panel.body, { Size = UDim2.new(1, 0, 1, -56), Position = UDim2.fromOffset(0, 56) })
-	local grid = scroller(back, {})
-	new("UIGridLayout", { CellSize = UDim2.fromOffset(112, 130), CellPadding = UDim2.fromOffset(10, 10), SortOrder = Enum.SortOrder.LayoutOrder, Parent = grid })
-	new("UIPadding", { PaddingTop = UDim.new(0, 10), PaddingLeft = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10), Parent = grid })
-	panel.grid = grid
+	local panel = makeSidePanel("Eggs", "Ovos em Crescimento")
 	panel.build = buildEggs
+	panel.tick = tickEggs
 end
 
 ----------------------------------------------------------------------
@@ -15341,7 +15348,6 @@ local function createHud()
 	local defs = {
 		{ "Shop", "Loja", "🛒", GREEN, -2 },
 		{ "Index", "Índice", "📖", BLUE, 1.5 },
-		{ "Pets", "Pets", "🐾", ORANGE, -1.5 },
 		{ "Teleport", "Teleporte", "🌀", TELEPORT_COLOR, 1 },
 	}
 	for i, def in ipairs(defs) do
@@ -15355,9 +15361,10 @@ local function createHud()
 	-- Presente e renascer (direita): botões quadrados com legenda embaixo
 	local right = new("Frame", {
 		Name = "RightMenu",
-		Size = UDim2.fromOffset(96, 448),
-		Position = UDim2.new(1, -16, 0.52, 0),
-		AnchorPoint = Vector2.new(1, 0.5),
+		Size = UDim2.fromOffset(96, 560),
+		-- mais para cima: começa logo abaixo dos ícones do Roblox no canto
+		Position = UDim2.new(1, -16, 0, 62),
+		AnchorPoint = Vector2.new(1, 0),
 		BackgroundTransparency = 1,
 		Parent = gui,
 	}, { new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Center }) })
@@ -15376,9 +15383,25 @@ local function createHud()
 		UI.Open("Rebirth")
 	end)
 	-- ovos recolhidos (mochila de ovos)
-	refs.sideEggs, refs.eggsCaption = squareButton("Eggs", "🥚", "Ovos", Color3.fromRGB(255, 200, 70), 3, function()
+	refs.sideEggs, refs.eggsCaption = squareButton("Eggs", "🥚", "Ovos", Color3.fromRGB(235, 80, 80), -2, function()
 		UI.Open("Eggs")
 	end)
+	refs.sidePets = squareButton("Pets", "🐾", "Pets", ORANGE, -1, function()
+		UI.Open("Pets")
+	end)
+	-- telas baixas: encolhe a coluna para caber
+	do
+		local rs = new("UIScale", { Parent = right })
+		local function fitRight()
+			local cam = workspace.CurrentCamera
+			local h = cam and cam.ViewportSize.Y or 720
+			rs.Scale = math.clamp((h - 80) / 560, 0.55, 1)
+		end
+		fitRight()
+		if workspace.CurrentCamera then
+			workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fitRight)
+		end
+	end
 	-- recompensa diária (bolinha vermelha quando dá para resgatar)
 	refs.sideDaily, refs.dailyCaption = squareButton("Daily", "📅", "Diário", Color3.fromRGB(90, 200, 255), 0, function()
 		UI.Open("Daily")
@@ -16447,8 +16470,12 @@ function UI.Init()
 				end
 			end
 			showTrainCard(mode)
-			popVisible(refs.penCard, penVisible, refreshPenCard)
+			-- a melhoria do cercado agora fica na placa do portão (no mundo)
+			popVisible(refs.penCard, false, refreshPenCard)
 			refreshPenCard() -- cronômetros das chocadeiras
+			if currentPanel == "Eggs" and panels.Eggs and panels.Eggs.tick then
+				panels.Eggs.tick()
+			end
 			popVisible(refs.eggPanel, data ~= nil and nearNest and type(data.NestEgg) == "table" and currentPanel == nil, refreshEggPanel)
 			if data ~= nil and type(data.NestEgg) == "table" then
 				refreshEggBar() -- XP/s sobe sozinho entre snapshots
