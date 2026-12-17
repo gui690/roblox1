@@ -207,9 +207,11 @@ function GameService.SyncZones(data)
 	-- zona nova: o ninho passa a usar o ovo dela (o ovo atual troca se estiver vazio)
 	if #unlocked > 0 and Config.Eggs[best] and best > (data.Egg or 1) then
 		data.Egg = best
-		if data.NestEgg and (data.NestEgg.level or 1) <= 1 then
-			data.NestEgg.egg = best
-			data.NestEgg.xp = 0
+		for _, n in ipairs(data.Nests or { data.NestEgg }) do
+			if (n.level or 1) <= 1 then
+				n.egg = best
+				n.xp = 0
+			end
 		end
 	end
 	return unlocked
@@ -313,8 +315,21 @@ function GameService.NestNextCost(data)
 end
 
 -- Resumo do ovo do ninho (vai no snapshot)
-function GameService.NestInfo(data)
-	local nest = data.NestEgg or { egg = data.Egg or 1, level = 1, xp = 0 }
+-- ovo do ninho i (1..NestsUnlocked); nil se o ninho estiver trancado
+function GameService.NestEggAt(data, i)
+	i = math.floor(tonumber(i) or 1)
+	if i == 1 then
+		return data.NestEgg
+	end
+	return data.Nests and data.Nests[i] or nil
+end
+
+function GameService.NestUnlockCost(data)
+	return Config.NestSlotCosts and Config.NestSlotCosts[(data.NestsUnlocked or 1) + 1] or nil
+end
+
+function GameService.NestInfo(data, i)
+	local nest = GameService.NestEggAt(data, i or 1) or { egg = data.Egg or 1, level = 1, xp = 0 }
 	local nextLevel = Config.Nest.levels[(data.NestLevel or 1) + 1]
 	local odds = {}
 	for r, chance in ipairs(Config.EggLevelOdds(nest.level)) do
@@ -332,6 +347,7 @@ function GameService.NestInfo(data)
 		nestMaxLevel = #Config.Nest.levels,
 		nestNextCost = nextLevel and nextLevel.cost or nil,
 		nextXpPerSec = nextLevel and nextLevel.xps * GameService.Mult(data) or nil,
+		index = i or 1,
 	}
 end
 
@@ -496,8 +512,16 @@ function GameService.Sync(player)
 	updateLeaderstats(player, data)
 	updateEquippedAttribute(player, data)
 	S.Plot.Refresh(player)
-	local nest = GameService.NestInfo(data)
+	local nest = GameService.NestInfo(data, 1)
+	local nestList = {}
+	for i = 1, data.NestsUnlocked or 1 do
+		nestList[i] = GameService.NestInfo(data, i)
+	end
 	Remotes.Data:FireClient(player, {
+		Nests = nestList,
+		NestsUnlocked = data.NestsUnlocked or 1,
+		NestSlots = Config.NestSlots,
+		NestUnlockCost = GameService.NestUnlockCost(data),
 		Coins = data.Coins,
 		Axe = data.Axe,
 		Zones = data.Zones,
@@ -680,13 +704,28 @@ end
 ----------------------------------------------------------------------
 -- Frutas: alimentar o ovo (sem limite) e vender
 ----------------------------------------------------------------------
-local function nestPosition(player)
-	local plot = S.Plot.Get(player)
-	local egg = plot and plot.egg
-	if egg and egg:IsA("BasePart") then
-		return egg.Position + Vector3.new(0, 4, 0)
+local function nestPosition(player, i)
+	local pos = S.Plot.NestPosition and S.Plot.NestPosition(player, i)
+	return pos and (pos + Vector3.new(0, 4, 0)) or nil
+end
+
+-- ninho liberado mais perto do jogador (para ações sem índice)
+local function nearestNest(player, data)
+	local best, bestD = 1, math.huge
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	if not root then
+		return 1
 	end
-	return nil
+	for i = 1, data.NestsUnlocked or 1 do
+		local pos = S.Plot.NestPosition and S.Plot.NestPosition(player, i)
+		if pos then
+			local d = (pos - root.Position).Magnitude
+			if d < bestD then
+				best, bestD = i, d
+			end
+		end
+	end
+	return best
 end
 
 local function rootPosition(player)
@@ -696,9 +735,15 @@ local function rootPosition(player)
 end
 GameService.RootPosition = rootPosition
 
-function GameService.Feed(player)
+function GameService.Feed(player, nestIndex)
 	local data = S.Data.Get(player)
 	if not data then
+		return
+	end
+	nestIndex = tonumber(nestIndex) or nearestNest(player, data)
+	local nest = GameService.NestEggAt(data, nestIndex)
+	if not nest then
+		GameService.Notify(player, "🔒 Esse ninho está trancado! Compre para usar.", YELLOW)
 		return
 	end
 	if not S.Fruit.IsCarrying(player) then
@@ -711,14 +756,13 @@ function GameService.Feed(player)
 		return
 	end
 	player:SetAttribute("ChasedThisCarry", nil)
-	local nest = data.NestEgg
 	local gained = (tonumber(info.value) or 0) * GameService.Mult(data)
 	if escaped then
 		gained *= Config.EscapeEggMult or 2
 	end
 	nest.xp += gained
 	local levels = Config.EggApplyXP(nest)
-	local pos = nestPosition(player)
+	local pos = nestPosition(player, nestIndex)
 	if pos then
 		Remotes.Effect:FireClient(player, "Growth", pos, gained)
 		Remotes.Effect:FireClient(player, "EggFeed", pos, nest.level)
@@ -732,15 +776,18 @@ function GameService.Feed(player)
 		GameService.Notify(player, ("😎 Escapou do chefe! Bônus x2! +$%s"):format(Format.Short(coins)), Color3.fromRGB(255, 200, 60))
 	end
 	if levels > 0 then
-		GameService.EggLeveled(player, data)
+		GameService.EggLeveled(player, data, nestIndex)
 	end
 	GameService.Sync(player)
 end
 
 -- Efeito + aviso quando o ovo do ninho sobe de nível
-function GameService.EggLeveled(player, data)
-	local nest = data.NestEgg
-	local pos = nestPosition(player)
+function GameService.EggLeveled(player, data, i)
+	local nest = GameService.NestEggAt(data, i or 1)
+	if not nest then
+		return
+	end
+	local pos = nestPosition(player, i or 1)
 	if pos then
 		Remotes.Effect:FireClient(player, "EggLevelUp", pos, nest.level)
 	end
@@ -930,9 +977,15 @@ function Actions.SelectEgg(player, data, index)
 		return false, ("🔒 %s libera junto com %s%s."):format(egg.name, zone and zone.name or "a zona", missing and (" (" .. missing .. ")") or "")
 	end
 	data.Egg = index
-	if (data.NestEgg.level or 1) <= 1 then
-		data.NestEgg.egg = index
-		data.NestEgg.xp = 0
+	local changed = false
+	for _, n in ipairs(data.Nests or { data.NestEgg }) do
+		if (n.level or 1) <= 1 then
+			n.egg = index
+			n.xp = 0
+			changed = true
+		end
+	end
+	if changed then
 		return true, "🥚 " .. egg.name .. " no ninho!"
 	end
 	return true, "🥚 O próximo ovo do ninho será " .. egg.name .. "."
@@ -1011,14 +1064,18 @@ Players.PlayerRemoving:Connect(function(player)
 end)
 
 -- Recolhe o ovo do ninho: ele vai para a mão do jogador, que leva até uma chocadeira
-function Actions.CollectEgg(player, data)
+function Actions.CollectEgg(player, data, nestIndex)
+	nestIndex = tonumber(nestIndex) or nearestNest(player, data)
+	local nest = GameService.NestEggAt(data, nestIndex)
+	if not nest then
+		return false, "🔒 Esse ninho está trancado!"
+	end
 	if GameService.HeldEggId(player) then
 		return false, "🥚 Você já está segurando um ovo! Coloque numa chocadeira do cercado."
 	end
 	if S.Fruit.IsCarrying(player) then
 		return false, "🍎 Entregue a fruta ao ovo antes de recolher!"
 	end
-	local nest = data.NestEgg
 	if (nest.level or 1) <= 1 and (nest.xp or 0) <= 0 then
 		return false, "🍎 Alimente o ovo com frutas antes de recolher!"
 	end
@@ -1028,13 +1085,17 @@ function Actions.CollectEgg(player, data)
 	local id = "e" .. data.NextEggId
 	data.NextEggId += 1
 	table.insert(data.EggInv, { id = id, egg = nest.egg, level = nest.level })
-	data.NestEgg = { egg = data.Egg, level = 1, xp = 0 }
-	local pos = nestPosition(player)
+	local fresh = { egg = data.Egg, level = 1, xp = 0 }
+	data.Nests[nestIndex] = fresh
+	if nestIndex == 1 then
+		data.NestEgg = fresh
+	end
+	local pos = nestPosition(player, nestIndex)
 	if pos then
 		Remotes.Effect:FireClient(player, "EggCollect", pos, nest.level)
 	end
 	if S.Plot.PlayCollect then
-		task.spawn(S.Plot.PlayCollect, player)
+		task.spawn(S.Plot.PlayCollect, player, nestIndex)
 	end
 	holdEgg(player, { id = id, egg = nest.egg, level = nest.level })
 	return true, ("🥚 %s Lv %d na mão! Leve até uma chocadeira do cercado."):format(Config.Eggs[nest.egg].name, nest.level)
@@ -1128,6 +1189,24 @@ function Actions.UpgradePen(player, data)
 	fireLevelUp(player, "Pen", "PenFloor", data.PenLevel)
 	local def = GameService.PenDef(data)
 	return true, ("🏡 Cercado nível %d! %d chocadeiras e %d pets farmando."):format(data.PenLevel, def.slots, def.pets)
+end
+
+-- Compra o próximo ninho do terreno (em ordem: 2, 3, 4)
+function Actions.UnlockNest(player, data)
+	local cost = GameService.NestUnlockCost(data)
+	if not cost then
+		return false, "🥚 Todos os ninhos já estão liberados!"
+	end
+	if not spend(player, data, cost) then
+		return false
+	end
+	data.NestsUnlocked = (data.NestsUnlocked or 1) + 1
+	data.Nests[data.NestsUnlocked] = { egg = data.Egg, level = 1, xp = 0 }
+	local pos = nestPosition(player, data.NestsUnlocked)
+	if pos then
+		Remotes.Effect:FireClient(player, "LevelUp", pos, data.NestsUnlocked)
+	end
+	return true, ("🥚 Ninho %d liberado! Mais um ovo ganhando XP."):format(data.NestsUnlocked)
 end
 
 -- Melhora o ninho (mais XP/s para o ovo)
@@ -1530,12 +1609,21 @@ local function nestTick()
 	for player, data in pairs(S.Data.All()) do
 		local nest = player.Parent and data.NestEgg
 		if nest then
-			if nest.level < Config.EggMaxLevel then
-				nest.xp += GameService.NestXPS(data)
-				if Config.EggApplyXP(nest) > 0 then
-					GameService.EggLeveled(player, data)
-					GameService.Sync(player)
+			local leveled = false
+			local xps = GameService.NestXPS(data)
+			for i, n in ipairs(data.Nests or { nest }) do
+				if n.level < Config.EggMaxLevel then
+					n.xp += xps
+					if Config.EggApplyXP(n) > 0 then
+						GameService.EggLeveled(player, data, i)
+						leveled = true
+					end
 				end
+			end
+			if leveled then
+				GameService.Sync(player)
+			elseif S.Plot.RefreshNests then
+				S.Plot.RefreshNests(player)
 			end
 			player:SetAttribute("NestXP", nest.xp)
 			player:SetAttribute("NestNeed", Config.EggLevelNeed(nest.egg, nest.level))

@@ -42,6 +42,7 @@ local function defaultData()
 		TreadProgress = 0, -- (obsoleto: a esteira agora é comprada com moedas)
 		NestEgg = nil, -- { egg = índice em Config.Eggs, level = 1..25, xp = número } (criado no reconcile)
 		NestLevel = 1, -- nível do ninho (XP/s do ovo), comprado com moedas
+		NestsUnlocked = 1, -- quantos ninhos (de Config.NestSlots) estão liberados; ovos em Nests
 		EggInv = {}, -- { { id = "e12", egg = 1, level = 3 }, ... }
 		Incubators = {}, -- [tostring(slot)] = { id, egg, level, startedAt = os.time(), duration }
 		PenLevel = 1, -- nível do cercado (chocadeiras e pets farmando)
@@ -205,6 +206,25 @@ local function reconcile(data, template)
 	end
 	data.NestEgg = { egg = nest.egg, level = nest.level, xp = nest.xp }
 	Config.EggApplyXP(data.NestEgg)
+	-- vários ninhos: Nests[1] é o mesmo ovo de NestEgg; os outros só existem se comprados
+	local maxSlots = Config.NestSlots or 1
+	local unlocked = tonumber(data.NestsUnlocked) or 1
+	unlocked = math.clamp(math.floor(unlocked == unlocked and unlocked or 1), 1, maxSlots)
+	data.NestsUnlocked = unlocked
+	local oldNests = type(data.Nests) == "table" and data.Nests or {}
+	local nests = { data.NestEgg }
+	for i = 2, unlocked do
+		local n = oldNests[i]
+		local e
+		if type(n) == "table" and Config.Eggs[tonumber(n.egg) or 0] then
+			e = { egg = tonumber(n.egg), level = math.max(1, math.floor(tonumber(n.level) or 1)), xp = math.max(0, tonumber(n.xp) or 0) }
+			Config.EggApplyXP(e)
+		else
+			e = { egg = data.Egg, level = 1, xp = 0 }
+		end
+		nests[i] = e
+	end
+	data.Nests = nests
 	local maxNest = #Config.Nest.levels
 	if type(data.NestLevel) ~= "number" or data.NestLevel ~= data.NestLevel then
 		data.NestLevel = 1

@@ -670,16 +670,16 @@ Config.Nest = {
 ----------------------------------------------------------------------
 Config.Pen = {
 	levels = {
-		{ slots = 4, pets = 3, cost = 0 },
-		{ slots = 4, pets = 5, cost = 2000 },
-		{ slots = 5, pets = 7, cost = 25000 },
-		{ slots = 5, pets = 9, cost = 250000 },
-		{ slots = 6, pets = 12, cost = 2500000 },
+		{ slots = 1, pets = 3, cost = 0 },
+		{ slots = 2, pets = 5, cost = 2000 },
+		{ slots = 3, pets = 7, cost = 25000 },
+		{ slots = 4, pets = 9, cost = 250000 },
+		{ slots = 5, pets = 12, cost = 2500000 },
 		{ slots = 6, pets = 15, cost = 25000000 },
-		{ slots = 7, pets = 18, cost = 250000000 },
-		{ slots = 7, pets = 22, cost = 2.5e9 },
-		{ slots = 8, pets = 26, cost = 25e9 },
-		{ slots = 8, pets = 30, cost = 250e9 },
+		{ slots = 6, pets = 18, cost = 250000000 },
+		{ slots = 6, pets = 22, cost = 2.5e9 },
+		{ slots = 6, pets = 26, cost = 25e9 },
+		{ slots = 6, pets = 30, cost = 250e9 },
 	},
 }
 
@@ -688,17 +688,22 @@ Config.Pen = {
 ----------------------------------------------------------------------
 -- Layout: praça no centro (0, 0, 0) com 96x96, corredor de zonas ao norte
 -- (Zona 1 -> 4, uma atrás da outra) e os ninhos em duas colunas, uma de cada
--- lado da praça (x = ±114, três fileiras indo para o sul), com a entrada virada para ela.
--- Cada ninho tem 112x112 studs (ninho do ovo, treino, esteira e cercado dos pets).
+-- lado da praça (x = ±122, três fileiras indo para o sul), com a entrada virada para ela.
+-- Cada ninho tem 128x128 studs (ninho do ovo, treino, esteira e cercado dos pets).
 Config.PlotPositions = {
-	Vector3.new(-114, 0, 8),
-	Vector3.new(114, 0, 8),
-	Vector3.new(-114, 0, 130),
-	Vector3.new(114, 0, 130),
-	Vector3.new(-114, 0, 252),
-	Vector3.new(114, 0, 252),
+	Vector3.new(-122, 0, 16),
+	Vector3.new(122, 0, 16),
+	Vector3.new(-122, 0, 154),
+	Vector3.new(122, 0, 154),
+	Vector3.new(-122, 0, 292),
+	Vector3.new(122, 0, 292),
 }
-Config.PlotSize = 112
+Config.PlotSize = 128
+
+-- Ninhos do terreno: 4 ovos alimentados ao mesmo tempo. O 1º é grátis; os outros
+-- são comprados em ordem (cada um bem mais caro que o anterior).
+Config.NestSlotCosts = { 0, 50000, 5000000, 500000000 }
+Config.NestSlots = #Config.NestSlotCosts
 
 ----------------------------------------------------------------------
 -- Força e Treino
@@ -3111,6 +3116,7 @@ local function defaultData()
 		TreadProgress = 0, -- (obsoleto: a esteira agora é comprada com moedas)
 		NestEgg = nil, -- { egg = índice em Config.Eggs, level = 1..25, xp = número } (criado no reconcile)
 		NestLevel = 1, -- nível do ninho (XP/s do ovo), comprado com moedas
+		NestsUnlocked = 1, -- quantos ninhos (de Config.NestSlots) estão liberados; ovos em Nests
 		EggInv = {}, -- { { id = "e12", egg = 1, level = 3 }, ... }
 		Incubators = {}, -- [tostring(slot)] = { id, egg, level, startedAt = os.time(), duration }
 		PenLevel = 1, -- nível do cercado (chocadeiras e pets farmando)
@@ -3274,6 +3280,25 @@ local function reconcile(data, template)
 	end
 	data.NestEgg = { egg = nest.egg, level = nest.level, xp = nest.xp }
 	Config.EggApplyXP(data.NestEgg)
+	-- vários ninhos: Nests[1] é o mesmo ovo de NestEgg; os outros só existem se comprados
+	local maxSlots = Config.NestSlots or 1
+	local unlocked = tonumber(data.NestsUnlocked) or 1
+	unlocked = math.clamp(math.floor(unlocked == unlocked and unlocked or 1), 1, maxSlots)
+	data.NestsUnlocked = unlocked
+	local oldNests = type(data.Nests) == "table" and data.Nests or {}
+	local nests = { data.NestEgg }
+	for i = 2, unlocked do
+		local n = oldNests[i]
+		local e
+		if type(n) == "table" and Config.Eggs[tonumber(n.egg) or 0] then
+			e = { egg = tonumber(n.egg), level = math.max(1, math.floor(tonumber(n.level) or 1)), xp = math.max(0, tonumber(n.xp) or 0) }
+			Config.EggApplyXP(e)
+		else
+			e = { egg = data.Egg, level = 1, xp = 0 }
+		end
+		nests[i] = e
+	end
+	data.Nests = nests
 	local maxNest = #Config.Nest.levels
 	if type(data.NestLevel) ~= "number" or data.NestLevel ~= data.NestLevel then
 		data.NestLevel = 1
@@ -3989,9 +4014,11 @@ function GameService.SyncZones(data)
 	-- zona nova: o ninho passa a usar o ovo dela (o ovo atual troca se estiver vazio)
 	if #unlocked > 0 and Config.Eggs[best] and best > (data.Egg or 1) then
 		data.Egg = best
-		if data.NestEgg and (data.NestEgg.level or 1) <= 1 then
-			data.NestEgg.egg = best
-			data.NestEgg.xp = 0
+		for _, n in ipairs(data.Nests or { data.NestEgg }) do
+			if (n.level or 1) <= 1 then
+				n.egg = best
+				n.xp = 0
+			end
 		end
 	end
 	return unlocked
@@ -4095,8 +4122,21 @@ function GameService.NestNextCost(data)
 end
 
 -- Resumo do ovo do ninho (vai no snapshot)
-function GameService.NestInfo(data)
-	local nest = data.NestEgg or { egg = data.Egg or 1, level = 1, xp = 0 }
+-- ovo do ninho i (1..NestsUnlocked); nil se o ninho estiver trancado
+function GameService.NestEggAt(data, i)
+	i = math.floor(tonumber(i) or 1)
+	if i == 1 then
+		return data.NestEgg
+	end
+	return data.Nests and data.Nests[i] or nil
+end
+
+function GameService.NestUnlockCost(data)
+	return Config.NestSlotCosts and Config.NestSlotCosts[(data.NestsUnlocked or 1) + 1] or nil
+end
+
+function GameService.NestInfo(data, i)
+	local nest = GameService.NestEggAt(data, i or 1) or { egg = data.Egg or 1, level = 1, xp = 0 }
 	local nextLevel = Config.Nest.levels[(data.NestLevel or 1) + 1]
 	local odds = {}
 	for r, chance in ipairs(Config.EggLevelOdds(nest.level)) do
@@ -4114,6 +4154,7 @@ function GameService.NestInfo(data)
 		nestMaxLevel = #Config.Nest.levels,
 		nestNextCost = nextLevel and nextLevel.cost or nil,
 		nextXpPerSec = nextLevel and nextLevel.xps * GameService.Mult(data) or nil,
+		index = i or 1,
 	}
 end
 
@@ -4278,8 +4319,16 @@ function GameService.Sync(player)
 	updateLeaderstats(player, data)
 	updateEquippedAttribute(player, data)
 	S.Plot.Refresh(player)
-	local nest = GameService.NestInfo(data)
+	local nest = GameService.NestInfo(data, 1)
+	local nestList = {}
+	for i = 1, data.NestsUnlocked or 1 do
+		nestList[i] = GameService.NestInfo(data, i)
+	end
 	Remotes.Data:FireClient(player, {
+		Nests = nestList,
+		NestsUnlocked = data.NestsUnlocked or 1,
+		NestSlots = Config.NestSlots,
+		NestUnlockCost = GameService.NestUnlockCost(data),
 		Coins = data.Coins,
 		Axe = data.Axe,
 		Zones = data.Zones,
@@ -4462,13 +4511,28 @@ end
 ----------------------------------------------------------------------
 -- Frutas: alimentar o ovo (sem limite) e vender
 ----------------------------------------------------------------------
-local function nestPosition(player)
-	local plot = S.Plot.Get(player)
-	local egg = plot and plot.egg
-	if egg and egg:IsA("BasePart") then
-		return egg.Position + Vector3.new(0, 4, 0)
+local function nestPosition(player, i)
+	local pos = S.Plot.NestPosition and S.Plot.NestPosition(player, i)
+	return pos and (pos + Vector3.new(0, 4, 0)) or nil
+end
+
+-- ninho liberado mais perto do jogador (para ações sem índice)
+local function nearestNest(player, data)
+	local best, bestD = 1, math.huge
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	if not root then
+		return 1
 	end
-	return nil
+	for i = 1, data.NestsUnlocked or 1 do
+		local pos = S.Plot.NestPosition and S.Plot.NestPosition(player, i)
+		if pos then
+			local d = (pos - root.Position).Magnitude
+			if d < bestD then
+				best, bestD = i, d
+			end
+		end
+	end
+	return best
 end
 
 local function rootPosition(player)
@@ -4478,9 +4542,15 @@ local function rootPosition(player)
 end
 GameService.RootPosition = rootPosition
 
-function GameService.Feed(player)
+function GameService.Feed(player, nestIndex)
 	local data = S.Data.Get(player)
 	if not data then
+		return
+	end
+	nestIndex = tonumber(nestIndex) or nearestNest(player, data)
+	local nest = GameService.NestEggAt(data, nestIndex)
+	if not nest then
+		GameService.Notify(player, "🔒 Esse ninho está trancado! Compre para usar.", YELLOW)
 		return
 	end
 	if not S.Fruit.IsCarrying(player) then
@@ -4493,14 +4563,13 @@ function GameService.Feed(player)
 		return
 	end
 	player:SetAttribute("ChasedThisCarry", nil)
-	local nest = data.NestEgg
 	local gained = (tonumber(info.value) or 0) * GameService.Mult(data)
 	if escaped then
 		gained *= Config.EscapeEggMult or 2
 	end
 	nest.xp += gained
 	local levels = Config.EggApplyXP(nest)
-	local pos = nestPosition(player)
+	local pos = nestPosition(player, nestIndex)
 	if pos then
 		Remotes.Effect:FireClient(player, "Growth", pos, gained)
 		Remotes.Effect:FireClient(player, "EggFeed", pos, nest.level)
@@ -4514,15 +4583,18 @@ function GameService.Feed(player)
 		GameService.Notify(player, ("😎 Escapou do chefe! Bônus x2! +$%s"):format(Format.Short(coins)), Color3.fromRGB(255, 200, 60))
 	end
 	if levels > 0 then
-		GameService.EggLeveled(player, data)
+		GameService.EggLeveled(player, data, nestIndex)
 	end
 	GameService.Sync(player)
 end
 
 -- Efeito + aviso quando o ovo do ninho sobe de nível
-function GameService.EggLeveled(player, data)
-	local nest = data.NestEgg
-	local pos = nestPosition(player)
+function GameService.EggLeveled(player, data, i)
+	local nest = GameService.NestEggAt(data, i or 1)
+	if not nest then
+		return
+	end
+	local pos = nestPosition(player, i or 1)
 	if pos then
 		Remotes.Effect:FireClient(player, "EggLevelUp", pos, nest.level)
 	end
@@ -4712,9 +4784,15 @@ function Actions.SelectEgg(player, data, index)
 		return false, ("🔒 %s libera junto com %s%s."):format(egg.name, zone and zone.name or "a zona", missing and (" (" .. missing .. ")") or "")
 	end
 	data.Egg = index
-	if (data.NestEgg.level or 1) <= 1 then
-		data.NestEgg.egg = index
-		data.NestEgg.xp = 0
+	local changed = false
+	for _, n in ipairs(data.Nests or { data.NestEgg }) do
+		if (n.level or 1) <= 1 then
+			n.egg = index
+			n.xp = 0
+			changed = true
+		end
+	end
+	if changed then
 		return true, "🥚 " .. egg.name .. " no ninho!"
 	end
 	return true, "🥚 O próximo ovo do ninho será " .. egg.name .. "."
@@ -4793,14 +4871,18 @@ Players.PlayerRemoving:Connect(function(player)
 end)
 
 -- Recolhe o ovo do ninho: ele vai para a mão do jogador, que leva até uma chocadeira
-function Actions.CollectEgg(player, data)
+function Actions.CollectEgg(player, data, nestIndex)
+	nestIndex = tonumber(nestIndex) or nearestNest(player, data)
+	local nest = GameService.NestEggAt(data, nestIndex)
+	if not nest then
+		return false, "🔒 Esse ninho está trancado!"
+	end
 	if GameService.HeldEggId(player) then
 		return false, "🥚 Você já está segurando um ovo! Coloque numa chocadeira do cercado."
 	end
 	if S.Fruit.IsCarrying(player) then
 		return false, "🍎 Entregue a fruta ao ovo antes de recolher!"
 	end
-	local nest = data.NestEgg
 	if (nest.level or 1) <= 1 and (nest.xp or 0) <= 0 then
 		return false, "🍎 Alimente o ovo com frutas antes de recolher!"
 	end
@@ -4810,13 +4892,17 @@ function Actions.CollectEgg(player, data)
 	local id = "e" .. data.NextEggId
 	data.NextEggId += 1
 	table.insert(data.EggInv, { id = id, egg = nest.egg, level = nest.level })
-	data.NestEgg = { egg = data.Egg, level = 1, xp = 0 }
-	local pos = nestPosition(player)
+	local fresh = { egg = data.Egg, level = 1, xp = 0 }
+	data.Nests[nestIndex] = fresh
+	if nestIndex == 1 then
+		data.NestEgg = fresh
+	end
+	local pos = nestPosition(player, nestIndex)
 	if pos then
 		Remotes.Effect:FireClient(player, "EggCollect", pos, nest.level)
 	end
 	if S.Plot.PlayCollect then
-		task.spawn(S.Plot.PlayCollect, player)
+		task.spawn(S.Plot.PlayCollect, player, nestIndex)
 	end
 	holdEgg(player, { id = id, egg = nest.egg, level = nest.level })
 	return true, ("🥚 %s Lv %d na mão! Leve até uma chocadeira do cercado."):format(Config.Eggs[nest.egg].name, nest.level)
@@ -4910,6 +4996,24 @@ function Actions.UpgradePen(player, data)
 	fireLevelUp(player, "Pen", "PenFloor", data.PenLevel)
 	local def = GameService.PenDef(data)
 	return true, ("🏡 Cercado nível %d! %d chocadeiras e %d pets farmando."):format(data.PenLevel, def.slots, def.pets)
+end
+
+-- Compra o próximo ninho do terreno (em ordem: 2, 3, 4)
+function Actions.UnlockNest(player, data)
+	local cost = GameService.NestUnlockCost(data)
+	if not cost then
+		return false, "🥚 Todos os ninhos já estão liberados!"
+	end
+	if not spend(player, data, cost) then
+		return false
+	end
+	data.NestsUnlocked = (data.NestsUnlocked or 1) + 1
+	data.Nests[data.NestsUnlocked] = { egg = data.Egg, level = 1, xp = 0 }
+	local pos = nestPosition(player, data.NestsUnlocked)
+	if pos then
+		Remotes.Effect:FireClient(player, "LevelUp", pos, data.NestsUnlocked)
+	end
+	return true, ("🥚 Ninho %d liberado! Mais um ovo ganhando XP."):format(data.NestsUnlocked)
 end
 
 -- Melhora o ninho (mais XP/s para o ovo)
@@ -5312,12 +5416,21 @@ local function nestTick()
 	for player, data in pairs(S.Data.All()) do
 		local nest = player.Parent and data.NestEgg
 		if nest then
-			if nest.level < Config.EggMaxLevel then
-				nest.xp += GameService.NestXPS(data)
-				if Config.EggApplyXP(nest) > 0 then
-					GameService.EggLeveled(player, data)
-					GameService.Sync(player)
+			local leveled = false
+			local xps = GameService.NestXPS(data)
+			for i, n in ipairs(data.Nests or { nest }) do
+				if n.level < Config.EggMaxLevel then
+					n.xp += xps
+					if Config.EggApplyXP(n) > 0 then
+						GameService.EggLeveled(player, data, i)
+						leveled = true
+					end
 				end
+			end
+			if leveled then
+				GameService.Sync(player)
+			elseif S.Plot.RefreshNests then
+				S.Plot.RefreshNests(player)
 			end
 			player:SetAttribute("NestXP", nest.xp)
 			player:SetAttribute("NestNeed", Config.EggLevelNeed(nest.egg, nest.level))
@@ -5886,8 +5999,8 @@ end)
 --   ==== portal 2 ====
 --   Zona 1 - Floresta Verde   (z ≈ -160 .. -60)
 --   ==== portal 1 ====
---   ninhos | PRAÇA | ninhos   (praça 96x96 no centro, ninhos 112x112 em x = ±114,
---   ninhos | jardim | ninhos   três fileiras: z = 8, 130, 252)
+--   ninhos | PRAÇA | ninhos   (praça 96x96 no centro, ninhos 128x128 em x = ±122,
+--   ninhos | jardim | ninhos   três fileiras: z = 16, 154, 292)
 -- O corredor tem paredes de penhasco em degraus dos dois lados; tudo é lido de
 -- Config.Zones (center/size), então mudar o Config move o corredor junto.
 local Lighting = game:GetService("Lighting")
@@ -5912,13 +6025,13 @@ local SNOW = Color3.fromRGB(250, 252, 255)
 
 -- Área da praça/ninhos (os caminhos de borda terminam aqui). O corredor das
 -- zonas sai da borda norte (z = PLAY_MIN_Z) e segue para o norte.
-local PLAY_MIN_X, PLAY_MAX_X = -182, 182
-local PLAY_MIN_Z, PLAY_MAX_Z = -61, 320
+local PLAY_MIN_X, PLAY_MAX_X = -198, 198
+local PLAY_MIN_Z, PLAY_MAX_Z = -61, 368
 -- colunas de ninhos: x de ±58 a ±150 (corredor da praça em ±48..±58), fileiras
 -- separadas por passagens em z 46..56 e 148..158; borda sul em z = 250
-local PLOT_IN, PLOT_OUT = 58, 170
-local ROW_GAPS = { 64, 186 }
-local SOUTH_EDGE = 308
+local PLOT_IN, PLOT_OUT = 58, 186
+local ROW_GAPS = { 80, 218 }
+local SOUTH_EDGE = 356
 
 -- Corredor das zonas
 local GATE_DEPTH = 10 -- faixa do portal entre uma zona e outra
@@ -6127,9 +6240,9 @@ local function buildGround(map)
 	studBlock(ground, "BaseGround", Vector3.new(1000, 2, 1300), CFrame.new(0, -1.05, -130), GRASS_A)
 
 	-- quadrados alternando dois tons de verde na área da praça/ninhos
-	local x0, z0 = -192, -80
-	for ix = 0, 11 do
-		for iz = 0, 12 do
+	local x0, z0 = -208, -80
+	for ix = 0, 12 do
+		for iz = 0, 14 do
 			local color = ((ix + iz) % 2 == 0) and GRASS_A or GRASS_B
 			studBlock(ground, "Tile", Vector3.new(TILE, 1, TILE), CFrame.new(x0 + ix * TILE + TILE / 2, -0.5, z0 + iz * TILE + TILE / 2), color)
 		end
@@ -6277,8 +6390,8 @@ local function buildScenery(map)
 
 	-- anéis em volta da praça/ninhos: o lado norte fica aberto para o corredor
 	local rings = {
-		{ minX = -235, maxX = 235, minZ = -120, maxZ = 376, step = 44, size = { 55, 75 }, levels = { 3, 5 }, gap = 140 },
-		{ minX = -310, maxX = 310, minZ = -185, maxZ = 455, step = 60, size = { 80, 110 }, levels = { 5, 7 }, gap = 200 },
+		{ minX = -250, maxX = 250, minZ = -120, maxZ = 424, step = 44, size = { 55, 75 }, levels = { 3, 5 }, gap = 140 },
+		{ minX = -325, maxX = 325, minZ = -185, maxZ = 500, step = 60, size = { 80, 110 }, levels = { 5, 7 }, gap = 200 },
 	}
 	for _, ring in ipairs(rings) do
 		for _, spot in ipairs(ringSpots(ring.minX, ring.maxX, ring.minZ, ring.maxZ, ring.step)) do
@@ -6314,7 +6427,7 @@ local function buildScenery(map)
 	-- pinheiros e pedras entre o caminho de borda e as montanhas
 	for z = PLAY_MIN_Z + 6, PLAY_MAX_Z, 26 do
 		for _, s in ipairs({ -1, 1 }) do
-			local x = s * rng:NextNumber(191, 195)
+			local x = s * rng:NextNumber(207, 211)
 			if rng:NextNumber() < 0.75 then
 				pine(folder, Vector3.new(x, 0, z + rng:NextNumber(-5, 5)), rng:NextNumber(1, 1.5))
 			else
@@ -6322,7 +6435,7 @@ local function buildScenery(map)
 			end
 		end
 	end
-	for x = -175, 175, 25 do
+	for x = -190, 190, 25 do
 		for _, z in ipairs({ PLAY_MIN_Z - 5, PLAY_MAX_Z + 9 }) do
 			-- não planta nada na entrada do corredor
 			if z < 0 and math.abs(x) < wallOuter + 4 then
@@ -6555,12 +6668,12 @@ local function buildPlaza(map)
 	end
 
 	-- avenida sul até as últimas fileiras de ninhos: postes, pinheiros e canteiros
-	for z = 100, 300, 40 do
+	for z = 100, 340, 40 do
 		for _, x in ipairs({ -10, 10 }) do
 			lamp(hub, Vector3.new(x, 0.15, z))
 		end
 	end
-	for _, z in ipairs({ 112, 152, 192, 232, 272 }) do
+	for _, z in ipairs({ 112, 152, 192, 232, 272, 312 }) do
 		for _, x in ipairs({ -32, 32 }) do
 			pine(hub, Vector3.new(x + rng:NextNumber(-5, 5), 0, z + rng:NextNumber(-4, 4)), rng:NextNumber(1.1, 1.5))
 		end
@@ -7109,11 +7222,12 @@ return MapBuilder
 --   FUNDO:  cercado grande dos pets (gramado onde eles passeiam) com as chocadeiras na frente dele;
 --           placa do cercado com prompt para expandir (moedas).
 --
--- Layout local (Config.PlotSize = 112; frente fixa em z = -46, espaço extra nos lados/fundo; -Z local = entrada virada para a praça):
+-- Layout local (Config.PlotSize = 128; frente fixa em z = -46, espaço extra nos lados/fundo; -Z local = entrada virada para a praça):
 --   entrada em z = -45.5; caminho principal x -3.5..3.5
 --   ninho do ovo em (0, -27)  (pedestal; placa Melhorar em (14, -27); botão Recolher em (-14, -27))
 --   Esteira em (-31, -30), Tronco de Treino em (31, -30)
---   Cercado x -53..53, z -12..63 (portão no meio da frente)
+--   4 ninhos em grade 2x2 (x ±16, z -17 e 9); Esteira (-46,-20), Treino (46,-20)
+--   Cercado x -62..62, z 28..80 (portão no meio da frente)
 --     chocadeiras em z = -6 (x = ±9, ±17.5, ±26, ±34.5; corredor livre no meio)
 --     PenFloor (onde os pets passeiam) de z ≈ 0.5 até 43
 local Players = game:GetService("Players")
@@ -7138,13 +7252,17 @@ local lastTouchFeed = {} -- [Player] = os.clock() (Touched dispara várias vezes
 local trainingStumps = {} -- [Model] = plot
 
 -- posições locais (relativas ao CFrame base do terreno)
-local STUMP_POS = Vector3.new(31, 0, -30)
-local TREAD_POS = Vector3.new(-31, 0, -30)
-local NEST_POS = Vector3.new(0, 0, -27)
-local PEN_MIN_X, PEN_MAX_X = -53, 53
-local PEN_MIN_Z, PEN_MAX_Z = -12, 63
+local STUMP_POS = Vector3.new(46, 0, -20)
+local TREAD_POS = Vector3.new(-46, 0, -20)
+local NEST_POS = Vector3.new(0, 0, -17) -- centro da grade 2x2 de ninhos (frente)
+-- 4 ninhos em grade 2x2 (1 e 2 na frente, 3 e 4 atrás); só o 1º começa liberado
+local NEST_CENTERS = { Vector3.new(-16, 0, -17), Vector3.new(16, 0, -17), Vector3.new(-16, 0, 9), Vector3.new(16, 0, 9) }
+local NEST_SQUARE = 22
+local NEST_SIGN_POS = Vector3.new(14, 0, -36)
+local PEN_MIN_X, PEN_MAX_X = -62, 62
+local PEN_MIN_Z, PEN_MAX_Z = 28, 80
 local PEN_GATE = 4 -- metade da largura do portão do cercado
-local INC_ROW_Z = -6 -- primeira fileira de chocadeiras
+local INC_ROW_Z = PEN_MIN_Z + 6 -- primeira fileira de chocadeiras
 local INC_ROW_STEP = 9
 local INC_X = { -9, 9, -17.5, 17.5, -26, 26, -34.5, 34.5 } -- ordem dos slots (do meio para as pontas)
 local INC_PAD = 7
@@ -7864,27 +7982,38 @@ end
 ----------------------------------------------------------------------
 -- Ninho do ovo (piso de azulejos, auréola, pedestal, ovo + botão Recolher)
 ----------------------------------------------------------------------
-local function buildNest(model, L)
+local function buildNest(model, L, index)
 	local Block = S.Map.Block
-	local nestCF = L(NEST_POS.X, GROUND, NEST_POS.Z)
-	floor(model, "NestApron", Vector3.new(20, 0.2, 20), nestCF * CFrame.new(0, 0.1, 0), BRICK, Enum.Material.Plastic, true)
-	floor(model, "TileBorder", Vector3.new(18, 0.2, 18), nestCF * CFrame.new(0, 0.25, 0), TILE_BORDER, Enum.Material.SmoothPlastic)
-	local T = 17.4 / 3
+	local c = NEST_CENTERS[index]
+	local nestCF = L(c.X, GROUND, c.Z)
+	local folder = Instance.new("Model")
+	folder.Name = "Nest" .. index
+	folder.Parent = model
+	local parts = {}
+	local function keep(p)
+		table.insert(parts, p)
+		p:SetAttribute("BaseT", p.Transparency)
+		return p
+	end
+	local SQ = NEST_SQUARE
+	keep(floor(folder, "NestApron", Vector3.new(SQ, 0.2, SQ), nestCF * CFrame.new(0, 0.1, 0), BRICK, Enum.Material.Plastic, true))
+	keep(floor(folder, "TileBorder", Vector3.new(SQ - 2, 0.2, SQ - 2), nestCF * CFrame.new(0, 0.25, 0), TILE_BORDER, Enum.Material.SmoothPlastic))
+	local T = (SQ - 2.6) / 3
 	for ix = -1, 1 do
 		for iz = -1, 1 do
 			local color = ((ix + iz) % 2 == 0) and TILE_A or TILE_B
-			floor(model, "Floor", Vector3.new(T - 0.3, 0.2, T - 0.3), nestCF * CFrame.new(ix * T, 0.35, iz * T), color, Enum.Material.SmoothPlastic)
+			keep(floor(folder, "Floor", Vector3.new(T - 0.3, 0.2, T - 0.3), nestCF * CFrame.new(ix * T, 0.35, iz * T), color, Enum.Material.SmoothPlastic))
 		end
 	end
 
 	-- pedestal redondo (base escura + aro amarelo + tampo claro)
 	local ROT = CFrame.Angles(0, 0, math.rad(90))
 	local PED_H = 2.2
-	local base = Block(model, "PedestalBase", Vector3.new(0.8, 10, 10), nestCF * CFrame.new(0, 0.85, 0) * ROT, Color3.fromRGB(70, 72, 84), Enum.Material.SmoothPlastic)
+	local base = keep(Block(folder, "PedestalBase", Vector3.new(0.8, 10, 10), nestCF * CFrame.new(0, 0.85, 0) * ROT, Color3.fromRGB(70, 72, 84), Enum.Material.SmoothPlastic))
 	base.Shape = Enum.PartType.Cylinder
-	local pedestal = Block(model, "Pedestal", Vector3.new(PED_H, 8.6, 8.6), nestCF * CFrame.new(0, 0.45 + PED_H / 2, 0) * ROT, Color3.fromRGB(235, 238, 245), Enum.Material.SmoothPlastic)
+	local pedestal = keep(Block(folder, "Pedestal", Vector3.new(PED_H, 8.6, 8.6), nestCF * CFrame.new(0, 0.45 + PED_H / 2, 0) * ROT, Color3.fromRGB(235, 238, 245), Enum.Material.SmoothPlastic))
 	pedestal.Shape = Enum.PartType.Cylinder
-	local rim = deco(model, "PedestalRim", Vector3.new(0.5, 9, 9), nestCF * CFrame.new(0, 0.45 + PED_H - 0.4, 0) * ROT, HALO, Enum.Material.Neon)
+	local rim = keep(deco(folder, "PedestalRim", Vector3.new(0.5, 9, 9), nestCF * CFrame.new(0, 0.45 + PED_H - 0.4, 0) * ROT, HALO, Enum.Material.Neon))
 	rim.Shape = Enum.PartType.Cylinder
 	local light = Instance.new("PointLight")
 	light.Color = HALO
@@ -7893,9 +8022,10 @@ local function buildNest(model, L)
 	light.Parent = rim
 	local topY = 0.45 + PED_H
 
-	-- ovo: a peça "Egg" é a âncora (prompt, EggGui, partículas); o modelo do
+	-- ovo: a peça "Egg" é a âncora (prompts, EggGui, partículas); o modelo do
 	-- EggModels fica soldado nela. Sem EggModels, a própria peça vira o ovo.
-	local egg = Block(model, "Egg", EGG_MIN, nestCF * CFrame.new(0, topY + EGG_MIN.Y / 2, 0), Color3.fromRGB(245, 230, 200))
+	local egg = Block(folder, "Egg", EGG_MIN, nestCF * CFrame.new(0, topY + EGG_MIN.Y / 2, 0), Color3.fromRGB(245, 230, 200))
+	egg:SetAttribute("NestIndex", index)
 	local mesh = Instance.new("SpecialMesh")
 	mesh.MeshType = Enum.MeshType.Sphere
 	mesh.Parent = egg
@@ -7934,8 +8064,14 @@ local function buildNest(model, L)
 	local barText = label(barBack, "Text", UDim2.fromScale(1, 1), UDim2.fromScale(0, 0), Color3.new(1, 1, 1), 1.5)
 	barText.ZIndex = 2
 
-	local prompt = newPrompt(egg, "EggPrompt", "Alimentar ovo", "Ninho", Enum.KeyCode.E, 14)
+	local prompt = newPrompt(egg, "EggPrompt", "Alimentar ovo", "Ninho " .. index, Enum.KeyCode.E, 14)
 	prompt.HoldDuration = 0
+	local collect = newPrompt(egg, "CollectPrompt", "Recolher ovo", "Ninho " .. index, Enum.KeyCode.R, 12)
+	collect.HoldDuration = 0.5
+	-- comprar o ninho (só aparece quando está trancado)
+	local unlock = newPrompt(pedestal, "UnlockPrompt", "Comprar ninho", "", Enum.KeyCode.E, 14)
+	unlock.HoldDuration = 0.4
+	unlock.Enabled = false
 
 	-- partículas (subir de nível / recolher)
 	local burst = Instance.new("ParticleEmitter")
@@ -7949,10 +8085,27 @@ local function buildNest(model, L)
 	burst.Parent = egg
 
 	-- área do ninho (encostar com fruta = alimentar)
-	Block(model, "FeedZone", Vector3.new(16, 6, 16), nestCF * CFrame.new(0, 3, 0), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, { Transparency = 1, CanCollide = false, CanQuery = false })
+	local feedZone = Block(folder, "FeedZone", Vector3.new(14, 6, 14), nestCF * CFrame.new(0, 3, 0), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, { Transparency = 1, CanCollide = false, CanQuery = false })
 
-	-- placa azul "Melhorar" ao lado do pedestal, virada para a entrada
-	local signCF = L(NEST_POS.X + 14, GROUND, NEST_POS.Z) * CFrame.Angles(0, math.rad(20), 0)
+	return {
+		index = index,
+		model = model,
+		folder = folder,
+		parts = parts,
+		egg = egg,
+		billboard = bill,
+		prompt = prompt,
+		collectPrompt = collect,
+		unlockPrompt = unlock,
+		burst = burst,
+		feedZone = feedZone,
+	}
+end
+
+-- placa azul "Melhorar ninhos" (XP/s de todos os ninhos), virada para a entrada
+local function buildNestSign(model, L)
+	local Block = S.Map.Block
+	local signCF = L(NEST_SIGN_POS.X, GROUND, NEST_SIGN_POS.Z) * CFrame.Angles(0, math.rad(15), 0)
 	for _, sx in ipairs({ -1, 1 }) do
 		Block(model, "NestSignPost", Vector3.new(0.5, 4.4, 0.5), signCF * CFrame.new(sx * 3, 2.2, 0.2), POST_DARK, Enum.Material.WoodPlanks)
 	end
@@ -7960,20 +8113,9 @@ local function buildNest(model, L)
 	S.Map.SurfaceText(nestSign, "🥚 Ninho", SIGN_IDLE)
 	richBoard(nestSign)
 	compactBoard(nestSign, 35, 28)
-	local nestUpgrade = newPrompt(nestSign, "NestUpgradePrompt", "Melhorar ninho", "", Enum.KeyCode.F, 12)
+	local nestUpgrade = newPrompt(nestSign, "NestUpgradePrompt", "Melhorar ninhos", "", Enum.KeyCode.F, 12)
 	nestUpgrade.HoldDuration = 0.3
-
-	-- botão verde "Recolher ovo" do outro lado do pedestal
-	local btnCF = L(NEST_POS.X - 14, GROUND, NEST_POS.Z) * CFrame.Angles(0, math.rad(-20), 0)
-	Block(model, "CollectBase", Vector3.new(4.4, 1.4, 3), btnCF * CFrame.new(0, 0.7, 0), Color3.fromRGB(70, 72, 84), Enum.Material.SmoothPlastic)
-	local button = Block(model, "CollectButton", Vector3.new(3.4, 0.5, 2.2), btnCF * CFrame.new(0, 1.6, 0), Color3.fromRGB(70, 210, 80), Enum.Material.Neon)
-	local collectSign = deco(model, "CollectSign", Vector3.new(5, 1.4, 0.3), btnCF * CFrame.new(0, 3.2, 1.1) * CFrame.Angles(math.rad(-20), 0, 0), Color3.fromRGB(50, 170, 70), Enum.Material.SmoothPlastic)
-	S.Map.SurfaceText(collectSign, "🥚 Recolher", Color3.fromRGB(50, 170, 70))
-	compactBoard(collectSign, 30)
-	local collect = newPrompt(button, "CollectPrompt", "Recolher ovo", "Ninho", Enum.KeyCode.E, 10)
-	collect.HoldDuration = 0.5
-
-	return egg, bill, prompt, burst, collect, nestSign, nestUpgrade
+	return nestSign, nestUpgrade
 end
 
 ----------------------------------------------------------------------
@@ -8063,12 +8205,12 @@ local function buildPlot(index, position)
 	local function path(x0, x1, z0, z1)
 		floor(model, "Path", Vector3.new(math.abs(x1 - x0), 0.2, math.abs(z1 - z0)), L((x0 + x1) / 2, GROUND + 0.1, (z0 + z1) / 2), BRICK, Enum.Material.Plastic, true)
 	end
-	path(-3.5, 3.5, -e, NEST_POS.Z - 10) -- entrada -> ninho
-	path(-3, 3, NEST_POS.Z + 10, PEN_MIN_Z) -- ninho -> cercado
-	path(-34, 34, -42.5, -39) -- travessa da frente
-	path(-34, -28, -39, -38) -- até a esteira
-	path(28, 34, -39, -37) -- até o treino
-	for k, z in ipairs({ -44.5, -41, -16 }) do
+	path(-3.5, 3.5, -e, PEN_MIN_Z) -- entrada -> entre os ninhos -> cercado
+	path(-27, 27, -4.5, -0.5) -- entre as duas fileiras de ninhos
+	path(-48, 48, -42.5, -39) -- travessa da frente
+	path(-48, -44, -39, -27) -- até a esteira
+	path(44, 48, -39, -27) -- até o treino
+	for k, z in ipairs({ -44.5, -41, -16, 16 }) do
 		local shift = (k % 2 == 0) and 0.4 or -0.4
 		for _, x in ipairs({ -1.5, 1.5 }) do
 			deco(model, "PathStone", Vector3.new(1.9, 0.12, 1.9), L(x + shift, GROUND + 0.25, z), STONE_TILE, Enum.Material.SmoothPlastic)
@@ -8076,7 +8218,13 @@ local function buildPlot(index, position)
 	end
 
 	-- ninho do ovo
-	local egg, bill, prompt, burst, collect, nestSign, nestUpgrade = buildNest(model, L)
+	local nests = {}
+	for i = 1, math.min(#NEST_CENTERS, Config.NestSlots or 1) do
+		nests[i] = buildNest(model, L, i)
+	end
+	local nestSign, nestUpgrade = buildNestSign(model, L)
+	local first = nests[1]
+	local egg, bill, prompt, burst, collect = first.egg, first.billboard, first.prompt, first.burst, first.collectPrompt
 
 	-- treino + esteira
 	local stumpModel, stumpBoard, upgradePrompt = buildTrainingStump(model, index, base)
@@ -8091,12 +8239,12 @@ local function buildPlot(index, position)
 	-- do lado de fora do portão (no caminho da praça): poste + caixa de correio
 	lampPost(model, L(GATE + 4, 0.15, -FRONT - 2.5))
 	local mailPlate = mailbox(model, L(-GATE - 4, 0.15, -FRONT - 2.5))
-	bush(model, L(-42, GROUND, -42), 1.1)
-	bush(model, L(42, GROUND, -42), 1.1)
-	bush(model, L(-42, GROUND, -16), 1)
-	bush(model, L(42, GROUND, -16), 1)
+	bush(model, L(-58, GROUND, -40), 1.1)
+	bush(model, L(58, GROUND, -40), 1.1)
+	bush(model, L(-58, GROUND, 0), 1)
+	bush(model, L(58, GROUND, 0), 1)
 	for _, sx in ipairs({ -1, 1 }) do
-		local bedCF = L(sx * 20, GROUND, -15.5)
+		local bedCF = L(sx * 44, GROUND, 14)
 		Block(model, "Planter", Vector3.new(11, 0.8, 2.6), bedCF * CFrame.new(0, 0.4, 0), POST, Enum.Material.WoodPlanks)
 		floor(model, "PlanterSoil", Vector3.new(10.4, 0.2, 2), bedCF * CFrame.new(0, 0.85, 0), Color3.fromRGB(110, 75, 45), Enum.Material.Ground)
 		flowers(model, bedCF * CFrame.new(0, 0.9, 0), 4, 2.4)
@@ -8132,6 +8280,7 @@ local function buildPlot(index, position)
 		penUpgrade = penUpgrade,
 		nestSign = nestSign,
 		nestUpgrade = nestUpgrade,
+		nests = nests,
 		penPets = {}, -- [uidString] = { model, root, key, nextMove }
 	}
 	trainingStumps[stumpModel] = plot
@@ -8168,22 +8317,43 @@ local function buildPlot(index, position)
 		end
 	end)
 
-	prompt.Triggered:Connect(function(player)
-		if not isOwner(player, "Esse ninho não é seu!") then
-			return
-		end
-		if S.Fruit.IsCarrying(player) then
-			S.Game.Feed(player)
-		else
-			S.Game.Notify(player, "Traga frutas para dar XP ao ovo!", Color3.fromRGB(255, 220, 120))
-		end
-	end)
-
-	collect.Triggered:Connect(function(player)
-		if isOwner(player, "Esse ninho não é seu!") then
-			S.Game.RunAction(player, "CollectEgg")
-		end
-	end)
+	for i, N in ipairs(nests) do
+		N.prompt.Triggered:Connect(function(player)
+			if not isOwner(player, "Esse ninho não é seu!") then
+				return
+			end
+			if S.Fruit.IsCarrying(player) then
+				S.Game.Feed(player, i)
+			else
+				S.Game.Notify(player, "Traga frutas para dar XP ao ovo!", Color3.fromRGB(255, 220, 120))
+			end
+		end)
+		N.collectPrompt.Triggered:Connect(function(player)
+			if isOwner(player, "Esse ninho não é seu!") then
+				S.Game.RunAction(player, "CollectEgg", i)
+			end
+		end)
+		N.unlockPrompt.Triggered:Connect(function(player)
+			if isOwner(player, "Esse ninho não é seu!") then
+				S.Game.RunAction(player, "UnlockNest")
+			end
+		end)
+		N.feedZone.Touched:Connect(function(hit)
+			local player = Players:GetPlayerFromCharacter(hit.Parent)
+			if player and plot.owner == player and S.Fruit.IsCarrying(player) then
+				local data = S.Data.Get(player)
+				if not data or i > (data.NestsUnlocked or 1) then
+					return
+				end
+				local now = os.clock()
+				if lastTouchFeed[player] and now - lastTouchFeed[player] < 1.5 then
+					return
+				end
+				lastTouchFeed[player] = now
+				S.Game.Feed(player, i)
+			end
+		end)
+	end
 
 	for slot, inc in pairs(incubators) do
 		inc.prompt.Triggered:Connect(function(player)
@@ -8215,18 +8385,6 @@ local function buildPlot(index, position)
 			S.Game.RunAction(player, "PlaceEgg", slot, nil)
 		end)
 	end
-
-	model.FeedZone.Touched:Connect(function(hit)
-		local player = Players:GetPlayerFromCharacter(hit.Parent)
-		if player and plot.owner == player and S.Fruit.IsCarrying(player) then
-			local now = os.clock()
-			if lastTouchFeed[player] and now - lastTouchFeed[player] < 1.5 then
-				return
-			end
-			lastTouchFeed[player] = now
-			S.Game.Feed(player)
-		end
-	end)
 
 	return plot
 end
@@ -8397,8 +8555,8 @@ local function setNestVisual(plot, zone, level, maxLevel)
 end
 
 -- resumo do ovo do ninho (snapshot NestEgg do GameService, com proteção para campos antigos)
-local function nestInfo(data)
-	local ok, info = gameCall("NestInfo", data)
+local function nestInfo(data, i)
+	local ok, info = gameCall("NestInfo", data, i or 1)
 	if ok and type(info) == "table" then
 		return info
 	end
@@ -8430,20 +8588,18 @@ local function refreshNestSign(plot, info, coins)
 	up.ObjectText = "$" .. Format.Short(cost)
 end
 
-local function refreshNest(plot, data)
+local function refreshOneNest(plot, data, info)
 	local bill = plot.billboard
-	if not plot.owner or not data then
+	if not info then
 		bill.Title.Text = "Ninho livre"
 		bill.Tier.Text = ""
 		bill.Bar.Fill.Size = UDim2.fromScale(0, 1)
 		bill.Bar.Text.Text = ""
 		plot.collectPrompt.Enabled = false
-		refreshNestSign(plot, nil)
 		setNestVisual(plot, 1, 1, 25)
 		setEggLook(plot, eggDef(1), 0, nil)
 		return
 	end
-	local info = nestInfo(data)
 	local zone = tonumber(info.egg) or tonumber(data.Egg) or 1
 	local def = eggDef(info.egg or zone)
 	local maxLevel = math.max(1, tonumber(info.maxLevel) or tonumber(info.maxTier) or 25)
@@ -8468,9 +8624,64 @@ local function refreshNest(plot, data)
 	plot.collectPrompt.ObjectText = "Lv " .. level
 	plot.prompt.ActionText = "Alimentar ovo"
 	plot.burst.Color = ColorSequence.new(color)
-	refreshNestSign(plot, info, data.Coins)
 	setNestVisual(plot, zone, level, maxLevel)
 	setEggLook(plot, def, math.max(ratioLv, (xp > 0) and 0.08 or 0), color)
+end
+
+-- ninho trancado: meio transparente, sem ovo, com o preço para comprar
+local function setNestLocked(N, locked)
+	if N.locked == locked then
+		return
+	end
+	N.locked = locked
+	for _, part in ipairs(N.parts) do
+		local baseT = part:GetAttribute("BaseT") or 0
+		part.Transparency = locked and math.max(0.7, baseT) or baseT
+	end
+	local rimLight = N.folder:FindFirstChild("PedestalRim")
+	rimLight = rimLight and rimLight:FindFirstChildOfClass("PointLight")
+	if rimLight then
+		rimLight.Enabled = not locked
+	end
+	if locked then
+		if N.eggVisual then
+			N.eggVisual:Destroy()
+			N.eggVisual = nil
+		end
+		N.eggVisualKey = nil
+		N.egg.Transparency = 1
+		local light = N.egg:FindFirstChild("TierLight")
+		if light then
+			light.Brightness = 0
+		end
+	end
+end
+
+local function refreshNest(plot, data)
+	local unlocked = (data and tonumber(data.NestsUnlocked)) or 1
+	local costs = Config.NestSlotCosts or {}
+	for i, N in ipairs(plot.nests or {}) do
+		if i <= unlocked then
+			setNestLocked(N, false)
+			N.unlockPrompt.Enabled = false
+			N.prompt.Enabled = true
+			refreshOneNest(N, data, (plot.owner and data) and nestInfo(data, i) or nil)
+		else
+			setNestLocked(N, true)
+			N.prompt.Enabled = false
+			N.collectPrompt.Enabled = false
+			local cost = costs[i]
+			local isNext = i == unlocked + 1 and plot.owner ~= nil
+			N.unlockPrompt.Enabled = isNext
+			N.unlockPrompt.ObjectText = cost and ("$" .. Format.Short(cost)) or ""
+			local bill = N.billboard
+			bill.Title.Text = "🔒 Ninho " .. i
+			bill.Tier.Text = isNext and (cost and ("Comprar: $" .. Format.Short(cost)) or "") or ("Libere o ninho " .. (i - 1) .. " antes")
+			bill.Bar.Fill.Size = UDim2.fromScale(0, 1)
+			bill.Bar.Text.Text = ""
+		end
+	end
+	refreshNestSign(plot, (plot.owner and data) and nestInfo(data, 1) or nil, data and data.Coins)
 end
 
 ----------------------------------------------------------------------
@@ -8822,9 +9033,22 @@ function PlotService.TeleportHome(player)
 end
 
 -- posições úteis para efeitos (ninho / chocadeira)
-function PlotService.NestPosition(player)
+function PlotService.NestPosition(player, i)
 	local plot = playerPlot[player]
-	return plot and plot.egg.Position or nil
+	local N = plot and plot.nests and plot.nests[tonumber(i) or 1]
+	return N and N.egg.Position or nil
+end
+
+-- atualização leve (a cada segundo): só os letreiros/ovos dos ninhos
+function PlotService.RefreshNests(player)
+	local plot = playerPlot[player]
+	local data = S.Data.Get(player)
+	if plot and data then
+		local ok, err = pcall(refreshNest, plot, data)
+		if not ok then
+			warn("[PlotService] ninhos:", err)
+		end
+	end
 end
 
 function PlotService.IncubatorPosition(player, slot)
@@ -8873,8 +9097,9 @@ function PlotService.PlayHatch(player, slot)
 end
 
 -- Ovo recolhido do ninho: ele "pula", solta partículas e volta pequeno (ovo novo)
-function PlotService.PlayCollect(player)
-	local plot = playerPlot[player]
+function PlotService.PlayCollect(player, i)
+	local plot0 = playerPlot[player]
+	local plot = plot0 and plot0.nests and plot0.nests[tonumber(i) or 1]
 	if not plot then
 		return
 	end
@@ -8884,7 +9109,7 @@ function PlotService.PlayCollect(player)
 	up:Play()
 	up.Completed:Wait()
 	local visible = plot.eggVisual and 1 or 0
-	if playerPlot[player] ~= plot then
+	if playerPlot[player] ~= plot0 then
 		egg.Transparency = visible
 		return
 	end
@@ -12686,6 +12911,7 @@ end
 -- { egg, eggDef, level, maxLevel, xp, need, xpPerSec, odds, nestLevel, nestMaxLevel, nestNextCost, nextXpPerSec, at }
 -- Aceita o formato antigo (points/tier) como reserva.
 local nestSnapAt = os.clock()
+local focusNest = 1 -- ninho que o painel do ovo está mostrando
 -- porcentagem que mostra chances bem pequenas (0.00020%)
 local function pctFine(p)
 	p = tonumber(p) or 0
@@ -14741,7 +14967,7 @@ local function createHud()
 	refs.nestUpButton = nestUp
 	local collect = button({ Name = "Collect", Text = "Pegar ovo", Icon = "🧺", Color = GREEN, Size = UDim2.new(1, -20, 0, 38), Position = UDim2.new(0.5, 0, 1, -8), AnchorPoint = Vector2.new(0.5, 1), Radius = 10, Parent = eggPanel })
 	collect.MouseButton1Click:Connect(function()
-		action("CollectEgg")
+		action("CollectEgg", focusNest)
 	end)
 	refs.eggCollect = collect
 
@@ -15371,6 +15597,9 @@ end
 function UI.Update(newData)
 	data = newData
 	nestSnapAt = os.clock()
+	if type(newData) == "table" and type(newData.Nests) == "table" and type(newData.Nests[focusNest]) == "table" then
+		newData.NestEgg = newData.Nests[focusNest]
+	end
 	giftReadyAt = os.clock() + (data.GiftReadyIn or 0)
 	-- recompensa diária: cronômetro local até o próximo resgate
 	local daily = dailyInfo()
@@ -15568,10 +15797,33 @@ function UI.Init()
 				local treadmill = findTreadmill()
 				nearTread = player:GetAttribute("OnTreadmill") == true or (treadmill ~= nil and nearTreadmill(treadmill, root.Position, 6))
 				local plot = (stump and stumpPlot(stump)) or findHomePlot()
-				local eggPart = plotEgg(plot)
-				if eggPart then
-					local d = eggPart.Position - root.Position
-					nearNest = Vector3.new(d.X, 0, d.Z).Magnitude <= 16 and math.abs(d.Y) < 20
+				-- ninho liberado mais perto (o painel do ovo mostra esse ninho)
+				local bestD, bestI = math.huge, nil
+				if plot then
+					for _, d in ipairs(plot:GetDescendants()) do
+						local idx = d.Name == "Egg" and d:IsA("BasePart") and d:GetAttribute("NestIndex")
+						if idx and idx <= ((data and data.NestsUnlocked) or 1) then
+							local off = d.Position - root.Position
+							local dist = Vector3.new(off.X, 0, off.Z).Magnitude
+							if dist < bestD and math.abs(off.Y) < 20 then
+								bestD, bestI = dist, idx
+							end
+						end
+					end
+				end
+				if bestI == nil then
+					local eggPart = plotEgg(plot)
+					if eggPart then
+						local d = eggPart.Position - root.Position
+						bestD, bestI = Vector3.new(d.X, 0, d.Z).Magnitude, 1
+					end
+				end
+				nearNest = bestI ~= nil and bestD <= 14
+				if nearNest and bestI ~= focusNest then
+					focusNest = bestI
+					if data and type(data.Nests) == "table" and type(data.Nests[focusNest]) == "table" then
+						data.NestEgg = data.Nests[focusNest]
+					end
 				end
 				local pen = findPen()
 				if pen then

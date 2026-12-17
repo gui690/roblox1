@@ -410,6 +410,7 @@ end
 -- { egg, eggDef, level, maxLevel, xp, need, xpPerSec, odds, nestLevel, nestMaxLevel, nestNextCost, nextXpPerSec, at }
 -- Aceita o formato antigo (points/tier) como reserva.
 local nestSnapAt = os.clock()
+local focusNest = 1 -- ninho que o painel do ovo está mostrando
 -- porcentagem que mostra chances bem pequenas (0.00020%)
 local function pctFine(p)
 	p = tonumber(p) or 0
@@ -2465,7 +2466,7 @@ local function createHud()
 	refs.nestUpButton = nestUp
 	local collect = button({ Name = "Collect", Text = "Pegar ovo", Icon = "🧺", Color = GREEN, Size = UDim2.new(1, -20, 0, 38), Position = UDim2.new(0.5, 0, 1, -8), AnchorPoint = Vector2.new(0.5, 1), Radius = 10, Parent = eggPanel })
 	collect.MouseButton1Click:Connect(function()
-		action("CollectEgg")
+		action("CollectEgg", focusNest)
 	end)
 	refs.eggCollect = collect
 
@@ -3095,6 +3096,9 @@ end
 function UI.Update(newData)
 	data = newData
 	nestSnapAt = os.clock()
+	if type(newData) == "table" and type(newData.Nests) == "table" and type(newData.Nests[focusNest]) == "table" then
+		newData.NestEgg = newData.Nests[focusNest]
+	end
 	giftReadyAt = os.clock() + (data.GiftReadyIn or 0)
 	-- recompensa diária: cronômetro local até o próximo resgate
 	local daily = dailyInfo()
@@ -3292,10 +3296,33 @@ function UI.Init()
 				local treadmill = findTreadmill()
 				nearTread = player:GetAttribute("OnTreadmill") == true or (treadmill ~= nil and nearTreadmill(treadmill, root.Position, 6))
 				local plot = (stump and stumpPlot(stump)) or findHomePlot()
-				local eggPart = plotEgg(plot)
-				if eggPart then
-					local d = eggPart.Position - root.Position
-					nearNest = Vector3.new(d.X, 0, d.Z).Magnitude <= 16 and math.abs(d.Y) < 20
+				-- ninho liberado mais perto (o painel do ovo mostra esse ninho)
+				local bestD, bestI = math.huge, nil
+				if plot then
+					for _, d in ipairs(plot:GetDescendants()) do
+						local idx = d.Name == "Egg" and d:IsA("BasePart") and d:GetAttribute("NestIndex")
+						if idx and idx <= ((data and data.NestsUnlocked) or 1) then
+							local off = d.Position - root.Position
+							local dist = Vector3.new(off.X, 0, off.Z).Magnitude
+							if dist < bestD and math.abs(off.Y) < 20 then
+								bestD, bestI = dist, idx
+							end
+						end
+					end
+				end
+				if bestI == nil then
+					local eggPart = plotEgg(plot)
+					if eggPart then
+						local d = eggPart.Position - root.Position
+						bestD, bestI = Vector3.new(d.X, 0, d.Z).Magnitude, 1
+					end
+				end
+				nearNest = bestI ~= nil and bestD <= 14
+				if nearNest and bestI ~= focusNest then
+					focusNest = bestI
+					if data and type(data.Nests) == "table" and type(data.Nests[focusNest]) == "table" then
+						data.NestEgg = data.Nests[focusNest]
+					end
 				end
 				local pen = findPen()
 				if pen then
