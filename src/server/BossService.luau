@@ -222,197 +222,250 @@ local function addPart(boss, group, size, offset, color, material, props)
 end
 
 -- pivôs dos grupos (antes da escala)
-local HIP_X, HIP_Y = 1.9, 5
-local SHOULDER_X, SHOULDER_Y = 4.6, 10.4
+local HIP_X, HIP_Y = 2.2, 4.8
+local SHOULDER_X, SHOULDER_Y = 5.4, 10.6
 
+-- Corpo "gorila" arredondado: cada massa é feita de várias peças menores
+-- (caixas chanfradas, elipsoides ou placas), para não parecer um bloco quadrado.
 local function buildRig(boss)
 	local d = boss.def
 	local neon = Enum.Material.Neon
 	local style = d.style
+	local C, A, V = CFrame.new, CFrame.Angles, Vector3.new
 
-	-- pernas (offsets relativos ao quadril)
-	for _, g in ipairs({ "legL", "legR" }) do
-		addPart(boss, g, Vector3.new(2.6, 5, 2.6), CFrame.new(0, -2.5, 0), d.limb, d.bodyMat)
-		addPart(boss, g, Vector3.new(3.1, 1.2, 3.8), CFrame.new(0, -4.4, -0.5), d.limb:Lerp(Color3.new(0, 0, 0), 0.2), d.bodyMat)
+	-- números pseudoaleatórios fixos (o boss sai sempre igual)
+	local seed = 7
+	local function jr(a)
+		seed = (seed * 9301 + 49297) % 233280
+		return (seed / 233280 * 2 - 1) * a
 	end
 
-	-- tronco e cabeça (relativos à raiz, no chão)
-	local torso = addPart(boss, "body", Vector3.new(7, 6, 4.6), CFrame.new(0, 8, 0), d.body, d.bodyMat)
-	addPart(boss, "body", Vector3.new(5.6, 1.4, 4), CFrame.new(0, 5.3, 0), d.limb, d.bodyMat) -- cintura
-	local head = addPart(boss, "body", Vector3.new(4.6, 4, 4.2), CFrame.new(0, 13, -0.3), d.body, d.bodyMat)
-	-- olhos brilhantes e boca
-	boss.eyes = {}
-	for _, x in ipairs({ -1.05, 1.05 }) do
-		table.insert(boss.eyes, addPart(boss, "body", Vector3.new(1, 0.75, 0.3), CFrame.new(x, 13.5, -2.45), d.eye, neon))
-		addPart(boss, "body", Vector3.new(1.3, 0.35, 0.35), CFrame.new(x, 14.15, -2.45) * CFrame.Angles(0, 0, x > 0 and 0.25 or -0.25), d.limb:Lerp(Color3.new(0, 0, 0), 0.4), Enum.Material.SmoothPlastic) -- sobrancelha brava
+	-- caixa chanfrada: 3 caixas cruzadas = arestas cortadas, visual arredondado
+	local function round(g, cf, size, color, mat, props)
+		local p = addPart(boss, g, V(size.X * 0.84, size.Y, size.Z * 0.84), cf, color, mat, props)
+		addPart(boss, g, V(size.X, size.Y * 0.8, size.Z * 0.84), cf, color, mat, props)
+		addPart(boss, g, V(size.X * 0.84, size.Y * 0.8, size.Z), cf, color, mat, props)
+		return p
 	end
-	addPart(boss, "body", Vector3.new(2.6, 0.6, 0.3), CFrame.new(0, 12.1, -2.45), Color3.fromRGB(25, 15, 15), Enum.Material.SmoothPlastic)
-
-	-- braços (relativos ao ombro)
-	for _, g in ipairs({ "armL", "armR" }) do
-		addPart(boss, g, Vector3.new(2.5, 6, 2.5), CFrame.new(0, -3, 0), d.limb, d.bodyMat)
-		addPart(boss, g, Vector3.new(3.2, 2.6, 3.2), CFrame.new(0, -6.9, 0), d.body, d.bodyMat) -- punho
+	-- elipsoide (pelo macio)
+	local function ellip(g, cf, size, color, mat, props)
+		local p = addPart(boss, g, size * 1.12, cf, color, mat, props)
+		local m = Instance.new("SpecialMesh")
+		m.MeshType = Enum.MeshType.Sphere
+		m.Parent = p
+		return p
 	end
-
-	-- helpers de detalhe (valores sem escala; addPart aplica a escala)
+	-- rocha em placas com lava brilhando nas frestas
+	local function plated(g, cf, size, color, mat)
+		local p = addPart(boss, g, size * 0.93, cf, d.accent, neon)
+		local function plate(off, sz)
+			addPart(boss, g, sz, cf * C(off) * A(jr(0.07), jr(0.07), jr(0.07)), color, mat)
+		end
+		local x, y, z = size.X / 2 - 0.22, size.Y / 2 - 0.22, size.Z / 2 - 0.22
+		plate(V(x, 0, 0), V(0.5, size.Y * 0.82, size.Z * 0.82))
+		plate(V(-x, 0, 0), V(0.5, size.Y * 0.82, size.Z * 0.82))
+		plate(V(0, y, 0), V(size.X * 0.82, 0.5, size.Z * 0.82))
+		plate(V(0, -y, 0), V(size.X * 0.82, 0.5, size.Z * 0.82))
+		plate(V(0, 0, z), V(size.X * 0.82, size.Y * 0.82, 0.5))
+		plate(V(0, 0, -z), V(size.X * 0.82, size.Y * 0.82, 0.5))
+		return p
+	end
+	-- segmento inclinado t (rad a partir da vertical, + = para +X) no plano XY
+	local function seg(g, base, t, len, w, color, mat, props, depth)
+		local dir = V(math.sin(t), math.cos(t), 0)
+		local c = base + dir * (len / 2)
+		addPart(boss, g, V(w, len, depth or w), C(c) * A(0, 0, -t), color, mat, props)
+		return base + dir * len
+	end
 	-- hexágono de 6 barras no plano XY de `cf` (virado para -Z)
 	local function hex(g, cf, r, color, thick)
 		for i = 0, 5 do
-			addPart(boss, g, Vector3.new(r * 1.02, thick or 0.2, 0.14), cf * CFrame.Angles(0, 0, math.rad(i * 60)) * CFrame.new(0, r * 0.866, 0), color, neon)
+			addPart(boss, g, V(r * 1.02, thick or 0.2, 0.14), cf * A(0, 0, math.rad(i * 60)) * C(0, r * 0.866, 0), color, neon)
 		end
 	end
-	-- segmento que sai de `base` com inclinação t (radianos a partir da vertical, + = para +X)
-	local function seg(g, base, t, len, w, color, mat, props, z)
-		local dir = Vector3.new(math.sin(t), math.cos(t), 0)
-		local c = base + dir * (len / 2)
-		addPart(boss, g, Vector3.new(w, len, w), CFrame.new(c.X, c.Y, z or base.Z) * CFrame.Angles(0, 0, -t), color, mat, props)
-		return base + dir * len
+	-- anel de barras em volta de `cf` (plano XZ local)
+	local function ring(g, cf, r, n, bar, color)
+		for i = 0, n - 1 do
+			local a = i / n * math.pi * 2
+			addPart(boss, g, V(bar, 0.25, 0.25), cf * A(0, a, 0) * C(0, 0, -r), color, neon)
+		end
 	end
-	local function glow(color, range, brightness)
+	local function glow(part, color, range, brightness)
 		local light = Instance.new("PointLight")
 		light.Color = color
 		light.Range = range
 		light.Brightness = brightness
-		light.Parent = torso
+		light.Parent = part
+	end
+
+	-- forma de cada massa por estilo (pode ser trocada por peça)
+	local massFn = (style == "yeti" and ellip) or (style == "magma" and plated) or round
+	local over = {}
+	if style == "yeti" then
+		local ice = { round, d.accent, Enum.Material.Ice }
+		over.forearm = ice
+		over.fist = { round, Color3.fromRGB(80, 160, 240), Enum.Material.Ice }
+		over.foot = ice
+	end
+	local function M(name, g, cf, size, color)
+		local o = over[name]
+		if o then
+			return o[1](g, cf, size, o[2], o[3])
+		end
+		return massFn(g, cf, size, color, d.bodyMat)
+	end
+
+	-- pernas (relativas ao quadril)
+	for _, g in ipairs({ "legL", "legR" }) do
+		M("thigh", g, C(0, -1.4, 0), V(3.4, 3.2, 3.4), d.limb)
+		M("shin", g, C(0, -3.1, 0), V(3, 2.4, 3), d.limb)
+		M("foot", g, C(0, -4.2, -0.5), V(3.8, 1.4, 4.4), d.body)
+	end
+	-- tronco curvado para frente e cabeça baixa entre os ombros
+	local chestCF = C(0, 9.8, -0.2) * A(-0.15, 0, 0)
+	M("pelvis", "body", C(0, 5.4, 0.2), V(5.6, 2.6, 4.2), d.limb)
+	M("belly", "body", C(0, 7.2, -0.3), V(6.4, 3.4, 4.8), d.body)
+	local torso = M("chest", "body", chestCF, V(8.6, 4.4, 5.6), d.body)
+	M("hump", "body", C(0, 11.5, 1.2), V(7.6, 2.8, 4.4), d.body)
+	local head = M("head", "body", C(0, 12.4, -2.6), V(4.2, 3.8, 3.8), d.body)
+	-- braços enormes, punhos quase no chão (relativos ao ombro)
+	for _, g in ipairs({ "armL", "armR" }) do
+		M("shoulder", g, C(0, 0.2, 0), V(3.8, 3.6, 3.8), d.body)
+		M("upper", g, C(0, -2.6, 0), V(3, 3.4, 3), d.limb)
+		M("forearm", g, C(0, -5.2, -0.2), V(3.8, 3.4, 3.8), d.body)
+		M("fist", g, C(0, -7.8, -0.4), V(4.6, 3.4, 4.6), d.body)
+	end
+	local chestFront = chestCF * C(0, 0.2, -2.95) -- superfície da frente do peito
+	local fistFront = C(0, -7.8, -2.85)
+
+	-- rosto: olhos bravos brilhando
+	local F = style == "yeti" and -4.7 or -4.55
+	if style == "yeti" then
+		round("body", C(0, 12.2, -4.0), V(3.4, 3, 1.4), d.face, Enum.Material.Ice)
+	end
+	boss.eyes = {}
+	local browColor = style == "yeti" and Color3.fromRGB(40, 80, 150) or d.limb:Lerp(Color3.new(0, 0, 0), 0.5)
+	for _, x in ipairs({ -0.95, 0.95 }) do
+		local tilt = x > 0 and 0.22 or -0.22
+		table.insert(boss.eyes, addPart(boss, "body", V(1.1, 0.6, 0.3), C(x, 12.75, F - 0.1) * A(0, 0, tilt), d.eye, neon))
+		addPart(boss, "body", V(1.5, 0.45, 0.5), C(x, 13.4, F - 0.1) * A(0, 0, tilt * 1.4), browColor, Enum.Material.SmoothPlastic)
+	end
+	local mouthColor = style == "magma" and d.accent or Color3.fromRGB(25, 20, 30)
+	if style == "yeti" or style == "magma" then
+		-- boca aberta com presas
+		addPart(boss, "body", V(2.4, 1.1, 0.2), C(0, 11.3, F - 0.05), mouthColor, style == "magma" and neon or Enum.Material.SmoothPlastic)
+		for _, x in ipairs({ -0.75, 0.75 }) do
+			addPart(boss, "body", V(0.4, 0.7, 0.25), C(x, 11.6, F - 0.15) * A(0, 0, math.rad(45)), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic)
+			addPart(boss, "body", V(0.3, 0.45, 0.25), C(x * 0.5, 11, F - 0.15) * A(0, 0, math.rad(45)), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic)
+		end
+	else
+		addPart(boss, "body", V(2.2, 0.35, 0.2), C(0, 11.5, F - 0.05), mouthColor, Enum.Material.SmoothPlastic)
 	end
 
 	if style == "golem" then
 		local leaf = d.accent
-		local leafDark = d.accent:Lerp(Color3.new(0, 0, 0), 0.25)
-		local leafLight = d.accent:Lerp(Color3.new(1, 1, 0.4), 0.2)
+		local greens = { leaf, leaf:Lerp(Color3.new(1, 1, 0.4), 0.25), leaf:Lerp(Color3.new(0, 0, 0), 0.25) }
 		local bark = d.limb:Lerp(Color3.new(0, 0, 0), 0.25)
-		-- copa de musgo/folhas na cabeça
-		addPart(boss, "body", Vector3.new(5.4, 1.3, 4.8), CFrame.new(0, 15.4, -0.1), leaf, d.accentMat)
-		addPart(boss, "body", Vector3.new(2.6, 1.3, 2.4), CFrame.new(-1.3, 16.4, 0.3), leafLight, d.accentMat)
-		addPart(boss, "body", Vector3.new(2.2, 1.1, 2.2), CFrame.new(1.4, 16.2, -0.4), leafDark, d.accentMat)
-		addPart(boss, "body", Vector3.new(4.8, 0.9, 0.5), CFrame.new(0, 15.1, -2.5), leafDark, d.accentMat) -- franja
+		-- tufos de folhas (cubinhos girados)
+		local function leafy(g, pos, r, n)
+			for i = 1, n or 3 do
+				local sz = r * (1 - i * 0.15)
+				addPart(boss, g, V(sz, sz * 0.8, sz), C(pos + V(jr(r * 0.5), jr(r * 0.25), jr(r * 0.5))) * A(jr(0.7), jr(1.5), jr(0.7)), greens[(i - 1) % 3 + 1], d.accentMat)
+			end
+		end
+		leafy("body", V(0, 14.4, -2.4), 2.2, 4)
+		leafy("body", V(-1.6, 14, -1.4), 1.6)
+		leafy("body", V(1.6, 14.1, -1.6), 1.6)
+		leafy("body", V(0, 12.9, 1.8), 2.2, 4) -- costas
+		leafy("body", V(-2.6, 10.6, 0.8), 1.6)
+		leafy("body", V(2.6, 10.6, 0.8), 1.6)
+		leafy("body", V(0, 5.6, -2.2), 1.4) -- cintura
 		-- chifres de madeira curvos
 		for _, x in ipairs({ -1, 1 }) do
-			local p = seg("body", Vector3.new(x * 1.9, 15.4, -0.3), x * 0.55, 1.8, 0.9, d.limb, Enum.Material.Wood)
-			p = seg("body", p, x * 0.2, 1.5, 0.7, d.limb, Enum.Material.Wood)
-			seg("body", p, -x * 0.2, 1, 0.5, bark, Enum.Material.Wood)
+			local p = seg("body", V(x * 1.6, 13.9, -2.4), x * 0.65, 1.9, 0.95, d.limb, Enum.Material.Wood)
+			p = seg("body", p, x * 0.2, 1.6, 0.75, d.limb, Enum.Material.Wood)
+			seg("body", p, -x * 0.3, 1.1, 0.5, bark, Enum.Material.Wood)
 		end
-		-- placas de casca no peito e runa neon hexagonal
-		addPart(boss, "body", Vector3.new(6, 4.6, 0.3), CFrame.new(0, 8.4, -2.35), d.body:Lerp(Color3.new(1, 1, 1), 0.06), Enum.Material.Wood)
-		hex("body", CFrame.new(0, 8.6, -2.55), 1.25, d.eye, 0.22)
-		addPart(boss, "body", Vector3.new(0.7, 0.7, 0.14), CFrame.new(0, 8.6, -2.55) * CFrame.Angles(0, 0, math.rad(45)), d.eye, neon)
-		addPart(boss, "body", Vector3.new(0.18, 1.6, 0.14), CFrame.new(-2.3, 8.2, -2.55) * CFrame.Angles(0, 0, 0.4), d.eye, neon)
-		addPart(boss, "body", Vector3.new(0.18, 1.6, 0.14), CFrame.new(2.3, 8.2, -2.55) * CFrame.Angles(0, 0, -0.4), d.eye, neon)
-		-- cipós pendurados no tronco
-		addPart(boss, "body", Vector3.new(0.35, 6.4, 0.35), CFrame.new(-1.5, 8.2, -2.6) * CFrame.Angles(0, 0, 0.55), leafDark, d.accentMat)
-		addPart(boss, "body", Vector3.new(0.35, 5, 0.35), CFrame.new(2.4, 7.8, -2.6) * CFrame.Angles(0, 0, -0.25), leafDark, d.accentMat)
-		addPart(boss, "body", Vector3.new(0.8, 0.6, 0.6), CFrame.new(-0.4, 6.4, -2.7), leafLight, d.accentMat)
-		addPart(boss, "body", Vector3.new(7.4, 1, 5), CFrame.new(0, 5.4, 0), leaf, d.accentMat) -- cinto de musgo
-		-- costas cobertas de musgo
-		addPart(boss, "body", Vector3.new(6, 3.4, 0.5), CFrame.new(0, 9.4, 2.4), leaf, d.accentMat)
+		-- runa hexagonal no peito
+		hex("body", chestFront, 1.35, d.eye, 0.26)
+		addPart(boss, "body", V(0.8, 0.8, 0.15), chestFront * A(0, 0, math.rad(45)), d.eye, neon)
+		-- cipós no tronco
+		addPart(boss, "body", V(0.35, 6.4, 0.35), chestFront * C(-1.8, -1.2, 0.1) * A(0, 0, 0.6), greens[3], d.accentMat)
+		addPart(boss, "body", V(0.35, 5.6, 0.35), chestFront * C(2.2, -1.6, 0.1) * A(0, 0, -0.35), greens[3], d.accentMat)
 		for _, g in ipairs({ "armL", "armR" }) do
-			-- ombreira de folhas
-			addPart(boss, g, Vector3.new(3.8, 1.7, 3.8), CFrame.new(0, 0.5, 0), leaf, d.accentMat)
-			addPart(boss, g, Vector3.new(2, 1.2, 2), CFrame.new(0.4, 1.6, 0.2), leafLight, d.accentMat)
-			-- cipó no braço e punho grande com runa
-			addPart(boss, g, Vector3.new(2.7, 0.4, 2.7), CFrame.new(0, -2.4, 0) * CFrame.Angles(0, 0, 0.25), leafDark, d.accentMat)
-			addPart(boss, g, Vector3.new(3.8, 3, 3.8), CFrame.new(0, -7, 0), d.body, d.bodyMat)
-			hex(g, CFrame.new(0, -7, -1.98), 0.75, d.eye, 0.16)
-			addPart(boss, g, Vector3.new(0.6, 1.6, 0.6), CFrame.new(1.1, -8.9, -1.1), bark, Enum.Material.Wood) -- dedos de galho
-			addPart(boss, g, Vector3.new(0.6, 1.6, 0.6), CFrame.new(-1.1, -8.9, -1.1), bark, Enum.Material.Wood)
-			addPart(boss, g, Vector3.new(0.6, 1.4, 0.6), CFrame.new(0, -8.8, -1.4), bark, Enum.Material.Wood)
+			leafy(g, V(0, 1.9, 0.2), 1.8, 4) -- ombreira de folhas
+			addPart(boss, g, V(3.3, 0.4, 3.3), C(0, -3.4, 0) * A(0, 0, 0.3), greens[3], d.accentMat) -- cipó
+			leafy(g, V(0, -6, 0.6), 1.1, 2)
+			hex(g, fistFront, 0.95, d.eye, 0.2)
+			for _, x in ipairs({ -1.3, 0, 1.3 }) do -- dedos de galho
+				addPart(boss, g, V(0.8, 1.4, 0.8), C(x, -9.6, -1.2) * A(jr(0.3), 0, jr(0.3)), bark, Enum.Material.Wood)
+			end
 		end
 		for _, g in ipairs({ "legL", "legR" }) do
-			addPart(boss, g, Vector3.new(2.9, 1, 2.9), CFrame.new(0, -0.6, 0), leaf, d.accentMat)
-			addPart(boss, g, Vector3.new(0.2, 1.4, 0.14), CFrame.new(0, -2.6, -1.38), d.eye, neon)
-			addPart(boss, g, Vector3.new(0.6, 0.6, 1.2), CFrame.new(0.9, -4.6, -2.6), bark, Enum.Material.Wood) -- raízes
-			addPart(boss, g, Vector3.new(0.6, 0.6, 1.2), CFrame.new(-0.9, -4.6, -2.6), bark, Enum.Material.Wood)
+			leafy(g, V(0, -0.3, -1.4), 1.2, 2)
+			addPart(boss, g, V(0.2, 1.4, 0.14), C(0, -3.1, -1.6), d.eye, neon)
+			leafy(g, V(0, -3.4, 1.2), 1, 2)
 		end
-		glow(d.eye, 14, 1.2)
+		glow(torso, d.eye, 14, 1.2)
 	elseif style == "yeti" then
 		local ice = d.accent
 		local iceDeep = Color3.fromRGB(70, 150, 235)
 		local crystal = { Transparency = 0.15, Reflectance = 0.1 }
-		-- rosto de gelo azul, boca aberta com presas
-		addPart(boss, "body", Vector3.new(3.8, 3, 0.2), CFrame.new(0, 12.9, -2.35), d.face, Enum.Material.Ice)
-		addPart(boss, "body", Vector3.new(2.4, 1.2, 0.2), CFrame.new(0, 11.75, -2.5), Color3.fromRGB(25, 30, 60), Enum.Material.SmoothPlastic)
-		for _, x in ipairs({ -0.75, 0.75 }) do
-			addPart(boss, "body", Vector3.new(0.45, 0.75, 0.25), CFrame.new(x, 12.05, -2.6), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic)
-			addPart(boss, "body", Vector3.new(0.35, 0.5, 0.25), CFrame.new(x * 0.6, 11.35, -2.6), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic)
-		end
-		-- franja de pelo em volta do rosto
-		addPart(boss, "body", Vector3.new(5.2, 1.1, 4.6), CFrame.new(0, 14.9, -0.2), d.body, d.bodyMat)
+		local glass = Enum.Material.Glass
+		-- coroa de cristais na cabeça
+		seg("body", V(0, 13.8, -2.4), 0, 3, 1.1, ice, glass, crystal)
 		for _, x in ipairs({ -1, 1 }) do
-			addPart(boss, "body", Vector3.new(0.8, 3.6, 4.2), CFrame.new(x * 2.45, 12.8, -0.2), d.body, d.bodyMat)
+			seg("body", V(x * 1.1, 13.7, -2.2), x * 0.4, 2.5, 0.95, iceDeep, glass, crystal)
+			seg("body", V(x * 1.9, 13.3, -1.8), x * 0.85, 1.9, 0.8, ice, glass, crystal)
 		end
-		-- cristais de gelo na cabeça
-		seg("body", Vector3.new(0, 15.3, -0.4), 0, 2.8, 1, ice, Enum.Material.Glass, crystal)
+		-- pelo branco desgrenhado em volta do rosto e no peito
 		for _, x in ipairs({ -1, 1 }) do
-			seg("body", Vector3.new(x * 1.2, 15.3, -0.2), x * 0.45, 2.2, 0.85, ice, Enum.Material.Glass, crystal)
-			seg("body", Vector3.new(x * 2.2, 15, 0.3), x * 0.9, 1.6, 0.7, iceDeep, Enum.Material.Glass, crystal)
+			ellip("body", C(x * 2.1, 12.1, -3.3), V(1.4, 3.2, 1.6), d.body, d.bodyMat)
 		end
-		-- pelo dos ombros e peito peludo
-		addPart(boss, "body", Vector3.new(8, 2.4, 5.4), CFrame.new(0, 10.4, 0), d.body, d.bodyMat)
-		addPart(boss, "body", Vector3.new(4.6, 3.8, 0.4), CFrame.new(0, 7.8, -2.45), d.limb, d.bodyMat)
-		addPart(boss, "body", Vector3.new(7.4, 1.2, 5), CFrame.new(0, 5.4, 0), d.body, d.bodyMat)
-		-- espinhos de cristal nas costas (2 fileiras)
-		for i, y in ipairs({ 11.2, 9.4, 7.6 }) do
-			local h = 3.2 - i * 0.5
-			for _, x in ipairs({ -1.3, 1.3 }) do
-				addPart(boss, "body", Vector3.new(1.1, h, 1.1), CFrame.new(x, y, 2.7) * CFrame.Angles(-0.7, 0, x > 0 and -0.3 or 0.3), i == 2 and iceDeep or ice, Enum.Material.Glass, crystal)
+		ellip("body", C(0, 13.9, -3.4), V(3.6, 1.1, 1.4), d.body, d.bodyMat)
+		ellip("body", chestFront * C(0, -0.6, -0.1), V(4.6, 3.2, 0.9), d.limb, d.bodyMat)
+		-- espinhos de cristal nas costas
+		for i, y in ipairs({ 12.6, 10.8, 8.8 }) do
+			for _, x in ipairs({ -1.7, 1.7 }) do
+				addPart(boss, "body", V(1.2, 3.4 - i * 0.5, 1.2), C(x, y, 2.9 + i * 0.1) * A(-0.75, 0, x > 0 and -0.35 or 0.35), i == 2 and iceDeep or ice, glass, crystal)
 			end
 		end
 		for _, g in ipairs({ "armL", "armR" }) do
-			addPart(boss, g, Vector3.new(3.2, 2.4, 3.2), CFrame.new(0, -0.3, 0), d.body, d.bodyMat) -- ombro peludo
-			-- antebraço e punho enormes de gelo
-			addPart(boss, g, Vector3.new(3.1, 3, 3.1), CFrame.new(0, -4.6, 0), ice, Enum.Material.Ice)
-			addPart(boss, g, Vector3.new(4.4, 3.6, 4.4), CFrame.new(0, -7.4, 0), iceDeep, Enum.Material.Ice)
-			for _, x in ipairs({ -1.2, 0, 1.2 }) do
-				addPart(boss, g, Vector3.new(0.7, 1.4, 0.7), CFrame.new(x, -7, -2.3) * CFrame.Angles(-1.2, 0, 0), ice, Enum.Material.Glass, crystal)
+			seg(g, V(0, 1.6, 0.6), 0, 2, 0.9, ice, glass, crystal) -- espinho do ombro
+			seg(g, V(0, -5, 1.6), 0, 1.8, 0.8, iceDeep, glass, crystal)
+			for _, x in ipairs({ -1.3, 0, 1.3 }) do
+				addPart(boss, g, V(0.75, 1.4, 0.75), C(x, -7.2, -2.7) * A(-1.2, 0, 0), ice, glass, crystal) -- cristais nos nós dos dedos
 			end
-			seg(g, Vector3.new(0, -5.2, 1.4), 0, 1.6, 0.7, ice, Enum.Material.Glass, crystal, 1.9)
 		end
 		for _, g in ipairs({ "legL", "legR" }) do
-			addPart(boss, g, Vector3.new(3.2, 2, 3.2), CFrame.new(0, -1.2, 0), d.body, d.bodyMat)
-			addPart(boss, g, Vector3.new(3.5, 1.4, 4.2), CFrame.new(0, -4.3, -0.6), iceDeep, Enum.Material.Ice)
-			for _, x in ipairs({ -1, 0, 1 }) do
-				addPart(boss, g, Vector3.new(0.6, 1.2, 0.6), CFrame.new(x, -4.2, -2.6) * CFrame.Angles(-1.3, 0, 0), ice, Enum.Material.Glass, crystal)
+			for _, x in ipairs({ -1.1, 0, 1.1 }) do
+				addPart(boss, g, V(0.65, 1.2, 0.65), C(x, -4.3, -2.8) * A(-1.3, 0, 0), ice, glass, crystal)
 			end
 		end
-		glow(d.eye, 14, 1.4)
+		glow(torso, d.eye, 14, 1.4)
 	elseif style == "magma" then
 		local lava = d.accent
 		local hot = Color3.fromRGB(255, 190, 60)
 		local rock = d.body:Lerp(Color3.new(0, 0, 0), 0.25)
-		-- placas hexagonais com rachaduras de lava no peito
-		for _, h in ipairs({ { -2.2, 6.6 }, { -2.2, 9.6 }, { 0, 8.1 }, { 0, 5.4 }, { 0, 10.6 }, { 2.2, 6.6 }, { 2.2, 9.6 } }) do
-			hex("body", CFrame.new(h[1], h[2], -2.4), 1.25, lava, 0.24)
-		end
-		hex("body", CFrame.new(0, 8.4, 2.4), 1.4, lava, 0.24)
-		-- chifres curvos laranjas, grossos na base
+		-- chifres grandes e curvos (rocha -> laranja -> brasa)
 		for _, x in ipairs({ -1, 1 }) do
-			local p = seg("body", Vector3.new(x * 2.1, 14.4, -0.3), x * 1.25, 1.8, 1.2, rock, Enum.Material.Basalt)
-			p = seg("body", p, x * 0.75, 1.8, 1, Color3.fromRGB(230, 110, 30), Enum.Material.SmoothPlastic)
-			p = seg("body", p, x * 0.15, 1.6, 0.8, lava, neon)
-			seg("body", p, -x * 0.45, 1.1, 0.55, hot, neon)
+			local p = seg("body", V(x * 1.8, 13.6, -2.6), x * 1.3, 1.6, 1.3, rock, Enum.Material.Basalt)
+			p = seg("body", p, x * 0.7, 1.9, 1.1, Color3.fromRGB(230, 110, 30), Enum.Material.SmoothPlastic)
+			p = seg("body", p, x * 0.1, 1.7, 0.85, lava, neon)
+			seg("body", p, -x * 0.5, 1.2, 0.55, hot, neon)
 		end
-		addPart(boss, "body", Vector3.new(2.8, 0.45, 0.2), CFrame.new(0, 12, -2.45), lava, neon) -- boca de lava
-		addPart(boss, "body", Vector3.new(0.35, 1.2, 0.15), CFrame.new(1.6, 14, -2.45) * CFrame.Angles(0, 0, 0.5), lava, neon) -- racha na testa
+		-- espinhos de rocha nas costas
+		for _, x in ipairs({ -2, 0, 2 }) do
+			seg("body", V(x, 12.8, 1.6), x * 0.15, 1.8, 0.9, rock, Enum.Material.Basalt)
+		end
 		-- cinto com joia brilhante
-		addPart(boss, "body", Vector3.new(7.4, 1.3, 5), CFrame.new(0, 5.4, 0), Color3.fromRGB(30, 22, 20), Enum.Material.Slate)
-		addPart(boss, "body", Vector3.new(1.9, 1.9, 0.3), CFrame.new(0, 5.4, -2.6) * CFrame.Angles(0, 0, math.rad(45)), Color3.fromRGB(150, 90, 40), Enum.Material.Metal)
-		addPart(boss, "body", Vector3.new(1.2, 1.2, 0.3), CFrame.new(0, 5.4, -2.75) * CFrame.Angles(0, 0, math.rad(45)), hot, neon)
+		addPart(boss, "body", V(6.8, 1.2, 5.2), C(0, 6.1, -0.25), Color3.fromRGB(40, 28, 22), Enum.Material.Slate)
+		addPart(boss, "body", V(2, 2, 0.3), C(0, 6.1, -2.95) * A(0, 0, math.rad(45)), Color3.fromRGB(150, 95, 40), Enum.Material.Metal)
+		addPart(boss, "body", V(1.3, 1.3, 0.3), C(0, 6.1, -3.1) * A(0, 0, math.rad(45)), hot, neon)
 		for _, g in ipairs({ "armL", "armR" }) do
-			-- ombreira de rocha com espinhos
-			addPart(boss, g, Vector3.new(3.8, 2, 3.8), CFrame.new(0, 0.3, 0), rock, Enum.Material.Basalt)
-			seg(g, Vector3.new(0, 1.2, 0), 0, 1.4, 0.8, lava, neon)
-			addPart(boss, g, Vector3.new(0.3, 3.4, 0.2), CFrame.new(0, -3, -1.32), lava, neon)
-			-- punho de rocha gigante com rachas
-			addPart(boss, g, Vector3.new(4.4, 3.6, 4.4), CFrame.new(0, -7.3, 0), rock, Enum.Material.Basalt)
-			hex(g, CFrame.new(0, -7.3, -2.25), 0.95, lava, 0.2)
-			addPart(boss, g, Vector3.new(4.5, 0.3, 4.5), CFrame.new(0, -5.9, 0), lava, neon)
+			seg(g, V(0, 1.9, 0), 0, 1.5, 0.9, lava, neon) -- espinho de lava no ombro
 		end
-		for _, g in ipairs({ "legL", "legR" }) do
-			hex(g, CFrame.new(0, -2.4, -1.35), 0.85, lava, 0.18)
-			addPart(boss, g, Vector3.new(3.4, 1.4, 4.2), CFrame.new(0, -4.4, -0.6), rock, Enum.Material.Basalt)
-			addPart(boss, g, Vector3.new(3.5, 0.25, 4.3), CFrame.new(0, -3.9, -0.6), lava, neon)
-		end
-		glow(d.light, 18, 2)
+		glow(torso, d.light, 18, 2)
 		local fire = Instance.new("ParticleEmitter")
 		fire.Color = ColorSequence.new(Color3.fromRGB(255, 200, 60), Color3.fromRGB(255, 60, 0))
 		fire.LightEmission = 1
@@ -429,53 +482,47 @@ local function buildRig(boss)
 		local cyan = d.accent2
 		local gold = Color3.fromRGB(255, 205, 70)
 		local starY = Color3.fromRGB(255, 235, 90)
-		local plate = d.body:Lerp(Color3.new(0, 0, 0), 0.3)
+		local dark = d.body:Lerp(Color3.new(0, 0, 0), 0.35)
 		local shard = { Transparency = 0.2, Reflectance = 0.15 }
-		-- armadura: peitoral com linhas neon
-		addPart(boss, "body", Vector3.new(6.4, 4.8, 0.3), CFrame.new(0, 8.6, -2.35), plate, Enum.Material.Metal)
-		addPart(boss, "body", Vector3.new(0.22, 4.4, 0.15), CFrame.new(-2.6, 8.4, -2.55) * CFrame.Angles(0, 0, -0.25), line, neon)
-		addPart(boss, "body", Vector3.new(0.22, 4.4, 0.15), CFrame.new(2.6, 8.4, -2.55) * CFrame.Angles(0, 0, 0.25), line, neon)
-		addPart(boss, "body", Vector3.new(5.6, 0.22, 0.15), CFrame.new(0, 10.8, -2.55), cyan, neon)
-		-- estrela amarela no peito (5 pontas)
+		-- linhas neon na armadura
+		addPart(boss, "body", V(0.22, 3.8, 0.15), chestFront * C(-2.5, -0.2, 0) * A(0, 0, -0.3), line, neon)
+		addPart(boss, "body", V(0.22, 3.8, 0.15), chestFront * C(2.5, -0.2, 0) * A(0, 0, 0.3), line, neon)
+		addPart(boss, "body", V(5.4, 0.22, 0.15), chestFront * C(0, 1.8, 0), cyan, neon)
+		addPart(boss, "body", V(4.6, 0.22, 0.15), C(0, 6.3, -3.0), line, neon)
+		-- estrela amarela no peito
 		for i = 0, 4 do
-			addPart(boss, "body", Vector3.new(0.75, 1.5, 0.15), CFrame.new(0, 8.4, -2.62) * CFrame.Angles(0, 0, math.rad(i * 72)) * CFrame.new(0, 0.7, 0), starY, neon)
+			addPart(boss, "body", V(0.8, 1.6, 0.15), chestFront * C(0, 0, -0.05) * A(0, 0, math.rad(i * 72)) * C(0, 0.75, 0), starY, neon)
 		end
-		addPart(boss, "body", Vector3.new(1, 1, 0.15), CFrame.new(0, 8.4, -2.64), starY, neon)
-		-- elmo com viseira, chifre e auréola dourada
-		addPart(boss, "body", Vector3.new(4.9, 1.2, 4.5), CFrame.new(0, 14.8, -0.3), plate, Enum.Material.Metal)
-		addPart(boss, "body", Vector3.new(4.7, 0.2, 0.15), CFrame.new(0, 14.3, -2.5), cyan, neon)
-		local p = seg("body", Vector3.new(0, 15.2, -2), 0, 1.6, 0.8, plate, Enum.Material.Metal, nil, -2.2)
-		seg("body", p, 0, 1.2, 0.5, line, neon, nil, -2.2)
-		for i = 0, 13 do
-			local a = i / 14 * math.pi * 2
-			addPart(boss, "body", Vector3.new(0.95, 0.3, 0.3), CFrame.new(math.cos(a) * 3.1, 17.6 + math.sin(a) * 3.1, 2.4) * CFrame.Angles(0, 0, a + math.pi / 2), gold, neon)
-		end
-		-- anel de energia dourado em volta do corpo
-		for i = 0, 15 do
-			local a = i / 16 * math.pi * 2
-			addPart(boss, "body", Vector3.new(1.5, 0.22, 0.22), CFrame.new(math.cos(a) * 6.4, 7, math.sin(a) * 6.4) * CFrame.Angles(0, -a + math.pi / 2, 0), gold, neon)
-		end
-		-- asas cristalinas (rosa / azul / ciano)
-		local wingColors = { Color3.fromRGB(255, 120, 220), Color3.fromRGB(120, 150, 255), cyan, Color3.fromRGB(200, 120, 255), Color3.fromRGB(255, 160, 230) }
+		addPart(boss, "body", V(1.1, 1.1, 0.15), chestFront * C(0, 0, -0.08), starY, neon)
+		glow(torso, starY, 10, 1)
+		-- chifre na testa, aletas do elmo e auréola dourada
+		addPart(boss, "body", V(0.85, 2.6, 0.85), C(0, 15.3, -3.9) * A(-0.35, 0, 0), dark, Enum.Material.Metal)
+		addPart(boss, "body", V(0.5, 1.4, 0.5), C(0, 17.2, -4.6) * A(-0.35, 0, 0), cyan, neon)
 		for _, x in ipairs({ -1, 1 }) do
-			for i = 1, 5 do
-				local t = x * (0.25 + (i - 1) * 0.33)
-				local len = 7.2 - i * 0.8
-				seg("body", Vector3.new(x * 2.2, 10.6, 2.8), t, len, 0.9, wingColors[i], Enum.Material.Glass, shard, 2.8 + i * 0.15)
+			seg("body", V(x * 2, 13.4, -2.6), x * 0.9, 1.8, 0.6, dark, Enum.Material.Metal)
+		end
+		ring("body", C(0, 18.8, -2.8) * A(-0.2, 0, 0), 2.2, 14, 1.05, gold)
+		-- anéis de energia em volta do corpo
+		ring("body", C(0, 6.5, 0) * A(0.15, 0, 0.1), 7, 18, 2.5, gold)
+		ring("body", C(0, 4.2, 0) * A(-0.1, 0, -0.14), 6, 16, 2.4, cyan)
+		-- asas de cristal (rosa / roxo / azul / ciano), em leque
+		local wingColors = { Color3.fromRGB(255, 120, 220), Color3.fromRGB(190, 110, 255), Color3.fromRGB(120, 150, 255), cyan }
+		for _, x in ipairs({ -1, 1 }) do
+			for i = 1, 6 do
+				local t = x * (0.15 + (i - 1) * 0.27)
+				seg("body", V(x * 2.4, 11.6, 2.9 + i * 0.12), t, 8.4 - i * 0.75, 1.2, wingColors[(i - 1) % 4 + 1], Enum.Material.Glass, shard, 0.35)
 			end
 		end
 		for _, g in ipairs({ "armL", "armR" }) do
-			addPart(boss, g, Vector3.new(3.6, 1.8, 3.6), CFrame.new(0, 0.3, 0), plate, Enum.Material.Metal)
-			addPart(boss, g, Vector3.new(3.7, 0.25, 3.7), CFrame.new(0, -0.5, 0), cyan, neon)
-			addPart(boss, g, Vector3.new(2.8, 0.35, 2.8), CFrame.new(0, -4, 0), line, neon)
-			addPart(boss, g, Vector3.new(3.6, 3, 3.6), CFrame.new(0, -7, 0), plate, Enum.Material.Metal)
-			addPart(boss, g, Vector3.new(0.25, 2.4, 0.15), CFrame.new(0, -7, -1.85), cyan, neon)
+			addPart(boss, g, V(3.9, 0.25, 3.9), C(0, -1.2, 0), cyan, neon)
+			addPart(boss, g, V(3.9, 0.3, 3.9), C(0, -6.3, -0.4), line, neon)
+			addPart(boss, g, V(0.25, 2.4, 0.15), fistFront, cyan, neon)
 		end
 		for _, g in ipairs({ "legL", "legR" }) do
-			addPart(boss, g, Vector3.new(2.8, 0.35, 2.8), CFrame.new(0, -2.6, 0), cyan, neon)
-			addPart(boss, g, Vector3.new(2.9, 1.6, 2.9), CFrame.new(0, -1.2, 0), plate, Enum.Material.Metal)
+			addPart(boss, g, V(3.5, 0.3, 3.5), C(0, -1.2, 0), line, neon)
+			addPart(boss, g, V(0.22, 1.6, 0.15), C(0, -3.1, -1.6), cyan, neon)
 		end
-		glow(d.light, 20, 2)
+		glow(head, d.light, 20, 2)
 		local stars = Instance.new("ParticleEmitter")
 		stars.Color = ColorSequence.new(gold, cyan)
 		stars.LightEmission = 1
