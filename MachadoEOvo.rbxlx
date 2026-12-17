@@ -279,7 +279,7 @@ Config.ChopRange = 18
 Config.ChopCooldown = 0.35
 Config.PickupLockSeconds = 6 -- só quem cortou pode pegar a fruta nesse tempo
 Config.FruitDespawn = 90
-Config.RebirthBaseCost = 1000000
+Config.RebirthBaseCost = 1e9
 Config.RebirthCostGrowth = 4
 Config.RebirthBonus = 0.5 -- +50% de moedas / dano / crescimento por renascimento
 Config.DeletePetRefund = 30 -- liberar um pet devolve cps * 30 moedas
@@ -287,13 +287,18 @@ Config.DeletePetRefund = 30 -- liberar um pet devolve cps * 30 moedas
 ----------------------------------------------------------------------
 -- Raridades
 ----------------------------------------------------------------------
-Config.RarityOrder = { "Comum", "Raro", "Épico", "Lendário", "Mítico" }
+Config.RarityOrder = { "Comum", "Incomum", "Raro", "Épico", "Lendário", "Mítico", "Secreto", "Supremo", "Celestial" }
+-- mult = renda do pet (x renda do Comum da zona); power = poder (dano) do pet equipado
 Config.Rarities = {
-	["Comum"] = { color = Color3.fromRGB(205, 210, 215), power = 0.05, rank = 1 },
-	["Raro"] = { color = Color3.fromRGB(70, 150, 255), power = 0.15, rank = 2 },
-	["Épico"] = { color = Color3.fromRGB(175, 80, 255), power = 0.4, rank = 3 },
-	["Lendário"] = { color = Color3.fromRGB(255, 190, 40), power = 1.0, rank = 4 },
-	["Mítico"] = { color = Color3.fromRGB(255, 60, 130), power = 2.5, rank = 5 },
+	["Comum"] = { color = Color3.fromRGB(205, 210, 215), power = 0.05, mult = 1, rank = 1 },
+	["Incomum"] = { color = Color3.fromRGB(90, 230, 90), power = 0.1, mult = 2.2, rank = 2 },
+	["Raro"] = { color = Color3.fromRGB(70, 170, 255), power = 0.2, mult = 5, rank = 3 },
+	["Épico"] = { color = Color3.fromRGB(190, 80, 255), power = 0.4, mult = 12, rank = 4 },
+	["Lendário"] = { color = Color3.fromRGB(255, 190, 40), power = 0.8, mult = 30, rank = 5 },
+	["Mítico"] = { color = Color3.fromRGB(255, 70, 70), power = 1.6, mult = 80, rank = 6 },
+	["Secreto"] = { color = Color3.fromRGB(255, 80, 200), power = 3, mult = 220, rank = 7 },
+	["Supremo"] = { color = Color3.fromRGB(190, 255, 40), power = 6, mult = 650, rank = 8 },
+	["Celestial"] = { color = Color3.fromRGB(120, 230, 255), power = 12, mult = 2000, rank = 9 },
 }
 
 ----------------------------------------------------------------------
@@ -311,13 +316,13 @@ Config.FruitSizes = {
 ----------------------------------------------------------------------
 Config.Axes = {
 	{ name = "Machado de Madeira", damage = 1, price = 0, color = Color3.fromRGB(150, 105, 60) },
-	{ name = "Machado de Pedra", damage = 3, price = 150, color = Color3.fromRGB(140, 140, 145) },
-	{ name = "Machado de Ferro", damage = 8, price = 1000, color = Color3.fromRGB(200, 205, 215) },
-	{ name = "Machado de Ouro", damage = 22, price = 6000, color = Color3.fromRGB(255, 200, 40) },
-	{ name = "Machado de Diamante", damage = 60, price = 40000, color = Color3.fromRGB(90, 230, 255) },
-	{ name = "Machado de Lava", damage = 160, price = 200000, color = Color3.fromRGB(255, 90, 20), neon = true },
-	{ name = "Machado de Cristal", damage = 450, price = 1200000, color = Color3.fromRGB(200, 120, 255), neon = true },
-	{ name = "Machado Cósmico", damage = 1200, price = 8000000, color = Color3.fromRGB(40, 20, 90), neon = true },
+	{ name = "Machado de Pedra", damage = 4, price = 3000, color = Color3.fromRGB(140, 140, 145) },
+	{ name = "Machado de Ferro", damage = 15, price = 25000, color = Color3.fromRGB(200, 205, 215) },
+	{ name = "Machado de Ouro", damage = 60, price = 250000, color = Color3.fromRGB(255, 200, 40) },
+	{ name = "Machado de Diamante", damage = 250, price = 3000000, color = Color3.fromRGB(90, 230, 255) },
+	{ name = "Machado de Lava", damage = 1000, price = 40000000, color = Color3.fromRGB(255, 90, 20), neon = true },
+	{ name = "Machado de Cristal", damage = 4000, price = 600000000, color = Color3.fromRGB(200, 120, 255), neon = true },
+	{ name = "Machado Cósmico", damage = 16000, price = 10e9, color = Color3.fromRGB(40, 20, 90), neon = true },
 }
 
 ----------------------------------------------------------------------
@@ -392,205 +397,262 @@ Config.Zones = {
 }
 
 ----------------------------------------------------------------------
--- Pets
--- shape: "bird" | "quad" | "dragon" | "blob" | "star"
--- cps = moedas por segundo que o pet gera (todos os pets do inventário geram)
+-- Criaturas, ovos e pets
+-- Cada zona tem 1 ovo e 9 criaturas (uma por raridade). Os nomes/modelos vêm
+-- de Shared/Creatures (se existir); aqui ficam só os números.
 ----------------------------------------------------------------------
-Config.Pets = {
-	-- Ovo Comum
-	pintinho = { name = "Pintinho", rarity = "Comum", cps = 1, shape = "bird", color = Color3.fromRGB(255, 225, 60), accent = Color3.fromRGB(255, 140, 30), size = 0.8 },
-	coelho = { name = "Coelho", rarity = "Comum", cps = 2, shape = "quad", color = Color3.fromRGB(245, 245, 245), accent = Color3.fromRGB(255, 170, 190), size = 0.8, ears = "long" },
-	raposa = { name = "Raposa", rarity = "Raro", cps = 6, shape = "quad", color = Color3.fromRGB(240, 120, 40), accent = Color3.fromRGB(255, 255, 255), size = 0.9 },
-	coruja = { name = "Coruja", rarity = "Épico", cps = 20, shape = "bird", color = Color3.fromRGB(130, 90, 55), accent = Color3.fromRGB(255, 210, 80), size = 1 },
-	cervo_dourado = { name = "Cervo Dourado", rarity = "Lendário", cps = 120, shape = "quad", color = Color3.fromRGB(255, 205, 60), accent = Color3.fromRGB(255, 255, 255), size = 1.1, glow = true, horns = true },
+Config.ZoneFruitXP = { 10, 300, 9000, 270000 } -- XP de uma fruta Normal de cada zona
+Config.ZonePetCPS = { 25, 1500, 90000, 5000000 } -- renda ($/s) do pet Comum de cada zona
+for i, zone in ipairs(Config.Zones) do
+	zone.fruitValue = Config.ZoneFruitXP[i] or zone.fruitValue
+end
 
-	-- Ovo de Neve
-	pinguim = { name = "Pinguim", rarity = "Comum", cps = 15, shape = "bird", color = Color3.fromRGB(35, 35, 45), accent = Color3.fromRGB(255, 160, 30), size = 0.9 },
-	foca = { name = "Foca", rarity = "Comum", cps = 25, shape = "blob", color = Color3.fromRGB(170, 180, 190), accent = Color3.fromRGB(60, 60, 70), size = 0.9 },
-	raposa_artica = { name = "Raposa Ártica", rarity = "Raro", cps = 70, shape = "quad", color = Color3.fromRGB(240, 248, 255), accent = Color3.fromRGB(140, 200, 255), size = 0.95 },
-	urso_polar = { name = "Urso Polar", rarity = "Épico", cps = 220, shape = "quad", color = Color3.fromRGB(250, 250, 255), accent = Color3.fromRGB(40, 40, 50), size = 1.25 },
-	dragao_gelo = { name = "Dragão de Gelo", rarity = "Lendário", cps = 1500, shape = "dragon", color = Color3.fromRGB(150, 215, 255), accent = Color3.fromRGB(235, 250, 255), size = 1.3, glow = true },
-
-	-- Ovo de Lava
-	salamandra = { name = "Salamandra", rarity = "Comum", cps = 300, shape = "quad", color = Color3.fromRGB(240, 80, 30), accent = Color3.fromRGB(255, 220, 60), size = 0.85 },
-	golem_magma = { name = "Golem de Magma", rarity = "Comum", cps = 520, shape = "blob", color = Color3.fromRGB(70, 55, 55), accent = Color3.fromRGB(255, 120, 20), size = 1.1 },
-	lobo_brasa = { name = "Lobo Brasa", rarity = "Raro", cps = 1400, shape = "quad", color = Color3.fromRGB(50, 40, 40), accent = Color3.fromRGB(255, 90, 20), size = 1.05 },
-	fenix = { name = "Fênix", rarity = "Épico", cps = 4500, shape = "bird", color = Color3.fromRGB(255, 110, 20), accent = Color3.fromRGB(255, 230, 60), size = 1.15, glow = true },
-	dragao_lava = { name = "Dragão de Lava", rarity = "Lendário", cps = 30000, shape = "dragon", color = Color3.fromRGB(200, 40, 20), accent = Color3.fromRGB(255, 170, 30), size = 1.4, glow = true },
-
-	-- Ovo Cósmico
-	alien = { name = "Alienzinho", rarity = "Comum", cps = 6000, shape = "blob", color = Color3.fromRGB(120, 240, 110), accent = Color3.fromRGB(20, 20, 30), size = 0.95 },
-	estrela = { name = "Estrelinha", rarity = "Raro", cps = 11000, shape = "star", color = Color3.fromRGB(255, 230, 80), accent = Color3.fromRGB(255, 255, 255), size = 1, glow = true },
-	polvo_espacial = { name = "Polvo Espacial", rarity = "Épico", cps = 30000, shape = "blob", color = Color3.fromRGB(170, 70, 230), accent = Color3.fromRGB(255, 150, 240), size = 1.15, glow = true },
-	unicornio_galaxia = { name = "Unicórnio Galáctico", rarity = "Lendário", cps = 120000, shape = "quad", color = Color3.fromRGB(120, 70, 220), accent = Color3.fromRGB(120, 255, 255), size = 1.3, glow = true, horn = true },
-	dragao_cosmico = { name = "Dragão Cósmico", rarity = "Mítico", cps = 1000000, shape = "dragon", color = Color3.fromRGB(30, 20, 70), accent = Color3.fromRGB(255, 80, 230), size = 1.6, glow = true },
-}
-
-----------------------------------------------------------------------
--- Ovos: alimente com frutas até encher (growth) e choque um pet.
-----------------------------------------------------------------------
-Config.Eggs = {
-	{
-		name = "Ovo Comum",
-		price = 0,
-		growth = 12,
-		color = Color3.fromRGB(245, 230, 200),
-		spots = Color3.fromRGB(200, 160, 110),
-		material = Enum.Material.SmoothPlastic,
-		pets = { { "pintinho", 50 }, { "coelho", 30 }, { "raposa", 15 }, { "coruja", 4.5 }, { "cervo_dourado", 0.5 } },
-	},
-	{
-		name = "Ovo de Neve",
-		price = 750,
-		growth = 150,
-		color = Color3.fromRGB(200, 235, 255),
-		spots = Color3.fromRGB(255, 255, 255),
-		material = Enum.Material.Ice,
-		pets = { { "pinguim", 50 }, { "foca", 28 }, { "raposa_artica", 15 }, { "urso_polar", 6 }, { "dragao_gelo", 1 } },
-	},
-	{
-		name = "Ovo de Lava",
-		price = 15000,
-		growth = 1800,
-		color = Color3.fromRGB(60, 35, 30),
-		spots = Color3.fromRGB(255, 110, 20),
-		material = Enum.Material.CrackedLava,
-		pets = { { "salamandra", 50 }, { "golem_magma", 30 }, { "lobo_brasa", 14 }, { "fenix", 5 }, { "dragao_lava", 1 } },
-	},
-	{
-		name = "Ovo Cósmico",
-		price = 300000,
-		growth = 25000,
-		color = Color3.fromRGB(60, 30, 120),
-		spots = Color3.fromRGB(120, 255, 255),
-		material = Enum.Material.Neon,
-		pets = { { "alien", 50 }, { "estrela", 30 }, { "polvo_espacial", 15 }, { "unicornio_galaxia", 4.5 }, { "dragao_cosmico", 0.5 } },
-	},
-}
-
--- Para cada pet, descobre de qual ovo ele vem e qual a chance (%).
+local Creatures
 do
-	for eggIndex, egg in ipairs(Config.Eggs) do
-		local total = 0
-		for _, entry in ipairs(egg.pets) do
-			total += entry[2]
-		end
-		for _, entry in ipairs(egg.pets) do
-			local def = Config.Pets[entry[1]]
-			def.egg = eggIndex
-			def.chance = entry[2] / total * 100
-			def.key = entry[1]
+	local mod = script.Parent:FindFirstChild("Creatures")
+	if mod then
+		local ok, result = pcall(require, mod)
+		if ok and type(result) == "table" then
+			Creatures = result
+		else
+			warn("[Config] Creatures indisponível: " .. tostring(result))
 		end
 	end
 end
 
-----------------------------------------------------------------------
--- Ovo do ninho (sem limite): cada fruta dá "pontos" ao ovo; com mais pontos
--- o ovo sobe de raridade (tier) e os pets raros ficam mais prováveis.
--- Pontos em "frutas normais da zona do ovo" (1 maçã normal = 1 ponto no Ovo Comum).
--- Média de uma fruta ~3 pontos (tamanhos Grande/Gigante/MEGA). Depois do último
--- tier, os pontos extras viram `luck` (sobe devagar: x2 pontos = +0.25).
-----------------------------------------------------------------------
-Config.EggTiers = {
-	{ name = "Comum", points = 0, color = Color3.fromRGB(215, 215, 220) },
-	{ name = "Incomum", points = 5, color = Color3.fromRGB(110, 230, 110) },
-	{ name = "Raro", points = 20, color = Color3.fromRGB(70, 150, 255) },
-	{ name = "Épico", points = 60, color = Color3.fromRGB(175, 80, 255) },
-	{ name = "Lendário", points = 180, color = Color3.fromRGB(255, 190, 40) },
-	{ name = "Mítico", points = 500, color = Color3.fromRGB(255, 60, 130) },
-	{ name = "Divino", points = 1400, color = Color3.fromRGB(255, 250, 170) },
-	{ name = "Cósmico", points = 4000, color = Color3.fromRGB(120, 255, 255) },
+-- Reserva (se Creatures faltar ou estiver incompleto)
+local FALLBACK_EGGS = {
+	{ name = "Ovo da Floresta", color = Color3.fromRGB(245, 230, 200), spots = Color3.fromRGB(110, 190, 80), material = Enum.Material.SmoothPlastic },
+	{ name = "Ovo de Neve", color = Color3.fromRGB(200, 235, 255), spots = Color3.fromRGB(255, 255, 255), material = Enum.Material.Ice },
+	{ name = "Ovo de Lava", color = Color3.fromRGB(60, 35, 30), spots = Color3.fromRGB(255, 110, 20), material = Enum.Material.CrackedLava },
+	{ name = "Ovo Cósmico", color = Color3.fromRGB(60, 30, 120), spots = Color3.fromRGB(120, 255, 255), material = Enum.Material.Neon },
 }
-Config.EggTierHatchTime = { 20, 40, 75, 120, 180, 270, 400, 600 } -- segundos na chocadeira
-Config.EggTierBoost = 1.35 -- cada tier multiplica o peso de cada degrau de raridade
-Config.EggLuckPerDouble = 0.25 -- sorte extra por dobrar os pontos depois do último tier
+local FALLBACK_ZONE_NAME = { "da Floresta", "da Neve", "de Lava", "Cósmico" }
+
+local function validZone(list)
+	if type(list) ~= "table" or #list < #Config.RarityOrder then
+		return false
+	end
+	for _, c in ipairs(list) do
+		if type(c) ~= "table" or type(c.key) ~= "string" or c.key == "" then
+			return false
+		end
+	end
+	return true
+end
+
+local function pickColor(colors, i, default)
+	if typeof(colors) == "Color3" then
+		return colors
+	end
+	if type(colors) ~= "table" then
+		return default
+	end
+	local c = colors[i] or (i == 1 and (colors.base or colors.primary or colors.shell or colors.main)) or (i == 2 and (colors.spots or colors.accent or colors.secondary))
+	return typeof(c) == "Color3" and c or default
+end
+
+Config.Pets = {}
+Config.Eggs = {}
+for z = 1, #Config.Zones do
+	local list = Creatures and Creatures.Zones and Creatures.Zones[z]
+	if not validZone(list) then
+		list = {}
+		for r, rname in ipairs(Config.RarityOrder) do
+			list[r] = { key = ("z%d_r%d"):format(z, r), name = ("%s %s"):format(rname, FALLBACK_ZONE_NAME[z] or tostring(z)), rarity = r }
+		end
+	end
+	local fb = FALLBACK_EGGS[z] or FALLBACK_EGGS[1]
+	local src = Creatures and Creatures.Eggs and Creatures.Eggs[z]
+	local egg = {}
+	if type(src) == "table" then
+		for k, v in pairs(src) do
+			egg[k] = v
+		end
+	end
+	egg.name = type(egg.name) == "string" and egg.name or fb.name
+	egg.key = type(egg.key) == "string" and egg.key or ("egg" .. z)
+	egg.color = pickColor(egg.colors, 1, fb.color)
+	egg.spots = pickColor(egg.colors, 2, fb.spots)
+	egg.material = typeof(egg.material) == "EnumItem" and egg.material or fb.material
+	egg.zone = z
+	egg.unit = Config.ZoneFruitXP[z] or 1
+	egg.pets = {}
+	Config.Eggs[z] = egg
+	for r = 1, #Config.RarityOrder do
+		-- entrada de raridade r (ou a r-ésima da lista)
+		local c = list[r]
+		for _, e in ipairs(list) do
+			if tonumber(e.rarity) == r then
+				c = e
+				break
+			end
+		end
+		local def = {}
+		for k, v in pairs(c) do
+			def[k] = v
+		end
+		def.key = c.key
+		def.name = type(c.name) == "string" and c.name or c.key
+		def.rarityIndex = r
+		def.rarity = Config.RarityOrder[r]
+		def.zone = z
+		def.egg = z
+		def.cps = (Config.ZonePetCPS[z] or 1) * Config.Rarities[def.rarity].mult
+		Config.Pets[def.key] = def
+		table.insert(egg.pets, { def.key, 0 })
+	end
+end
+
+-- Pets de saves antigos -> criatura da mesma zona e raridade mais próxima
+-- [chave antiga] = { zona, raridade nova }
+Config.LegacyPets = {
+	pintinho = { 1, 1 }, coelho = { 1, 2 }, raposa = { 1, 3 }, coruja = { 1, 4 }, cervo_dourado = { 1, 5 },
+	pinguim = { 2, 1 }, foca = { 2, 2 }, raposa_artica = { 2, 3 }, urso_polar = { 2, 4 }, dragao_gelo = { 2, 5 },
+	salamandra = { 3, 1 }, golem_magma = { 3, 2 }, lobo_brasa = { 3, 3 }, fenix = { 3, 4 }, dragao_lava = { 3, 5 },
+	alien = { 4, 1 }, estrela = { 4, 3 }, polvo_espacial = { 4, 4 }, unicornio_galaxia = { 4, 5 }, dragao_cosmico = { 4, 6 },
+}
+function Config.MigratePetKey(key)
+	if type(key) ~= "string" then
+		return nil
+	end
+	if Config.Pets[key] then
+		return key
+	end
+	local zr = Config.LegacyPets[key]
+	local z, r
+	if zr then
+		z, r = zr[1], zr[2]
+	else
+		z, r = string.match(key, "^z(%d+)_r(%d+)$")
+		z, r = tonumber(z), tonumber(r)
+	end
+	local egg = z and Config.Eggs[z]
+	local entry = egg and r and egg.pets[math.clamp(r, 1, #egg.pets)]
+	return entry and entry[1] or nil
+end
+
+----------------------------------------------------------------------
+-- Ovo do ninho: as frutas dão XP; o ovo sobe de nível (1..25) e com nível
+-- maior as raridades altas ficam mais prováveis. O ninho também gera XP/s
+-- sozinho (Config.Nest, melhorado com moedas).
+----------------------------------------------------------------------
+Config.EggMaxLevel = 25
+Config.EggXPBase = { 50, 1500, 45000, 1350000 } -- XP do nível 1 -> 2 de cada ovo
+Config.EggXPGrowth = 1.6 -- cada nível pede x1.6
 Config.EggInvMax = 50
 
--- Valor "unidade" de cada ovo = valor da fruta normal da zona dele
-for i, egg in ipairs(Config.Eggs) do
-	local zone = Config.Zones[i]
-	egg.unit = (zone and zone.fruitValue) or 1
+-- XP para ir de `level` a `level + 1` no ovo eggIndex
+function Config.EggLevelNeed(eggIndex, level)
+	local base = Config.EggXPBase[tonumber(eggIndex) or 1] or Config.EggXPBase[1]
+	level = math.clamp(math.floor(tonumber(level) or 1), 1, Config.EggMaxLevel - 1)
+	return math.floor(base * Config.EggXPGrowth ^ (level - 1))
 end
 
--- Tier (1..#EggTiers) e sorte de um ovo com `points` pontos
-function Config.EggTierFor(points)
-	points = tonumber(points) or 0
-	local tier = 1
-	for i, t in ipairs(Config.EggTiers) do
-		if points >= t.points then
-			tier = i
+-- Tempo na chocadeira (s) de um ovo de nível `level`: 15 s no Lv1 ... ~11 min no Lv25
+function Config.EggHatchTime(level)
+	level = math.clamp(math.floor(tonumber(level) or 1), 1, Config.EggMaxLevel)
+	return math.floor(15 * 1.17 ^ (level - 1))
+end
+
+-- Chances (%) por raridade em alguns níveis; entre eles é interpolado (em log)
+Config.EggOddsAnchors = {
+	{ 1, { 70, 25, 4.2, 0.65, 0.12, 0.02, 0.004, 0.001, 0.0001 } },
+	{ 2, { 40, 50, 8.5, 1.2, 0.25, 0.04, 0.008, 0.002, 0.0002 } },
+	{ 4, { 15, 40, 38, 5.8, 1.0, 0.17, 0.03, 0.005, 0.0005 } },
+	{ 8, { 4, 18, 45, 25, 6, 1.5, 0.3, 0.05, 0.005 } },
+	{ 13, { 1, 6, 25, 38, 22, 6, 1.5, 0.3, 0.03 } },
+	{ 19, { 0.2, 1.5, 8, 22, 35, 22, 8, 2, 0.2 } },
+	{ 25, { 0.05, 0.3, 2, 8, 22, 35, 22, 8, 2.5 } },
+}
+local oddsCache = {}
+-- { chance% x9 } (ordem das raridades) para o nível `level`
+function Config.EggLevelOdds(level)
+	level = math.clamp(math.floor(tonumber(level) or 1), 1, Config.EggMaxLevel)
+	if oddsCache[level] then
+		return oddsCache[level]
+	end
+	local anchors = Config.EggOddsAnchors
+	local a, b = anchors[1], anchors[#anchors]
+	for i = 1, #anchors - 1 do
+		if level >= anchors[i][1] and level <= anchors[i + 1][1] then
+			a, b = anchors[i], anchors[i + 1]
+			break
 		end
 	end
-	local last = Config.EggTiers[#Config.EggTiers].points
-	local luck = 0
-	if points > last and last > 0 then
-		luck = math.log(points / last, 2) * Config.EggLuckPerDouble
+	local t = b[1] > a[1] and (level - a[1]) / (b[1] - a[1]) or 0
+	local w, total = {}, 0
+	for r = 1, #Config.RarityOrder do
+		local la, lb = math.log(a[2][r]), math.log(b[2][r])
+		w[r] = math.exp(la + (lb - la) * t)
+		total += w[r]
 	end
-	return tier, luck
+	for r = 1, #w do
+		w[r] = w[r] / total * 100
+	end
+	oddsCache[level] = w
+	return w
 end
 
--- Pontos que o próximo tier pede (nil no último tier)
-function Config.EggNextTierPoints(points)
-	local tier = Config.EggTierFor(points)
-	local nextTier = Config.EggTiers[tier + 1]
-	return nextTier and nextTier.points or nil
-end
-
--- Pontos que uma fruta (zona fruitZone, valor fruitValue) dá ao ovo eggIndex
--- (antes do bônus de renascimento). Frutas de zonas acima rendem só um pouco
--- mais (+50% por zona), frutas de zonas abaixo rendem pouco.
-function Config.EggPointsFor(eggIndex, fruitZone, fruitValue)
-	local egg = Config.Eggs[eggIndex] or Config.Eggs[1]
-	local zone = Config.Zones[fruitZone]
-	local zoneValue = (zone and zone.fruitValue) or egg.unit
-	local sizeMult = (tonumber(fruitValue) or zoneValue) / zoneValue
-	local ratio = zoneValue / egg.unit
-	local diff = (fruitZone or 1) - (table.find(Config.Eggs, egg) or 1)
-	if diff > 0 then
-		ratio = math.min(ratio, 1 + 0.5 * diff)
-	end
-	return sizeMult * ratio
-end
-
--- Chances do ovo eggKey (índice em Config.Eggs) com tier/sorte.
--- Devolve { { key, name, rarity, chance (%) }, ... } na ordem do ovo ("Conteúdo do ovo").
-function Config.EggOdds(eggKey, tier, luck)
-	local egg = Config.Eggs[tonumber(eggKey) or 1] or Config.Eggs[1]
-	tier = math.clamp(math.floor(tonumber(tier) or 1), 1, #Config.EggTiers)
-	local boost = Config.EggTierBoost ^ (tier - 1) * (1 + math.max(0, tonumber(luck) or 0))
-	local weights = {}
-	local total = 0
-	for i, entry in ipairs(egg.pets) do
-		local w = entry[2] * boost ^ (i - 1)
-		weights[i] = w
-		total += w
-	end
+-- "Conteúdo do ovo": { { key, name, rarity, rarityIndex, chance }, ... } em ordem de raridade
+function Config.EggOdds(eggIndex, level)
+	local egg = Config.Eggs[tonumber(eggIndex) or 1] or Config.Eggs[1]
+	local chances = Config.EggLevelOdds(level)
 	local list = {}
-	for i, entry in ipairs(egg.pets) do
+	for r, entry in ipairs(egg.pets) do
 		local def = Config.Pets[entry[1]]
-		table.insert(list, {
-			key = entry[1],
-			name = def and def.name or entry[1],
-			rarity = def and def.rarity or "Comum",
-			chance = weights[i] / total * 100,
-		})
+		table.insert(list, { key = entry[1], name = def.name, rarity = def.rarity, rarityIndex = r, chance = chances[r] })
 	end
 	return list
 end
 
+-- chance do Lv1 em cada pet (índice/loja)
+for _, egg in ipairs(Config.Eggs) do
+	local chances = Config.EggLevelOdds(1)
+	for r, entry in ipairs(egg.pets) do
+		entry[2] = chances[r]
+		Config.Pets[entry[1]].chance = chances[r]
+	end
+end
+
+-- Ninho: XP/s que o ovo ganha sozinho. Nível comprado com moedas (`cost` = preço para chegar nele).
+Config.Nest = {
+	levels = {
+		{ xps = 2, cost = 0 },
+		{ xps = 10, cost = 500 },
+		{ xps = 40, cost = 5000 },
+		{ xps = 150, cost = 40000 },
+		{ xps = 600, cost = 300000 },
+		{ xps = 2500, cost = 2500000 },
+		{ xps = 10000, cost = 20000000 },
+		{ xps = 40000, cost = 150000000 },
+		{ xps = 160000, cost = 1e9 },
+		{ xps = 650000, cost = 7.5e9 },
+		{ xps = 2600000, cost = 50e9 },
+		{ xps = 10000000, cost = 350e9 },
+		{ xps = 40000000, cost = 2.5e12 },
+		{ xps = 160000000, cost = 18e12 },
+		{ xps = 650000000, cost = 125e12 },
+	},
+}
+
 ----------------------------------------------------------------------
--- Cercado (pen): chocadeiras + pets farmando moedas. Upgrade com moedas.
--- slots = chocadeiras liberadas, pets = quantos pets farmam no cercado
+-- Cercado (pen): área grande onde os pets andam + chocadeiras. Upgrade com moedas.
+-- slots = chocadeiras, pets = quantos pets farmam no cercado
 -- (o pet que segue o jogador também farma, fora dessa conta).
 ----------------------------------------------------------------------
 Config.Pen = {
 	levels = {
-		{ slots = 1, pets = 4, cost = 0 },
-		{ slots = 2, pets = 6, cost = 750 },
-		{ slots = 3, pets = 8, cost = 8000 },
-		{ slots = 4, pets = 10, cost = 75000 },
-		{ slots = 5, pets = 12, cost = 600000 },
-		{ slots = 6, pets = 15, cost = 5000000 },
+		{ slots = 1, pets = 3, cost = 0 },
+		{ slots = 2, pets = 5, cost = 2000 },
+		{ slots = 3, pets = 7, cost = 25000 },
+		{ slots = 4, pets = 9, cost = 250000 },
+		{ slots = 5, pets = 12, cost = 2500000 },
+		{ slots = 6, pets = 15, cost = 25000000 },
+		{ slots = 6, pets = 18, cost = 250000000 },
+		{ slots = 6, pets = 22, cost = 2.5e9 },
+		{ slots = 6, pets = 26, cost = 25e9 },
+		{ slots = 6, pets = 30, cost = 250e9 },
 	},
 }
 
@@ -629,7 +691,13 @@ Config.ZoneSpeed = { 0, 350, 1500, 7000 }
 --   zona 2: Pedra,   Força 1K     -> 63 dano     -> ~13 golpes
 --   zona 3: Ouro,    Força 15K    -> ~6.6K dano  -> ~9 golpes
 --   zona 4: Diamante, Força 200K  -> ~240K dano  -> ~10 golpes
-Config.ZoneTreeHP = { 10, 800, 60000, 2500000 }
+-- Cada machado acima do "da época" corta ~4x mais: 2 machados acima = 1 golpe.
+--   zona 1: Madeira 10 golpes, Pedra 3, Ferro 1 | zona 2 (Pedra, 1K Força): 12 / Ferro 4 / Ouro 1
+--   zona 3 (Ouro, 15K): 11 / Diamante 3 / Lava 1  | zona 4 (Diamante, 200K): 12 / Lava 3 / Cristal 1
+Config.ZoneTreeHP = { 10, 1000, 200000, 12000000 }
+for i, zone in ipairs(Config.Zones) do
+	zone.treeHP = Config.ZoneTreeHP[i] or zone.treeHP
+end
 
 -- Multiplicador de treino de cada machado (mesma ordem de Config.Axes)
 Config.AxeTrainMult = { 1, 1.5, 2, 3, 5, 8, 12, 20 }
@@ -643,15 +711,15 @@ Config.Training = {
 	range = 14,
 	levels = {
 		{ gain = 1, cost = 0 },
-		{ gain = 2, cost = 100 },
-		{ gain = 4, cost = 600 },
-		{ gain = 7, cost = 2500 },
-		{ gain = 12, cost = 9000 },
-		{ gain = 20, cost = 30000 },
-		{ gain = 35, cost = 100000 },
-		{ gain = 60, cost = 350000 },
-		{ gain = 100, cost = 1200000 },
-		{ gain = 170, cost = 4000000 },
+		{ gain = 2, cost = 2000 },
+		{ gain = 4, cost = 12000 },
+		{ gain = 7, cost = 60000 },
+		{ gain = 12, cost = 250000 },
+		{ gain = 20, cost = 1000000 },
+		{ gain = 35, cost = 5000000 },
+		{ gain = 60, cost = 25000000 },
+		{ gain = 100, cost = 120000000 },
+		{ gain = 170, cost = 600000000 },
 	},
 }
 
@@ -665,13 +733,13 @@ Config.Treadmill = {
 	tick = 0.5,
 	levels = {
 		{ gain = 1, cost = 0 },
-		{ gain = 2, cost = 80 },
-		{ gain = 3, cost = 500 },
-		{ gain = 5, cost = 2000 },
-		{ gain = 8, cost = 8000 },
-		{ gain = 12, cost = 30000 },
-		{ gain = 18, cost = 120000 },
-		{ gain = 26, cost = 500000 },
+		{ gain = 2, cost = 1500 },
+		{ gain = 3, cost = 10000 },
+		{ gain = 5, cost = 50000 },
+		{ gain = 8, cost = 220000 },
+		{ gain = 12, cost = 1000000 },
+		{ gain = 18, cost = 6000000 },
+		{ gain = 26, cost = 35000000 },
 	},
 }
 
@@ -708,20 +776,20 @@ Config.OfflineRate = 0.3 -- 30% da renda por segundo enquanto offline
 Config.GoldenMult = 3 -- pet dourado: x3 renda e x3 poder
 Config.FuseCount = 3 -- 3 pets iguais (não dourados) -> 1 dourado
 Config.EscapeCoinMult = 2 -- fugir do chefe: moedas = valor da fruta * 2
-Config.EscapeEggMult = 2 -- e pontos do ovo x2
+Config.EscapeEggMult = 2 -- e XP do ovo x2
 Config.LeaderboardRefresh = 60 -- segundos entre atualizações do painel
 Config.LeaderboardSave = 120 -- segundos entre envios de cada jogador ao OrderedDataStore
 Config.LeaderboardSize = 10
 -- Recompensa diária (sequência de 7 dias; perder mais de 1 dia volta ao dia 1)
--- eggTier = ovo grátis desse tier (3 = Raro) no inventário de ovos
+-- eggLevel = ovo grátis desse nível no inventário de ovos (do melhor ovo liberado)
 Config.Daily = {
-	{ coins = 250 },
-	{ coins = 600 },
-	{ coins = 1200 },
-	{ coins = 2500 },
 	{ coins = 5000 },
-	{ coins = 10000 },
-	{ coins = 20000, eggTier = 3 },
+	{ coins = 12000 },
+	{ coins = 25000 },
+	{ coins = 50000 },
+	{ coins = 100000 },
+	{ coins = 200000 },
+	{ coins = 400000, eggLevel = 10 },
 }
 
 return Config
@@ -5996,20 +6064,19 @@ return MapBuilder
         <Properties>
           <string name="Name">PlotService</string>
           <string name="Source"><![CDATA[--!nocheck
--- Ninhos: cada jogador ganha um terreno grande cercado (grama, cerca de madeira
--- com trilhos verdes, caminhos de tijolo) com o ninho do ovo (piso de azulejos +
--- auréola amarela), o Tronco de Treino num círculo de terra, a Esteira e o
--- CERCADO DOS PETS (chocadeiras + área onde os pets ficam farmando dinheiro).
+-- Ninhos: cada jogador ganha um terreno grande cercado. Layout (como a referência):
+--   FRENTE: arco de pedra com a placa do dono (portão) virado para a praça
+--   MEIO:   Esteira (esquerda) | pedestal com o ovo do ninho + placa "Melhorar" | Tronco de Treino (direita)
+--   FUNDO:  cercado grande dos pets (gramado onde eles passeiam) com as chocadeiras na frente dele;
+--           placa do cercado com prompt para expandir (moedas).
 --
--- Layout local de cada terreno (Config.PlotSize = 92, -Z local = entrada virada para a praça):
---   entrada (portão + arco com a placa do dono) em z = -45.5
---   caminho principal x -3.5..3.5 da entrada até o ninho
---   ninho do ovo centrado em (0, -8)            (piso 18x18, botão "Recolher" em (0, -21))
---   Tronco de Treino em (28, -28)               (círculo de terra, placa atrás em (28, -21.6))
---   Esteira centrada em (-28, -26)              (cinta 6x1x14 ao longo de Z, painel em +Z)
---   Cercado dos pets x -41..41, z 6..43         (portão no meio da frente)
---     fileira de chocadeiras em z = 12 (x = ±8, ±20, ±32; slot 1 = -8, 2 = 8, ...)
---     PenFloor (onde os pets passeiam) x -39..39, z 19..42
+-- Layout local (Config.PlotSize = 92, -Z local = entrada virada para a praça):
+--   entrada em z = -45.5; caminho principal x -3.5..3.5
+--   ninho do ovo em (0, -27)  (pedestal; placa Melhorar em (14, -27); botão Recolher em (-14, -27))
+--   Esteira em (-31, -30), Tronco de Treino em (31, -30)
+--   Cercado x -43..43, z -12..44 (portão no meio da frente)
+--     chocadeiras em z = -6 (x = ±9, ±17.5, ±26, ±34.5; corredor livre no meio)
+--     PenFloor (onde os pets passeiam) de z ≈ 0.5 até 43
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -6032,16 +6099,16 @@ local lastTouchFeed = {} -- [Player] = os.clock() (Touched dispara várias vezes
 local trainingStumps = {} -- [Model] = plot
 
 -- posições locais (relativas ao CFrame base do terreno)
-local STUMP_POS = Vector3.new(28, 0, -28)
-local TREAD_POS = Vector3.new(-28, 0, -26)
-local NEST_POS = Vector3.new(0, 0, -8)
-local PEN_MIN_X, PEN_MAX_X = -41, 41
-local PEN_MIN_Z, PEN_MAX_Z = 6, 43
+local STUMP_POS = Vector3.new(31, 0, -30)
+local TREAD_POS = Vector3.new(-31, 0, -30)
+local NEST_POS = Vector3.new(0, 0, -27)
+local PEN_MIN_X, PEN_MAX_X = -43, 43
+local PEN_MIN_Z, PEN_MAX_Z = -12, 44
 local PEN_GATE = 4 -- metade da largura do portão do cercado
-local INC_ROW_Z = 12 -- primeira fileira de chocadeiras
-local INC_ROW_STEP = 10
-local INC_X = { -8, 8, -20, 20, -32, 32 } -- ordem dos slots (do meio para as pontas)
-local INC_PAD = 8
+local INC_ROW_Z = -6 -- primeira fileira de chocadeiras
+local INC_ROW_STEP = 9
+local INC_X = { -9, 9, -17.5, 17.5, -26, 26, -34.5, 34.5 } -- ordem dos slots (do meio para as pontas)
+local INC_PAD = 7
 local GROUND = 0.6 -- topo da grama do terreno
 local GATE = 5 -- metade da largura do portão
 local BELT_SPEED = 10 -- studs/s que a esteira empurra para trás
@@ -6125,6 +6192,37 @@ local function label(parent, name, size, position, color, stroke)
 	s.Thickness = stroke or 2.5
 	s.Parent = l
 	return l
+end
+
+-- placas do terreno: só aparecem de perto e com letra menor (menos poluição visual)
+local function compactBoard(board, distance, maxText)
+	for _, gui in ipairs(board:GetChildren()) do
+		if gui:IsA("SurfaceGui") then
+			gui.MaxDistance = distance or 40
+			local lbl = gui:FindFirstChildOfClass("TextLabel")
+			if lbl and not lbl:FindFirstChildOfClass("UITextSizeConstraint") then
+				local c = Instance.new("UITextSizeConstraint")
+				c.MaxTextSize = maxText or 30
+				c.Parent = lbl
+			end
+		end
+	end
+end
+
+-- EggModels (outro módulo): carregado sob demanda e protegido por pcall
+local eggModelsMod
+local function eggModels()
+	if eggModelsMod == nil then
+		eggModelsMod = false
+		local m = Shared:FindFirstChild("EggModels")
+		if m then
+			local ok, mod = pcall(require, m)
+			if ok and type(mod) == "table" and type(mod.Build) == "function" then
+				eggModelsMod = mod
+			end
+		end
+	end
+	return eggModelsMod or nil
 end
 
 ----------------------------------------------------------------------
@@ -6329,6 +6427,7 @@ end
 
 -- placa com texto (RichText ligado; o texto vem só do jogo, nunca do jogador)
 local function richBoard(board)
+	compactBoard(board, 40, 30)
 	for _, gui in ipairs(board:GetChildren()) do
 		if gui:IsA("SurfaceGui") then
 			local lbl = gui:FindFirstChildOfClass("TextLabel")
@@ -6487,6 +6586,7 @@ local function buildTreadmill(model, index, base)
 	Block(tm, "Console", Vector3.new(BELT_SIZE.X + 0.8, 1.6, 1.2), consoleCF, METAL, Enum.Material.SmoothPlastic)
 	local screen = deco(tm, "Screen", Vector3.new(4.6, 1.1, 0.1), consoleCF * CFrame.new(0, 0, -0.62), Color3.fromRGB(20, 40, 90), Enum.Material.SmoothPlastic)
 	S.Map.SurfaceText(screen, "⚡ CORRA! ⚡", Color3.fromRGB(20, 45, 110), Color3.fromRGB(120, 240, 255))
+	compactBoard(screen, 30)
 	for k = -1, 1 do
 		deco(tm, "Light", Vector3.new(0.3, 0.3, 0.1), consoleCF * CFrame.new(2.75, 0.35 - (k + 1) * 0.35, -0.62), (k == 1) and Color3.fromRGB(255, 80, 80) or Color3.fromRGB(90, 255, 120), Enum.Material.Neon)
 	end
@@ -6587,6 +6687,7 @@ local function mailbox(model, cf)
 	deco(m, "Flag", Vector3.new(0.15, 1, 0.6), cf * CFrame.new(0.9, 4.6, 0.4), Color3.fromRGB(255, 210, 50), Enum.Material.SmoothPlastic)
 	local plate = deco(m, "NamePlate", Vector3.new(3.2, 0.9, 0.15), cf * CFrame.new(0, 2.4, -0.35), WHITE, Enum.Material.SmoothPlastic)
 	S.Map.SurfaceText(plate, "—", Color3.fromRGB(110, 75, 45))
+	compactBoard(plate, 30)
 	m.Parent = model
 	return plate
 end
@@ -6638,15 +6739,16 @@ local function buildIncubator(parent, index, slot, cf)
 
 	-- placa azul de "Desbloquear" (só aparece trancada)
 	local lockPost = deco(m, "LockPost", Vector3.new(0.4, 2.2, 0.4), cf * CFrame.new(0, 1.1, -2.6), POST_DARK, Enum.Material.WoodPlanks)
-	local lockBoard = deco(m, "LockBoard", Vector3.new(5.6, 2.2, 0.3), cf * CFrame.new(0, 2.6, -2.6) * CFrame.Angles(math.rad(-15), 0, 0), LOCK_BLUE, Enum.Material.SmoothPlastic)
-	S.Map.SurfaceText(lockBoard, "🔒 Desbloquear", LOCK_BLUE)
+	local lockBoard = deco(m, "LockBoard", Vector3.new(5, 2, 0.3), cf * CFrame.new(0, 2.5, -2.6) * CFrame.Angles(math.rad(-15), 0, 0), LOCK_BLUE, Enum.Material.SmoothPlastic)
+	S.Map.SurfaceText(lockBoard, "🔒", LOCK_BLUE)
 	richBoard(lockBoard)
+	compactBoard(lockBoard, 25)
 
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "IncGui"
-	gui.Size = UDim2.fromOffset(150, 52)
-	gui.StudsOffsetWorldSpace = Vector3.new(0, 6.2, 0)
-	gui.MaxDistance = 55
+	gui.Size = UDim2.fromOffset(110, 34)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, 5.4, 0)
+	gui.MaxDistance = 25
 	gui.LightInfluence = 0
 	gui.Parent = pad
 	label(gui, "Title", UDim2.fromScale(1, 0.45), UDim2.fromScale(0, 0), Color3.new(1, 1, 1), 2)
@@ -6721,6 +6823,9 @@ local function buildPen(model, index, L, fenceRun)
 	local penSign = Block(pen, "PenSign", Vector3.new(PEN_GATE * 2 + 6, 3.4, 0.5), L(0, GROUND + 9.4, PEN_MIN_Z), Color3.fromRGB(60, 140, 220))
 	S.Map.SurfaceText(penSign, "🐾 Cercado", Color3.fromRGB(60, 140, 220))
 	richBoard(penSign)
+	compactBoard(penSign, 45, 34)
+	local penUpgrade = newPrompt(penSign, "PenUpgradePrompt", "Expandir cercado", "", Enum.KeyCode.F, 14)
+	penUpgrade.HoldDuration = 0.3
 	deco(pen, "PenSignTrim", Vector3.new(PEN_GATE * 2 + 6.6, 0.45, 0.9), L(0, GROUND + 11.3, PEN_MIN_Z), PEN_RAIL, Enum.Material.SmoothPlastic)
 
 	-- casinha dos pets e bebedouro (fora da área onde eles andam)
@@ -6747,7 +6852,7 @@ local function buildPen(model, index, L, fenceRun)
 
 	pen.PrimaryPart = penFloor
 	pen.Parent = model
-	return pen, penFloor, incubators, penSign, petsFolder
+	return pen, penFloor, incubators, penSign, petsFolder, penUpgrade
 end
 
 ----------------------------------------------------------------------
@@ -6766,41 +6871,29 @@ local function buildNest(model, L)
 		end
 	end
 
-	-- auréola amarela brilhante em volta do ovo
-	local HALO_R = 6.2
-	local SEG = 12
-	for i = 0, SEG - 1 do
-		local a = (i / SEG) * math.pi * 2
-		local seg = deco(model, "Halo", Vector3.new(2 * math.pi * HALO_R / SEG + 0.2, 0.35, 0.5), nestCF * CFrame.new(math.cos(a) * HALO_R, 2.4, math.sin(a) * HALO_R) * CFrame.Angles(0, -a + math.pi / 2, 0), HALO, Enum.Material.Neon)
-		seg.Transparency = 0.1
-		if i == 0 then
-			local light = Instance.new("PointLight")
-			light.Color = HALO
-			light.Range = 14
-			light.Brightness = 1
-			light.Parent = seg
-		end
-	end
-	local glow = deco(model, "HaloGlow", Vector3.new(0.1, HALO_R * 2, HALO_R * 2), nestCF * CFrame.new(0, 0.5, 0) * CFrame.Angles(0, 0, math.rad(90)), HALO, Enum.Material.Neon)
-	glow.Shape = Enum.PartType.Cylinder
-	glow.Transparency = 0.8
-
-	-- pedestal + almofada de palha + galhos
-	local pedestal = Block(model, "Pedestal", Vector3.new(0.6, 9, 9), nestCF * CFrame.new(0, 0.65, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(120, 124, 138), Enum.Material.Slate)
+	-- pedestal redondo (base escura + aro amarelo + tampo claro)
+	local ROT = CFrame.Angles(0, 0, math.rad(90))
+	local PED_H = 2.2
+	local base = Block(model, "PedestalBase", Vector3.new(0.8, 10, 10), nestCF * CFrame.new(0, 0.85, 0) * ROT, Color3.fromRGB(70, 72, 84), Enum.Material.SmoothPlastic)
+	base.Shape = Enum.PartType.Cylinder
+	local pedestal = Block(model, "Pedestal", Vector3.new(PED_H, 8.6, 8.6), nestCF * CFrame.new(0, 0.45 + PED_H / 2, 0) * ROT, Color3.fromRGB(235, 238, 245), Enum.Material.SmoothPlastic)
 	pedestal.Shape = Enum.PartType.Cylinder
-	local straw = Block(model, "Straw", Vector3.new(1.2, 7, 7), nestCF * CFrame.new(0, 0.6, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(235, 200, 110), Enum.Material.Fabric)
-	straw.Shape = Enum.PartType.Cylinder
-	for i = 0, 5 do
-		local a = math.rad(i * 60)
-		deco(model, "Twig", Vector3.new(2.6, 1, 0.9), nestCF * CFrame.Angles(0, a, 0) * CFrame.new(0, 1.4, -3.5) * CFrame.Angles(0, 0, math.rad((i % 2 == 0) and 12 or -12)), Color3.fromRGB(140, 95, 55), Enum.Material.Wood)
-	end
+	local rim = deco(model, "PedestalRim", Vector3.new(0.5, 9, 9), nestCF * CFrame.new(0, 0.45 + PED_H - 0.4, 0) * ROT, HALO, Enum.Material.Neon)
+	rim.Shape = Enum.PartType.Cylinder
+	local light = Instance.new("PointLight")
+	light.Color = HALO
+	light.Range = 12
+	light.Brightness = 0.8
+	light.Parent = rim
+	local topY = 0.45 + PED_H
 
-	-- ovo
-	local egg = Block(model, "Egg", EGG_MIN, nestCF * CFrame.new(0, 1.2 + EGG_MIN.Y / 2, 0), Color3.fromRGB(245, 230, 200))
+	-- ovo: a peça "Egg" é a âncora (prompt, EggGui, partículas); o modelo do
+	-- EggModels fica soldado nela. Sem EggModels, a própria peça vira o ovo.
+	local egg = Block(model, "Egg", EGG_MIN, nestCF * CFrame.new(0, topY + EGG_MIN.Y / 2, 0), Color3.fromRGB(245, 230, 200))
 	local mesh = Instance.new("SpecialMesh")
 	mesh.MeshType = Enum.MeshType.Sphere
 	mesh.Parent = egg
-	egg:SetAttribute("BaseY", nestCF.Position.Y + 1.2)
+	egg:SetAttribute("BaseY", nestCF.Position.Y + topY)
 	local tierLight = Instance.new("PointLight")
 	tierLight.Name = "TierLight"
 	tierLight.Range = 10
@@ -6809,13 +6902,13 @@ local function buildNest(model, L)
 
 	local bill = Instance.new("BillboardGui")
 	bill.Name = "EggGui"
-	bill.Size = UDim2.fromOffset(190, 74)
-	bill.StudsOffsetWorldSpace = Vector3.new(0, 9, 0)
-	bill.MaxDistance = 70
+	bill.Size = UDim2.fromOffset(140, 50)
+	bill.StudsOffsetWorldSpace = Vector3.new(0, EGG_MIN.Y / 2 + 2.6, 0)
+	bill.MaxDistance = 40
 	bill.LightInfluence = 0
 	bill.Parent = egg
-	label(bill, "Title", UDim2.fromScale(1, 0.34), UDim2.fromScale(0, 0), Color3.new(1, 1, 1), 2.5).Text = "Ninho livre"
-	label(bill, "Tier", UDim2.fromScale(1, 0.3), UDim2.fromScale(0, 0.32), Color3.fromRGB(230, 230, 235), 2.5)
+	label(bill, "Title", UDim2.fromScale(1, 0.34), UDim2.fromScale(0, 0), Color3.new(1, 1, 1), 2).Text = "Ninho livre"
+	label(bill, "Tier", UDim2.fromScale(1, 0.28), UDim2.fromScale(0, 0.34), Color3.fromRGB(255, 225, 90), 2)
 	local barBack = Instance.new("Frame")
 	barBack.Name = "Bar"
 	barBack.Size = UDim2.fromScale(1, 0.34)
@@ -6824,7 +6917,7 @@ local function buildNest(model, L)
 	barBack.Parent = bill
 	Instance.new("UICorner").Parent = barBack
 	local bStroke = Instance.new("UIStroke")
-	bStroke.Thickness = 2.5
+	bStroke.Thickness = 2
 	bStroke.Parent = barBack
 	local fill = Instance.new("Frame")
 	fill.Name = "Fill"
@@ -6850,18 +6943,31 @@ local function buildNest(model, L)
 	burst.Parent = egg
 
 	-- área do ninho (encostar com fruta = alimentar)
-	Block(model, "FeedZone", Vector3.new(14, 6, 14), nestCF * CFrame.new(0, 3, 0), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, { Transparency = 1, CanCollide = false, CanQuery = false })
+	Block(model, "FeedZone", Vector3.new(16, 6, 16), nestCF * CFrame.new(0, 3, 0), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, { Transparency = 1, CanCollide = false, CanQuery = false })
 
-	-- botão verde "Recolher ovo" na frente do ninho
-	local btnCF = L(NEST_POS.X, GROUND, NEST_POS.Z - 13)
+	-- placa azul "Melhorar" ao lado do pedestal, virada para a entrada
+	local signCF = L(NEST_POS.X + 14, GROUND, NEST_POS.Z) * CFrame.Angles(0, math.rad(20), 0)
+	for _, sx in ipairs({ -1, 1 }) do
+		Block(model, "NestSignPost", Vector3.new(0.5, 4.4, 0.5), signCF * CFrame.new(sx * 3, 2.2, 0.2), POST_DARK, Enum.Material.WoodPlanks)
+	end
+	local nestSign = Block(model, "NestSign", Vector3.new(7, 3.8, 0.4), signCF * CFrame.new(0, 4.2, 0), SIGN_IDLE)
+	S.Map.SurfaceText(nestSign, "🥚 Ninho", SIGN_IDLE)
+	richBoard(nestSign)
+	compactBoard(nestSign, 35, 28)
+	local nestUpgrade = newPrompt(nestSign, "NestUpgradePrompt", "Melhorar ninho", "", Enum.KeyCode.F, 12)
+	nestUpgrade.HoldDuration = 0.3
+
+	-- botão verde "Recolher ovo" do outro lado do pedestal
+	local btnCF = L(NEST_POS.X - 14, GROUND, NEST_POS.Z) * CFrame.Angles(0, math.rad(-20), 0)
 	Block(model, "CollectBase", Vector3.new(4.4, 1.4, 3), btnCF * CFrame.new(0, 0.7, 0), Color3.fromRGB(70, 72, 84), Enum.Material.SmoothPlastic)
 	local button = Block(model, "CollectButton", Vector3.new(3.4, 0.5, 2.2), btnCF * CFrame.new(0, 1.6, 0), Color3.fromRGB(70, 210, 80), Enum.Material.Neon)
-	local collectSign = deco(model, "CollectSign", Vector3.new(6, 1.8, 0.3), btnCF * CFrame.new(0, 3.4, 1.1) * CFrame.Angles(math.rad(-20), 0, 0), Color3.fromRGB(50, 170, 70), Enum.Material.SmoothPlastic)
-	S.Map.SurfaceText(collectSign, "🥚 Recolher ovo", Color3.fromRGB(50, 170, 70))
+	local collectSign = deco(model, "CollectSign", Vector3.new(5, 1.4, 0.3), btnCF * CFrame.new(0, 3.2, 1.1) * CFrame.Angles(math.rad(-20), 0, 0), Color3.fromRGB(50, 170, 70), Enum.Material.SmoothPlastic)
+	S.Map.SurfaceText(collectSign, "🥚 Recolher", Color3.fromRGB(50, 170, 70))
+	compactBoard(collectSign, 30)
 	local collect = newPrompt(button, "CollectPrompt", "Recolher ovo", "Ninho", Enum.KeyCode.E, 10)
 	collect.HoldDuration = 0.5
 
-	return egg, bill, prompt, burst, collect
+	return egg, bill, prompt, burst, collect, nestSign, nestUpgrade
 end
 
 ----------------------------------------------------------------------
@@ -6926,46 +7032,46 @@ local function buildPlot(index, position)
 	fenceRun(model, -e, -e, -GATE, -e) -- frente (dois pedaços)
 	fenceRun(model, GATE, -e, e, -e)
 
-	-- arco de madeira no portão, com a placa do dono em cima
+	-- arco de pedra no portão (como a referência), com a placa do dono em cima
+	local ARCH = Color3.fromRGB(205, 205, 196)
+	local ARCH_DARK = Color3.fromRGB(165, 165, 158)
 	for _, sx in ipairs({ -1, 1 }) do
-		Block(model, "ArchPillar", Vector3.new(1.6, 11, 1.6), L(sx * GATE, GROUND + 5.5, -e), POST_DARK, Enum.Material.WoodPlanks)
-		deco(model, "ArchCap", Vector3.new(2, 1, 2), L(sx * GATE, GROUND + 16.4, -e), HALO, Enum.Material.Neon)
+		Block(model, "ArchBase", Vector3.new(3.6, 1.4, 3.6), L(sx * (GATE + 0.6), GROUND + 0.7, -e), ARCH_DARK, Enum.Material.Slate)
+		Block(model, "ArchPillar", Vector3.new(2.8, 10, 2.8), L(sx * (GATE + 0.6), GROUND + 6.4, -e), ARCH, Enum.Material.Slate)
+		deco(model, "ArchMoss", Vector3.new(2.9, 1.2, 2.9), L(sx * (GATE + 0.6), GROUND + 4, -e), Color3.fromRGB(90, 185, 70), Enum.Material.Grass)
 	end
-	Block(model, "ArchBeam", Vector3.new(GATE * 2 + 3, 1.2, 1.8), L(0, GROUND + 11.1, -e), POST, Enum.Material.WoodPlanks)
-	local board = Block(model, "Sign", Vector3.new(GATE * 2 + 5, 3.6, 0.6), L(0, GROUND + 13.6, -e), WHITE)
+	Block(model, "ArchBeam", Vector3.new(GATE * 2 + 5, 2.4, 3.2), L(0, GROUND + 12.6, -e), ARCH, Enum.Material.Slate)
+	deco(model, "ArchTop", Vector3.new(GATE * 2 + 3, 1, 2.4), L(0, GROUND + 14.3, -e), ARCH_DARK, Enum.Material.Slate)
+	deco(model, "ArchLeaf", Vector3.new(3, 0.8, 2.2), L(-3, GROUND + 15.1, -e) * CFrame.Angles(0, math.rad(25), math.rad(10)), Color3.fromRGB(90, 200, 80), Enum.Material.Grass)
+	local board = Block(model, "Sign", Vector3.new(GATE * 2 + 2, 2.2, 0.4), L(0, GROUND + 12.6, -e - 1.8), WHITE, Enum.Material.SmoothPlastic, { CanCollide = false })
 	S.Map.SurfaceText(board, "Ninho livre", GREY_TEXT)
-	deco(model, "SignTrim", Vector3.new(GATE * 2 + 5.8, 0.5, 1.1), L(0, GROUND + 15.6, -e), RAIL, Enum.Material.SmoothPlastic)
+	compactBoard(board, 80, 34)
 
-	-- caminhos de tijolo com pedras claras
+	-- caminhos de tijolo
 	local function path(x0, x1, z0, z1)
 		floor(model, "Path", Vector3.new(math.abs(x1 - x0), 0.2, math.abs(z1 - z0)), L((x0 + x1) / 2, GROUND + 0.1, (z0 + z1) / 2), BRICK, Enum.Material.Plastic, true)
 	end
 	path(-3.5, 3.5, -e, NEST_POS.Z - 10) -- entrada -> ninho
 	path(-3, 3, NEST_POS.Z + 10, PEN_MIN_Z) -- ninho -> cercado
-	path(-26, 26, -40.5, -37) -- travessa da frente
-	path(-31, -25, -37, -34.5) -- até a esteira
-	path(25, 31, -37, -35) -- até o treino
-	local row = 0
-	for z = -43, -20, 4 do
-		row += 1
-		if z > -41.5 and z < -36 then
-			continue
-		end
-		local shift = (row % 2 == 0) and 0.4 or -0.4
+	path(-34, 34, -42.5, -39) -- travessa da frente
+	path(-34, -28, -39, -38) -- até a esteira
+	path(28, 34, -39, -37) -- até o treino
+	for k, z in ipairs({ -44.5, -41, -16 }) do
+		local shift = (k % 2 == 0) and 0.4 or -0.4
 		for _, x in ipairs({ -1.5, 1.5 }) do
 			deco(model, "PathStone", Vector3.new(1.9, 0.12, 1.9), L(x + shift, GROUND + 0.25, z), STONE_TILE, Enum.Material.SmoothPlastic)
 		end
 	end
 
 	-- ninho do ovo
-	local egg, bill, prompt, burst, collect = buildNest(model, L)
+	local egg, bill, prompt, burst, collect, nestSign, nestUpgrade = buildNest(model, L)
 
 	-- treino + esteira
 	local stumpModel, stumpBoard, upgradePrompt = buildTrainingStump(model, index, base)
 	local treadmill, treadBoard, treadPrompt, stripes = buildTreadmill(model, index, base)
 
 	-- cercado dos pets + chocadeiras
-	local pen, penFloor, incubators, penSign, petsFolder = buildPen(model, index, L, fenceRun)
+	local pen, penFloor, incubators, penSign, petsFolder, penUpgrade = buildPen(model, index, L, fenceRun)
 
 	-- decoração: postes de luz, arbustos, canteiros e caixa de correio
 	lampPost(model, L(-8, GROUND, -30))
@@ -9527,7 +9633,7 @@ end
 local function eggTierInfo(tier, ui)
 	if tier == nil and ui and ui.GetData then
 		local data = ui.GetData()
-		tier = data and type(data.NestEgg) == "table" and data.NestEgg.tier or nil
+		tier = data and type(data.NestEgg) == "table" and (data.NestEgg.tier or data.NestEgg.level) or nil
 	end
 	local tiers = type(Config.EggTiers) == "table" and Config.EggTiers or nil
 	local def = tiers and tiers[tonumber(tier) or 0]
@@ -9575,7 +9681,7 @@ function Effects.Handle(kind, position, amount, ui)
 		floatingText(position, "-" .. Format.Short(amount), Color3.fromRGB(255, 240, 120), { pop = 2, hold = 0.07, size = 150 })
 		AnimationController.HitFeedback(1)
 	elseif kind == "Growth" and position then
-		floatingText(position, "+" .. Format.Short(amount) .. " 🥚", Color3.fromRGB(140, 255, 140), { pop = 1.6, hold = 0.03, size = 170 })
+		floatingText(position, "+" .. Format.Short(amount) .. " XP", Color3.fromRGB(140, 255, 140), { pop = 1.6, hold = 0.03, size = 170 })
 		playCoin()
 	elseif kind == "Strength" and position then
 		floatingText(position, "+" .. Format.Short(amount) .. " 💪", Color3.fromRGB(255, 150, 30), {
@@ -9689,6 +9795,27 @@ function Effects.Handle(kind, position, amount, ui)
 		play("TierUp", "rbxasset://sounds/electronicpingshort.wav", 0.6, 0.6)
 		task.delay(0.1, play, "TierUp2", "rbxasset://sounds/electronicpingshort.wav", 0.55, 0.9)
 		task.delay(0.2, play, "TierUp3", "rbxasset://sounds/electronicpingshort.wav", 0.55, 1.2)
+	elseif kind == "EggLevelUp" and position then
+		-- ovo do ninho subiu de nível (Lv 1..25): número grande + anel na cor do nível
+		local level = tonumber(type(amount) == "table" and (amount.level or amount[1]) or amount) or 1
+		local maxLevel = (type(amount) == "table" and tonumber(amount.maxLevel)) or 25
+		local palette = { Color3.fromRGB(110, 220, 90), Color3.fromRGB(70, 200, 255), Color3.fromRGB(175, 80, 255), Color3.fromRGB(255, 190, 40), Color3.fromRGB(255, 60, 130) }
+		local color = palette[math.clamp(math.ceil(level / math.max(1, maxLevel) * #palette), 1, #palette)]
+		floatingText(position + Vector3.new(0, 3, 0), ("🥚 Lv %d!"):format(level), color, {
+			pop = 3,
+			hold = 0.12,
+			size = 280,
+			rise = 6,
+			life = 2,
+			bounce = true,
+			stroke = 4,
+			spread = 0.3,
+		})
+		burst(position + Vector3.new(0, 1, 0), color, 36)
+		TreeFx.Confetti(position, 30)
+		ring(position, color)
+		play("TierUp", "rbxasset://sounds/electronicpingshort.wav", 0.55, 0.7)
+		task.delay(0.12, play, "TierUp2", "rbxasset://sounds/electronicpingshort.wav", 0.5, 1)
 	elseif kind == "Coins" then
 		ui.CoinPopup(amount)
 		playCoin()
@@ -11030,6 +11157,7 @@ local data = nil
 local gui
 local uiScale
 local refs = {}
+local eggPetKeys -- definida mais abaixo (Pets de um ovo)
 local currentPanel = nil
 local panels = {}
 local shopTab = "Axes"
@@ -11318,46 +11446,156 @@ local function tierColor(tier)
 	return TIER_FALLBACK[math.clamp(tonumber(tier) or 1, 1, #TIER_FALLBACK)]
 end
 
--- Estado do ovo no ninho: { egg, eggDef, points, tier, curPoints, nextPoints, luck } ou nil
+-- Raridades (9): aceita nome ("Raro") ou índice (3); Config.Rarities pode ser mapa por nome ou lista.
+local RARITY_FALLBACK = {
+	{ name = "Comum", color = Color3.fromRGB(215, 220, 225) },
+	{ name = "Incomum", color = Color3.fromRGB(110, 230, 90) },
+	{ name = "Raro", color = Color3.fromRGB(70, 200, 255) },
+	{ name = "Épico", color = Color3.fromRGB(215, 90, 255) },
+	{ name = "Lendário", color = Color3.fromRGB(255, 200, 40) },
+	{ name = "Mítico", color = Color3.fromRGB(255, 80, 110) },
+	{ name = "Secreto", color = Color3.fromRGB(255, 120, 200) },
+	{ name = "Supremo", color = Color3.fromRGB(170, 255, 60) },
+	{ name = "Celestial", color = Color3.fromRGB(140, 170, 255) },
+}
+local function rarityDef(r)
+	local R = type(Config.Rarities) == "table" and Config.Rarities or {}
+	local def = r ~= nil and R[r] or nil
+	if type(def) == "table" then
+		return def
+	end
+	local n = tonumber(r)
+	if n then
+		local name = type(Config.RarityOrder) == "table" and Config.RarityOrder[n] or nil
+		if name and type(R[name]) == "table" then
+			return R[name]
+		end
+	elseif type(r) == "string" then
+		for _, d in pairs(R) do
+			if type(d) == "table" and d.name == r then
+				return d
+			end
+		end
+	end
+	return nil
+end
+local function rarityRank(r)
+	local def = rarityDef(r)
+	if def and tonumber(def.rank) then
+		return tonumber(def.rank)
+	end
+	if tonumber(r) then
+		return tonumber(r)
+	end
+	for i, f in ipairs(RARITY_FALLBACK) do
+		if f.name == r then
+			return i
+		end
+	end
+	if type(Config.RarityOrder) == "table" then
+		for i, name in ipairs(Config.RarityOrder) do
+			if name == r then
+				return i
+			end
+		end
+	end
+	return 99
+end
+local function rarityName(r)
+	if type(r) == "string" then
+		return r
+	end
+	local def = rarityDef(r)
+	if def and type(def.name) == "string" then
+		return def.name
+	end
+	local f = RARITY_FALLBACK[tonumber(r) or 0]
+	return f and f.name or tostring(r or "?")
+end
+local function rarityColor(r)
+	local def = rarityDef(r)
+	if def and typeof(def.color) == "Color3" then
+		return def.color
+	end
+	local f = RARITY_FALLBACK[rarityRank(r)]
+	return f and f.color or Color3.new(1, 1, 1)
+end
+
+-- Estado do ovo no ninho (níveis 1..25 com XP; o ovo também farma XP sozinho).
+-- { egg, eggDef, level, maxLevel, xp, need, xpPerSec, odds, nestLevel, nestMaxLevel, nestNextCost, nextXpPerSec, at }
+-- Aceita o formato antigo (points/tier) como reserva.
+local nestSnapAt = os.clock()
+-- porcentagem que mostra chances bem pequenas (0.00020%)
+local function pctFine(p)
+	p = tonumber(p) or 0
+	if p >= 1 or p <= 0 then
+		return Format.Percent(p)
+	end
+	local d = math.clamp(math.ceil(-math.log10(p)) + 1, 2, 6)
+	local str = string.format("%." .. d .. "f", p):gsub("0+$", ""):gsub("%.$", "")
+	return str .. "%"
+end
+local function levelColor(level, maxLevel)
+	return rarityColor(math.clamp(math.ceil((tonumber(level) or 1) / math.max(1, tonumber(maxLevel) or 25) * 9), 1, 9))
+end
 local function nestState()
 	local n = data and data.NestEgg
 	if type(n) ~= "table" then
 		return nil
 	end
-	local points = tonumber(n.points) or 0
-	local tier = tonumber(n.tier)
-	local tiers = eggTiers()
-	if not tier then
-		tier = 1
-		if tiers then
-			for i, t in ipairs(tiers) do
-				if points >= (t.points or 0) then
-					tier = i
-				end
-			end
-		end
-	end
-	local cur = tierDef(tier)
-	local nextPoints = tonumber(n.nextTierPoints)
-	if nextPoints == nil and tiers and tiers[tier + 1] then
-		nextPoints = tiers[tier + 1].points
+	local level = tonumber(n.level)
+	local xp, need = tonumber(n.xp), tonumber(n.need)
+	if level == nil then
+		-- servidor antigo: pontos/tier
+		local points = tonumber(n.points) or 0
+		level = tonumber(n.tier) or 1
+		local tiers = eggTiers()
+		local cur = tiers and tiers[level]
+		local curPoints = type(cur) == "table" and tonumber(cur.points) or 0
+		local nextPoints = tonumber(n.nextTierPoints) or (tiers and type(tiers[level + 1]) == "table" and tonumber(tiers[level + 1].points)) or nil
+		xp = points - curPoints
+		need = nextPoints and (nextPoints - curPoints) or nil
 	end
 	return {
 		egg = n.egg,
 		eggDef = eggDefOf(n.egg),
-		points = points,
-		tier = tier,
-		curPoints = (cur and cur.points) or 0,
-		nextPoints = nextPoints,
-		luck = tonumber(n.luck) or 0,
+		level = level,
+		maxLevel = tonumber(n.maxLevel) or 25,
+		xp = math.max(0, xp or 0),
+		need = need,
+		xpPerSec = tonumber(n.xpPerSec) or 0,
 		odds = n.odds,
+		nestLevel = tonumber(n.nestLevel),
+		nestMaxLevel = tonumber(n.nestMaxLevel),
+		nestNextCost = tonumber(n.nestNextCost),
+		nextXpPerSec = tonumber(n.nextXpPerSec),
+		at = nestSnapAt,
+		-- compatibilidade com o código antigo
+		tier = level,
+		luck = tonumber(n.luck) or 0,
 	}
+end
+
+-- XP mostrado agora: soma o XP/s desde o último snapshot (o servidor manda o valor real a cada atualização)
+local function nestXpNow(st)
+	local xp = st.xp + st.xpPerSec * math.max(0, os.clock() - st.at)
+	if st.need and st.need > 0 then
+		xp = math.min(xp, st.need)
+	end
+	return xp
+end
+
+local function nestIsMax(st)
+	return st.need == nil or st.need <= 0 or st.level >= st.maxLevel
 end
 
 -- Chances do ovo por raridade, em % (soma 100), da mais comum para a mais rara.
 local function eggOdds(eggKey, tier, luck, fallback)
 	local raw = nil
-	if type(Config.EggOdds) == "function" then
+	if type(fallback) == "table" and next(fallback) ~= nil then
+		raw = fallback
+	end
+	if not raw and type(Config.EggOdds) == "function" then
 		local ok, r = pcall(Config.EggOdds, eggKey, tier, luck)
 		if ok and type(r) == "table" then
 			raw = r
@@ -11404,23 +11642,14 @@ local function eggOdds(eggKey, tier, luck, fallback)
 	for _, e in ipairs(list) do
 		e.chance = total > 0 and e.chance / total * 100 or 0
 	end
-	local function rank(r)
-		local def = Config.Rarities[r]
-		return def and def.rank or 99
-	end
 	table.sort(list, function(a, b)
-		local ra, rb = rank(a.rarity), rank(b.rarity)
+		local ra, rb = rarityRank(a.rarity), rarityRank(b.rarity)
 		if ra ~= rb then
 			return ra < rb
 		end
 		return a.chance > b.chance
 	end)
 	return list
-end
-
-local function rarityColor(r)
-	local def = Config.Rarities[r]
-	return def and def.color or Color3.new(1, 1, 1)
 end
 
 local function eggInv()
@@ -11809,8 +12038,8 @@ local function buildShop()
 				text, color = "🔒", GRAY
 			end
 			local names = {}
-			for _, entry in ipairs(egg.pets) do
-				table.insert(names, Config.Pets[entry[1]].name)
+			for _, key in ipairs(eggPetKeys(i)) do
+				table.insert(names, Config.Pets[key].name)
 			end
 			local _, b = shopRow(list, i, { egg = egg }, egg.name, (type(data.NestEgg) == "table" and "" or ("Comida: " .. Format.Short(egg.growth or 0) .. " • ")) .. table.concat(names, ", "), text, color, click)
 			if buyable then
@@ -12009,6 +12238,40 @@ local function penCap()
 end
 
 -- Pet dourado (fusão de 3 iguais): o snapshot marca golden (ou g/gold)
+-- Pets de um ovo (zona), da raridade mais comum à mais rara. Aceita egg.pets = {{key, peso}} ou pets com .egg/.zone.
+local eggPetCache = {}
+function eggPetKeys(eggIndex)
+	if eggPetCache[eggIndex] then
+		return eggPetCache[eggIndex]
+	end
+	local egg = Config.Eggs[eggIndex]
+	local keys = {}
+	if type(egg) == "table" and type(egg.pets) == "table" then
+		for _, entry in ipairs(egg.pets) do
+			local key = type(entry) == "table" and (entry[1] or entry.key) or entry
+			if type(key) == "string" and Config.Pets[key] then
+				table.insert(keys, key)
+			end
+		end
+	end
+	if #keys == 0 then
+		for key, def in pairs(Config.Pets) do
+			if type(def) == "table" and (tonumber(def.egg) or tonumber(def.zone)) == eggIndex then
+				table.insert(keys, key)
+			end
+		end
+	end
+	table.sort(keys, function(a, b)
+		local ra, rb = rarityRank(Config.Pets[a].rarity), rarityRank(Config.Pets[b].rarity)
+		if ra ~= rb then
+			return ra < rb
+		end
+		return a < b
+	end)
+	eggPetCache[eggIndex] = keys
+	return keys
+end
+
 local function isGoldenPet(pet)
 	return type(pet) == "table" and (pet.golden == true or pet.g == true or pet.gold == true)
 end
@@ -12019,8 +12282,20 @@ end
 
 local GOLDEN_BORDER = Color3.fromRGB(255, 190, 30)
 
+-- renda de um pet: usa o cps do snapshot ({u, k, golden, cps}); senão calcula pela Config
+local function petIncome(pet, mult)
+	if type(pet) ~= "table" then
+		return 0
+	end
+	if tonumber(pet.cps) then
+		return tonumber(pet.cps)
+	end
+	local def = Config.Pets[pet.k]
+	return (def and tonumber(def.cps) or 0) * (mult or 1) * (isGoldenPet(pet) and goldenMult() or 1)
+end
+
 local function petCard(parent, def, order, opts)
-	local rarity = Config.Rarities[def.rarity]
+	local rarity = { color = rarityColor(def.rarity) }
 	local golden = opts.golden == true
 	local strokeColor = golden and GOLDEN_BORDER or rarity.color:Lerp(DARK, 0.25)
 	local bottom = golden and Color3.fromRGB(255, 215, 90) or rarity.color:Lerp(Color3.new(1, 1, 1), 0.45)
@@ -12092,11 +12367,11 @@ local function buildPets()
 		if ra ~= rb then
 			return ra > rb
 		end
-		local da, db = Config.Pets[a.k], Config.Pets[b.k]
-		if da.cps ~= db.cps then
-			return da.cps > db.cps
+		local ca, cb = petIncome(a, 1), petIncome(b, 1)
+		if ca ~= cb then
+			return ca > cb
 		end
-		return a.u < b.u
+		return tostring(a.u) < tostring(b.u)
 	end)
 	-- quantos NÃO dourados de cada espécie (3 iguais = fusão)
 	local plainCount = {}
@@ -12144,7 +12419,7 @@ local function buildPets()
 		local def = Config.Pets[pet.k]
 		if def then
 			local golden = isGoldenPet(pet)
-			local income = "$" .. Format.Short(def.cps * mult * (golden and goldenMult() or 1)) .. "/s"
+			local income = "$" .. Format.Short(petIncome(pet, mult)) .. "/s"
 			if newMode then
 				local following = isFollowing(pet.u)
 				local farming = inPen[tostring(pet.u)] == true
@@ -12252,7 +12527,7 @@ local function buildIndex()
 	local found, total = 0, 0
 	for key in pairs(Config.Pets) do
 		total += 1
-		if data.Index[key] then
+		if type(data.Index) == "table" and data.Index[key] then
 			found += 1
 		end
 	end
@@ -12260,7 +12535,8 @@ local function buildIndex()
 	for eggIndex, egg in ipairs(Config.Eggs) do
 		-- altura calculada (5 por linha) em vez de AutomaticSize aninhado com UIGridLayout,
 		-- que pode medir 0 no primeiro frame dentro do ScrollingFrame
-		local rows = math.max(1, math.ceil(#egg.pets / INDEX_PER_ROW))
+		local keys = eggPetKeys(eggIndex)
+		local rows = math.max(1, math.ceil(#keys / INDEX_PER_ROW))
 		local gridHeight = rows * 130 + (rows - 1) * 10
 		local section = new("Frame", {
 			Size = UDim2.new(1, -16, 0, 40 + gridHeight + 16),
@@ -12268,7 +12544,7 @@ local function buildIndex()
 			LayoutOrder = eggIndex,
 			Parent = panel.list,
 		})
-		label({ Size = UDim2.new(1, 0, 0, 34), Text = "🥚 " .. egg.name, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = egg.spots:Lerp(Color3.new(1, 1, 1), 0.3), StrokeThickness = 3, Parent = section })
+		label({ Size = UDim2.new(1, 0, 0, 34), Text = "🥚 " .. egg.name, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = (typeof(egg.spots) == "Color3" and egg.spots or typeof(egg.color) == "Color3" and egg.color or GOLD):Lerp(Color3.new(1, 1, 1), 0.3), StrokeThickness = 2.5, Parent = section })
 		local grid = new("Frame", {
 			Size = UDim2.new(1, 0, 0, gridHeight),
 			Position = UDim2.fromOffset(0, 40),
@@ -12276,12 +12552,12 @@ local function buildIndex()
 			Parent = section,
 		})
 		new("UIGridLayout", { CellSize = UDim2.fromOffset(112, 130), CellPadding = UDim2.fromOffset(10, 10), FillDirectionMaxCells = INDEX_PER_ROW, SortOrder = Enum.SortOrder.LayoutOrder, Parent = grid })
-		for i, entry in ipairs(egg.pets) do
-			local def = Config.Pets[entry[1]]
-			local known = data.Index[entry[1]]
+		for i, key in ipairs(keys) do
+			local def = Config.Pets[key]
+			local known = type(data.Index) == "table" and data.Index[key]
 			petCard(grid, def, i, {
 				hidden = not known,
-				subtitle = def.rarity .. " • " .. Format.Percent(def.chance),
+				subtitle = rarityName(def.rarity) .. " • $" .. Format.Short(tonumber(def.cps) or 0) .. "/s",
 			})
 		end
 	end
@@ -12985,19 +13261,19 @@ local function createHud()
 
 	refs.banner = label({
 		Name = "Banner",
-		Size = UDim2.fromOffset(760, 40),
-		Position = UDim2.new(0.5, 0, 0, 60),
+		Size = UDim2.fromOffset(460, 26),
+		Position = UDim2.new(0.5, 0, 0, 52),
 		AnchorPoint = Vector2.new(0.5, 0),
 		Text = "",
-		StrokeThickness = 3.5,
+		StrokeThickness = 2.5,
 		Parent = gui,
 	})
 	local bannerScale = new("UIScale", { Parent = refs.banner })
-	TweenService:Create(bannerScale, TweenInfo.new(0.9, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.05 }):Play()
+	TweenService:Create(bannerScale, TweenInfo.new(0.9, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.03 }):Play()
 	refs.subBanner = label({
 		Name = "SubBanner",
-		Size = UDim2.fromOffset(600, 24),
-		Position = UDim2.new(0.5, 0, 0, 102),
+		Size = UDim2.fromOffset(400, 17),
+		Position = UDim2.new(0.5, 0, 0, 80),
 		AnchorPoint = Vector2.new(0.5, 0),
 		Text = "",
 		TextColor3 = GOLD,
@@ -13199,7 +13475,7 @@ local function createHud()
 	-- Painel "Conteúdo do ovo" (aparece perto do seu ninho)
 	local eggPanel = new("Frame", {
 		Name = "EggContents",
-		Size = UDim2.fromOffset(270, 420),
+		Size = UDim2.fromOffset(230, 394),
 		Position = UDim2.new(1, -122, 0.5, 0),
 		AnchorPoint = Vector2.new(1, 0.5),
 		BackgroundColor3 = Color3.new(1, 1, 1),
@@ -13214,44 +13490,60 @@ local function createHud()
 	refs.eggPanel = eggPanel
 	local eggHead = new("Frame", {
 		Name = "Head",
-		Size = UDim2.new(1, -16, 0, 38),
-		Position = UDim2.fromOffset(8, 8),
+		Size = UDim2.new(1, -12, 0, 28),
+		Position = UDim2.fromOffset(6, 6),
 		BackgroundColor3 = Color3.new(1, 1, 1),
 		Parent = eggPanel,
 	}, { corner(14), border(3), new("UIGradient", { Name = "Gradient", Color = Widgets.shade(PINK), Rotation = 90 }) })
-	label({ Size = UDim2.new(1, -16, 0, 28), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), Text = "🥚 Conteúdo do ovo", StrokeThickness = 3, Parent = eggHead })
+	label({ Size = UDim2.new(1, -16, 0, 20), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), Text = "Conteúdo do ovo", StrokeThickness = 2.5, Parent = eggHead })
 	local eggIconBox = new("Frame", {
-		Size = UDim2.fromOffset(64, 64),
-		Position = UDim2.fromOffset(12, 54),
+		Size = UDim2.fromOffset(46, 46),
+		Position = UDim2.fromOffset(10, 40),
 		BackgroundColor3 = Color3.fromRGB(190, 220, 255),
 		Parent = eggPanel,
-	}, { corner(14), border(3) })
+	}, { corner(12), border(2.5) })
 	refs.eggPanelIcon = eggIconBox
-	refs.eggPanelTier = label({ Size = UDim2.new(1, -96, 0, 32), Position = UDim2.fromOffset(86, 54), Text = "", TextXAlignment = Enum.TextXAlignment.Left, StrokeThickness = 3, Parent = eggPanel })
-	refs.eggPanelName = label({ Size = UDim2.new(1, -96, 0, 22), Position = UDim2.fromOffset(86, 88), Text = "", TextColor3 = Color3.fromRGB(220, 220, 255), TextXAlignment = Enum.TextXAlignment.Left, StrokeThickness = 2.5, Parent = eggPanel })
-	local _, setEggBar = Widgets.progressBar({ Size = UDim2.new(1, -24, 0, 30), Position = UDim2.fromOffset(12, 126), Color = GREEN, Radius = 14, Parent = eggPanel })
+	refs.eggPanelTier = label({ Size = UDim2.new(1, -70, 0, 22), Position = UDim2.fromOffset(62, 40), Text = "", TextXAlignment = Enum.TextXAlignment.Left, StrokeThickness = 2.5, Parent = eggPanel })
+	refs.eggPanelName = label({ Size = UDim2.new(1, -70, 0, 16), Position = UDim2.fromOffset(62, 64), Text = "", TextColor3 = Color3.fromRGB(220, 220, 255), TextXAlignment = Enum.TextXAlignment.Left, StrokeThickness = 2, Parent = eggPanel })
+	local _, setEggBar = Widgets.progressBar({ Size = UDim2.new(1, -20, 0, 22), Position = UDim2.fromOffset(10, 92), Color = GREEN, Radius = 10, BorderThickness = 2.5, Parent = eggPanel })
 	refs.setEggPanelBar = setEggBar
-	refs.eggPanelLuck = label({ Size = UDim2.new(1, -24, 0, 20), Position = UDim2.fromOffset(12, 160), Text = "", TextColor3 = Color3.fromRGB(150, 255, 140), StrokeThickness = 2.5, Parent = eggPanel })
+	refs.eggPanelLuck = label({ Size = UDim2.new(1, -20, 0, 15), Position = UDim2.fromOffset(10, 117), Text = "", TextColor3 = Color3.fromRGB(150, 255, 140), StrokeThickness = 2, Parent = eggPanel })
 	local odds = new("Frame", {
 		Name = "Odds",
-		Size = UDim2.new(1, -24, 0, 170),
-		Position = UDim2.fromOffset(12, 184),
+		Size = UDim2.new(1, -20, 0, 154),
+		Position = UDim2.fromOffset(10, 136),
 		BackgroundColor3 = Color3.fromRGB(20, 18, 40),
 		BackgroundTransparency = 0.35,
 		Parent = eggPanel,
 	}, {
-		corner(12),
-		new("UIListLayout", { Padding = UDim.new(0, 1), SortOrder = Enum.SortOrder.LayoutOrder }),
-		new("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }),
+		corner(10),
+		new("UIListLayout", { Padding = UDim.new(0, 0), SortOrder = Enum.SortOrder.LayoutOrder }),
+		new("UIPadding", { PaddingTop = UDim.new(0, 3), PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }),
 	})
 	refs.eggOdds = odds
-	local collect = button({ Name = "Collect", Text = "Recolher ovo", Icon = "🧺", Color = GREEN, Size = UDim2.new(1, -24, 0, 50), Position = UDim2.new(0.5, 0, 1, -10), AnchorPoint = Vector2.new(0.5, 1), Parent = eggPanel })
-	collect.MouseButton1Click:Connect(function()
+	-- linha compacta "Melhorar ninho": Nível N > N+1 • A > B XP/s • [$custo]
+	local nestRow = new("Frame", {
+		Name = "NestUpgrade",
+		Size = UDim2.new(1, -20, 0, 44),
+		Position = UDim2.fromOffset(10, 296),
+		BackgroundColor3 = Color3.fromRGB(25, 30, 70),
+		BackgroundTransparency = 0.2,
+		Parent = eggPanel,
+	}, { corner(10), border(2) })
+	refs.nestUpLevel = label({ Size = UDim2.new(0.6, -6, 0, 18), Position = UDim2.fromOffset(6, 4), Text = "", TextColor3 = Color3.fromRGB(130, 255, 120), TextXAlignment = Enum.TextXAlignment.Left, StrokeThickness = 2, Parent = nestRow })
+	refs.nestUpRate = label({ Size = UDim2.new(0.6, -6, 0, 15), Position = UDim2.fromOffset(6, 24), Text = "", TextColor3 = Color3.fromRGB(200, 220, 255), TextXAlignment = Enum.TextXAlignment.Left, StrokeThickness = 2, Parent = nestRow })
+	local nestUp = button({ Name = "UpgradeNest", Text = "", Color = GREEN, Size = UDim2.new(0.4, -4, 1, -8), Position = UDim2.new(1, -4, 0.5, 0), AnchorPoint = Vector2.new(1, 0.5), Radius = 8, BorderThickness = 2.5, StrokeThickness = 2, Parent = nestRow })
+	nestUp.MouseButton1Click:Connect(function()
 		local st = nestState()
-		if st and st.points <= 0 then
-			UI.Toast("Alimente o ovo com frutas antes de recolher! 🍎", Color3.fromRGB(255, 200, 120))
+		if st and st.nestNextCost == nil then
 			return
 		end
+		action("UpgradeNest")
+	end)
+	refs.nestRow = nestRow
+	refs.nestUpButton = nestUp
+	local collect = button({ Name = "Collect", Text = "Pegar ovo", Icon = "🧺", Color = GREEN, Size = UDim2.new(1, -20, 0, 38), Position = UDim2.new(0.5, 0, 1, -8), AnchorPoint = Vector2.new(0.5, 1), Radius = 10, Parent = eggPanel })
+	collect.MouseButton1Click:Connect(function()
 		action("CollectEgg")
 	end)
 	refs.eggCollect = collect
@@ -13332,7 +13624,7 @@ function UI.PlayHatch(petKey, isNew, eggIndex)
 	local flash = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 60, Parent = overlay })
 	TweenService:Create(flash, TweenInfo.new(0.6), { BackgroundTransparency = 1 }):Play()
 
-	local rarity = Config.Rarities[def.rarity]
+	local rarity = { color = rarityColor(def.rarity) }
 	local rays = new("Frame", {
 		Size = UDim2.fromOffset(420, 420),
 		Position = UDim2.fromScale(0.5, 0.5),
@@ -13352,7 +13644,7 @@ function UI.PlayHatch(petKey, isNew, eggIndex)
 	end)
 
 	label({ Size = UDim2.fromOffset(600, 56), Position = UDim2.new(0.5, 0, 0.45, 180), AnchorPoint = Vector2.new(0.5, 0), Text = def.name, StrokeThickness = 3, ZIndex = 55, Parent = overlay })
-	label({ Size = UDim2.fromOffset(600, 36), Position = UDim2.new(0.5, 0, 0.45, 236), AnchorPoint = Vector2.new(0.5, 0), Text = def.rarity .. " • " .. Format.Percent(def.chance) .. " • $" .. Format.Short(def.cps) .. "/s", TextColor3 = rarity.color, ZIndex = 55, Parent = overlay })
+	label({ Size = UDim2.fromOffset(600, 36), Position = UDim2.new(0.5, 0, 0.45, 236), AnchorPoint = Vector2.new(0.5, 0), Text = rarityName(def.rarity) .. (tonumber(def.chance) and (" • " .. pctFine(def.chance)) or "") .. " • $" .. Format.Short(tonumber(def.cps) or 0) .. "/s", TextColor3 = rarity.color, ZIndex = 55, Parent = overlay })
 	if isNew then
 		label({ Size = UDim2.fromOffset(220, 46), Position = UDim2.new(0.5, 0, 0.45, -200), AnchorPoint = Vector2.new(0.5, 0), Text = "✨ NOVO! ✨", TextColor3 = Color3.fromRGB(255, 230, 80), ZIndex = 55, Parent = overlay })
 	end
@@ -13561,23 +13853,40 @@ local function refreshEggPanel()
 	if not st then
 		refs.eggPanelTier.Text = "Ovo"
 		refs.eggPanelName.Text = ""
-		refs.setEggPanelBar(0, "Alimente com frutas!", GREEN)
+		refs.setEggPanelBar(0, "Traga frutas!", GREEN)
 		refs.eggPanelLuck.Text = ""
+		refs.nestRow.Visible = false
 		return
 	end
-	local color = tierColor(st.tier)
-	refs.eggPanelTier.Text = tierName(st.tier)
+	local color = levelColor(st.level, st.maxLevel)
+	refs.eggPanelTier.Text = ("Lv %d/%d"):format(st.level, st.maxLevel)
 	refs.eggPanelTier.TextColor3 = color
-	refs.eggPanelName.Text = (st.eggDef and st.eggDef.name or "Ovo") .. ("  •  %s pts"):format(Format.Short(st.points))
-	if st.nextPoints and st.nextPoints > st.curPoints then
-		local ratio = (st.points - st.curPoints) / (st.nextPoints - st.curPoints)
-		local nextName = tierName(st.tier + 1)
-		refs.setEggPanelBar(ratio, ("%s / %s ➜ %s"):format(Format.Short(st.points), Format.Short(st.nextPoints), nextName), tierColor(st.tier + 1))
+	refs.eggPanelName.Text = (st.eggDef and st.eggDef.name) or "Ovo"
+	if nestIsMax(st) then
+		refs.setEggPanelBar(1, "MÁX", color)
 	else
-		refs.setEggPanelBar(1, "⭐ Nível máximo! Frutas dão sorte", color)
+		local xp = nestXpNow(st)
+		refs.setEggPanelBar(xp / st.need, ("%s / %s XP"):format(Format.Short(xp), Format.Short(st.need)), levelColor(st.level + 1, st.maxLevel))
 	end
-	refs.eggPanelLuck.Text = st.luck > 0 and ("🍀 Sorte +%s"):format(Format.Short(st.luck)) or "🍎 Mais frutas = ovo mais raro!"
-	Widgets.setButtonColor(refs.eggCollect, st.points > 0 and GREEN or GRAY)
+	refs.eggPanelLuck.Text = st.xpPerSec > 0 and ("+%s XP/s"):format(Format.Short(st.xpPerSec)) or "Frutas dão XP ao ovo"
+
+	-- melhoria do ninho
+	local nl = st.nestLevel
+	refs.nestRow.Visible = nl ~= nil
+	if nl then
+		local maxed = st.nestNextCost == nil or (st.nestMaxLevel ~= nil and nl >= st.nestMaxLevel)
+		if maxed then
+			refs.nestUpLevel.Text = ("Ninho Nível %d"):format(nl)
+			refs.nestUpRate.Text = ("%s XP/s"):format(Format.Short(st.xpPerSec))
+			refs.nestUpButton.Label.Text = "MÁX"
+			Widgets.setButtonColor(refs.nestUpButton, GRAY)
+		else
+			refs.nestUpLevel.Text = ("Nível %d > %d"):format(nl, nl + 1)
+			refs.nestUpRate.Text = ("%s > %s XP/s"):format(Format.Short(st.xpPerSec), Format.Short(st.nextXpPerSec or st.xpPerSec))
+			refs.nestUpButton.Label.Text = "$" .. Format.Short(st.nestNextCost)
+			Widgets.setButtonColor(refs.nestUpButton, ((data and tonumber(data.Coins)) or 0) >= st.nestNextCost and GREEN or GRAY)
+		end
+	end
 
 	local iconKey = tostring(st.egg)
 	if iconKey ~= lastEggIconKey then
@@ -13587,23 +13896,24 @@ local function refreshEggPanel()
 	end
 	refs.eggPanelIcon.BackgroundColor3 = color:Lerp(Color3.new(1, 1, 1), 0.4)
 
-	-- a lista de chances só é refeita quando muda o ovo, o nível ou a sorte
-	local oddsKey = ("%s|%d|%s"):format(tostring(st.egg), st.tier, tostring(math.floor(st.luck * 100)))
+	-- a lista de chances só é refeita quando muda o ovo ou o nível
+	local oddsKey = ("%s|%d|%d"):format(tostring(st.egg), st.level, type(st.odds) == "table" and #st.odds or 0)
 	if oddsKey == lastOddsKey then
 		return
 	end
 	lastOddsKey = oddsKey
 	clear(refs.eggOdds)
-	local odds = eggOdds(st.egg, st.tier, st.luck, st.odds)
-	local rowH = math.clamp(math.floor(160 / math.max(1, #odds)), 16, 26)
+	local odds = eggOdds(st.egg, st.level, st.luck, st.odds)
+	local rowH = math.clamp(math.floor(150 / math.max(1, #odds)), 14, 22)
 	for i, e in ipairs(odds) do
 		local row = new("Frame", { Size = UDim2.new(1, 0, 0, rowH), BackgroundTransparency = 1, LayoutOrder = i, Parent = refs.eggOdds })
-		local name = e.rarity
+		local name = rarityName(e.rarity)
 		if e.pet and Config.Pets[e.pet] then
 			name = Config.Pets[e.pet].name
 		end
-		label({ Size = UDim2.new(0.62, 0, 1, -2), Text = name, TextColor3 = rarityColor(e.rarity), TextXAlignment = Enum.TextXAlignment.Left, StrokeThickness = 2, Parent = row })
-		label({ Size = UDim2.new(0.38, 0, 1, -2), Position = UDim2.fromScale(0.62, 0), Text = Format.Percent(e.chance), TextColor3 = rarityColor(e.rarity), TextXAlignment = Enum.TextXAlignment.Right, StrokeThickness = 2, Parent = row })
+		local c = rarityColor(e.rarity)
+		label({ Size = UDim2.new(0.6, 0, 1, -2), Text = name, TextColor3 = c, TextXAlignment = Enum.TextXAlignment.Left, StrokeThickness = 1.5, Parent = row })
+		label({ Size = UDim2.new(0.4, 0, 1, -2), Position = UDim2.fromScale(0.6, 0), Text = pctFine(e.chance), TextColor3 = c, TextXAlignment = Enum.TextXAlignment.Right, StrokeThickness = 1.5, Parent = row })
 	end
 end
 
@@ -13765,6 +14075,32 @@ local function stumpPlot(stump)
 	return (node and node.Parent == folder) and node or nil
 end
 
+-- Barra de baixo: "Lv X • xp/need" do ovo no ninho (o XP sobe sozinho com o XP/s).
+local lastEggBarText = nil
+local function refreshEggBar(nest)
+	nest = nest or nestState()
+	if not nest or not refs.eggClip then
+		return
+	end
+	local ratio, text
+	if nestIsMax(nest) then
+		ratio = 1
+		text = ("Lv %d • MÁX"):format(nest.level)
+	else
+		local xp = nestXpNow(nest)
+		ratio = math.clamp(xp / nest.need, 0, 1)
+		text = ("Lv %d • %s/%s"):format(nest.level, Format.Short(xp), Format.Short(nest.need))
+	end
+	if text == lastEggBarText then
+		return
+	end
+	lastEggBarText = text
+	TweenService:Create(refs.eggClip, TweenInfo.new(0.35, Enum.EasingStyle.Quad), { Size = UDim2.fromScale(ratio, 1) }):Play()
+	refs.eggGradient.Color = Widgets.shade(levelColor(nest.level + (ratio < 1 and 1 or 0), nest.maxLevel))
+	refs.eggIcon.Text = "🥚"
+	refs.eggText.Text = text
+end
+
 -- Instrução do topo: muda conforme o que o jogador deve fazer agora.
 local function refreshBanner()
 	if not refs.banner then
@@ -13775,52 +14111,48 @@ local function refreshBanner()
 	local eggReady = data and not newEggs and type(data.Growth) == "number" and type(data.EggRequired) == "number" and data.Growth >= data.EggRequired
 	local text, color, sub
 	if newEggs and not carrying and anyIncubatorReady() then
-		text, color = "UM OVO ESTÁ PRONTO PARA CHOCAR!", Color3.fromRGB(150, 255, 120)
-		sub = "Vá ao cercado 🏡 e toque na chocadeira"
+		text, color = "OVO PRONTO NO CERCADO!", Color3.fromRGB(150, 255, 120)
 	elseif newEggs and not carrying and inBase and #eggInv() > 0 and freeIncubators() > 0 then
-		text, color = "COLOQUE SEU OVO NA CHOCADEIRA!", Color3.fromRGB(255, 220, 120)
-		sub = "As chocadeiras ficam no cercado 🏡 da sua base"
+		text, color = "PONHA O OVO NA CHOCADEIRA", Color3.fromRGB(255, 220, 120)
 	elseif eggReady then
-		text, color = "SEU OVO ESTÁ PRONTO! VOLTE AO NINHO!", Color3.fromRGB(150, 255, 120)
-		if carrying then
-			sub = "ou venda a fruta no 💰 mercado"
-		end
+		text, color = "OVO PRONTO! VOLTE AO NINHO", Color3.fromRGB(150, 255, 120)
 	elseif carrying then
 		local name, value = string.match(carrying, "^(.-)|(.*)$")
-		text, color = "LEVE A FRUTA ATÉ O SEU NINHO!", Color3.new(1, 1, 1)
-		sub = ("🍎 %s  (+%s)"):format(name or carrying, value or "?")
+		text, color = "LEVE A FRUTA AO NINHO", Color3.new(1, 1, 1)
+		sub = ("🍎 %s  +%s XP"):format(name or carrying, value or "?")
 	else
 		local zoneIndex, req, sreq = nextLockedZone()
 		local trainSt, treadSt = trackState(TRACKS.train), trackState(TRACKS.tread)
 		-- aviso de melhoria grátis só no servidor antigo (agora as melhorias custam moedas)
 		if inBase and trainSt.cost == nil and trainSt.ready and not trainSt.maxed then
-			text, color = "MELHORE SEU TREINO DE GRAÇA!", Color3.fromRGB(120, 255, 100)
-			sub = "Vá até a placa do tronco e toque em Melhorar ⬆️"
+			text, color = "MELHORE O TREINO GRÁTIS", Color3.fromRGB(120, 255, 100)
 		elseif inBase and treadSt.cost == nil and treadSt.ready and not treadSt.maxed then
-			text, color = "MELHORE SUA ESTEIRA DE GRAÇA!", Color3.fromRGB(120, 255, 100)
-			sub = "Vá até a placa da esteira e toque em Melhorar ⬆️"
+			text, color = "MELHORE A ESTEIRA GRÁTIS", Color3.fromRGB(120, 255, 100)
 		elseif zoneIndex and inBase then
 			local zoneName = Config.Zones[zoneIndex].name
 			if getStrength() < (req or 0) then
-				text, color = "TREINE SUA FORÇA NO TRONCO!", Color3.fromRGB(255, 175, 60)
+				text, color = "TREINE NO TRONCO", Color3.fromRGB(255, 175, 60)
 			else
-				text, color = "CORRA NA ESTEIRA PARA GANHAR VELOCIDADE!", Color3.fromRGB(120, 220, 255)
+				text, color = "CORRA NA ESTEIRA", Color3.fromRGB(120, 220, 255)
 			end
 			sub = ("💪 %s / %s"):format(Format.Short(getStrength()), Format.Short(req or 0))
 			if sreq and sreq > 0 then
 				sub ..= ("   ⚡ %s / %s"):format(Format.Short(getSpeed()), Format.Short(sreq))
 			end
-			sub ..= " para liberar " .. zoneName
+			sub ..= "  ➜ " .. zoneName
 		else
-			text = isTouch and "TOQUE E SEGURE PARA CORTAR A ÁRVORE!" or "SEGURE O CLIQUE PARA CORTAR A ÁRVORE!"
-			color = Color3.new(1, 1, 1)
+			-- dica básica só para quem ainda não tem pets (menos texto na tela)
+			if not (data and type(data.Pets) == "table" and next(data.Pets) ~= nil) then
+				text = isTouch and "SEGURE PARA CORTAR" or "SEGURE O CLIQUE PARA CORTAR"
+				color = Color3.new(1, 1, 1)
+			end
 		end
 	end
 	-- durante a perseguição do chefe o aviso dele (BossClient) ocupa o topo
 	local chased = player:GetAttribute("ChasedBy") ~= nil
-	refs.banner.Text = text
-	refs.banner.TextColor3 = color
-	refs.banner.Visible = not chased
+	refs.banner.Text = text or ""
+	refs.banner.TextColor3 = color or Color3.new(1, 1, 1)
+	refs.banner.Visible = text ~= nil and not chased
 	refs.subBanner.Text = sub or ""
 	refs.subBanner.Visible = sub ~= nil and not chased
 	refs.home.Visible = not chased
@@ -13828,6 +14160,7 @@ end
 
 function UI.Update(newData)
 	data = newData
+	nestSnapAt = os.clock()
 	giftReadyAt = os.clock() + (data.GiftReadyIn or 0)
 	-- recompensa diária: cronômetro local até o próximo resgate
 	local daily = dailyInfo()
@@ -13855,19 +14188,7 @@ function UI.Update(newData)
 	readIncubators()
 	local nest = nestState()
 	if nest then
-		-- barra de baixo: nível de raridade do ovo no ninho (sem limite de frutas)
-		local ratio, text
-		if nest.nextPoints and nest.nextPoints > nest.curPoints then
-			ratio = math.clamp((nest.points - nest.curPoints) / (nest.nextPoints - nest.curPoints), 0, 1)
-			text = ("%s  %s / %s"):format(tierName(nest.tier), Format.Short(nest.points), Format.Short(nest.nextPoints))
-		else
-			ratio = 1
-			text = ("%s MÁX  🍀 +%s"):format(tierName(nest.tier), Format.Short(nest.luck))
-		end
-		TweenService:Create(refs.eggClip, TweenInfo.new(0.35, Enum.EasingStyle.Quad), { Size = UDim2.fromScale(ratio, 1) }):Play()
-		refs.eggGradient.Color = Widgets.shade(tierColor(nest.tier + (ratio < 1 and 1 or 0)))
-		refs.eggIcon.Text = "🥚"
-		refs.eggText.Text = text
+		refreshEggBar(nest)
 	elseif type(data.Growth) == "number" and type(data.EggRequired) == "number" then
 		local egg = Config.Eggs[data.Egg] or Config.Eggs[1]
 		local ratio = math.clamp(data.Growth / math.max(1, data.EggRequired), 0, 1)
@@ -13911,7 +14232,7 @@ function UI.Init()
 		local camera = Workspace.CurrentCamera
 		if camera then
 			local size = camera.ViewportSize
-			uiScale.Scale = math.clamp(math.min(size.X / 1100, size.Y / 720), 0.55, 1.15)
+			uiScale.Scale = math.clamp(math.min(size.X / 1100, size.Y / 720) * 0.8, 0.48, 0.95)
 		end
 		-- a barra do ovo fica sempre ~76px reais acima da barra de itens do Roblox (que não escala)
 		local eggOffset = math.max(86, 78 / uiScale.Scale)
@@ -14066,6 +14387,10 @@ function UI.Init()
 			popVisible(refs.penCard, penVisible, refreshPenCard)
 			refreshPenCard() -- cronômetros das chocadeiras
 			popVisible(refs.eggPanel, data ~= nil and nearNest and type(data.NestEgg) == "table" and currentPanel == nil, refreshEggPanel)
+			if data ~= nil and type(data.NestEgg) == "table" then
+				refreshEggBar() -- XP/s sobe sozinho entre snapshots
+				refreshEggPanel()
+			end
 			if anyIncubatorReady() ~= lastIncReady then
 				lastIncReady = anyIncubatorReady()
 				refreshBanner()

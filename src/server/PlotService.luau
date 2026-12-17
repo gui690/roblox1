@@ -1,18 +1,17 @@
 --!nocheck
--- Ninhos: cada jogador ganha um terreno grande cercado (grama, cerca de madeira
--- com trilhos verdes, caminhos de tijolo) com o ninho do ovo (piso de azulejos +
--- auréola amarela), o Tronco de Treino num círculo de terra, a Esteira e o
--- CERCADO DOS PETS (chocadeiras + área onde os pets ficam farmando dinheiro).
+-- Ninhos: cada jogador ganha um terreno grande cercado. Layout (como a referência):
+--   FRENTE: arco de pedra com a placa do dono (portão) virado para a praça
+--   MEIO:   Esteira (esquerda) | pedestal com o ovo do ninho + placa "Melhorar" | Tronco de Treino (direita)
+--   FUNDO:  cercado grande dos pets (gramado onde eles passeiam) com as chocadeiras na frente dele;
+--           placa do cercado com prompt para expandir (moedas).
 --
--- Layout local de cada terreno (Config.PlotSize = 92, -Z local = entrada virada para a praça):
---   entrada (portão + arco com a placa do dono) em z = -45.5
---   caminho principal x -3.5..3.5 da entrada até o ninho
---   ninho do ovo centrado em (0, -8)            (piso 18x18, botão "Recolher" em (0, -21))
---   Tronco de Treino em (28, -28)               (círculo de terra, placa atrás em (28, -21.6))
---   Esteira centrada em (-28, -26)              (cinta 6x1x14 ao longo de Z, painel em +Z)
---   Cercado dos pets x -41..41, z 6..43         (portão no meio da frente)
---     fileira de chocadeiras em z = 12 (x = ±8, ±20, ±32; slot 1 = -8, 2 = 8, ...)
---     PenFloor (onde os pets passeiam) x -39..39, z 19..42
+-- Layout local (Config.PlotSize = 92, -Z local = entrada virada para a praça):
+--   entrada em z = -45.5; caminho principal x -3.5..3.5
+--   ninho do ovo em (0, -27)  (pedestal; placa Melhorar em (14, -27); botão Recolher em (-14, -27))
+--   Esteira em (-31, -30), Tronco de Treino em (31, -30)
+--   Cercado x -43..43, z -12..44 (portão no meio da frente)
+--     chocadeiras em z = -6 (x = ±9, ±17.5, ±26, ±34.5; corredor livre no meio)
+--     PenFloor (onde os pets passeiam) de z ≈ 0.5 até 43
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -35,16 +34,16 @@ local lastTouchFeed = {} -- [Player] = os.clock() (Touched dispara várias vezes
 local trainingStumps = {} -- [Model] = plot
 
 -- posições locais (relativas ao CFrame base do terreno)
-local STUMP_POS = Vector3.new(28, 0, -28)
-local TREAD_POS = Vector3.new(-28, 0, -26)
-local NEST_POS = Vector3.new(0, 0, -8)
-local PEN_MIN_X, PEN_MAX_X = -41, 41
-local PEN_MIN_Z, PEN_MAX_Z = 6, 43
+local STUMP_POS = Vector3.new(31, 0, -30)
+local TREAD_POS = Vector3.new(-31, 0, -30)
+local NEST_POS = Vector3.new(0, 0, -27)
+local PEN_MIN_X, PEN_MAX_X = -43, 43
+local PEN_MIN_Z, PEN_MAX_Z = -12, 44
 local PEN_GATE = 4 -- metade da largura do portão do cercado
-local INC_ROW_Z = 12 -- primeira fileira de chocadeiras
-local INC_ROW_STEP = 10
-local INC_X = { -8, 8, -20, 20, -32, 32 } -- ordem dos slots (do meio para as pontas)
-local INC_PAD = 8
+local INC_ROW_Z = -6 -- primeira fileira de chocadeiras
+local INC_ROW_STEP = 9
+local INC_X = { -9, 9, -17.5, 17.5, -26, 26, -34.5, 34.5 } -- ordem dos slots (do meio para as pontas)
+local INC_PAD = 7
 local GROUND = 0.6 -- topo da grama do terreno
 local GATE = 5 -- metade da largura do portão
 local BELT_SPEED = 10 -- studs/s que a esteira empurra para trás
@@ -128,6 +127,37 @@ local function label(parent, name, size, position, color, stroke)
 	s.Thickness = stroke or 2.5
 	s.Parent = l
 	return l
+end
+
+-- placas do terreno: só aparecem de perto e com letra menor (menos poluição visual)
+local function compactBoard(board, distance, maxText)
+	for _, gui in ipairs(board:GetChildren()) do
+		if gui:IsA("SurfaceGui") then
+			gui.MaxDistance = distance or 40
+			local lbl = gui:FindFirstChildOfClass("TextLabel")
+			if lbl and not lbl:FindFirstChildOfClass("UITextSizeConstraint") then
+				local c = Instance.new("UITextSizeConstraint")
+				c.MaxTextSize = maxText or 30
+				c.Parent = lbl
+			end
+		end
+	end
+end
+
+-- EggModels (outro módulo): carregado sob demanda e protegido por pcall
+local eggModelsMod
+local function eggModels()
+	if eggModelsMod == nil then
+		eggModelsMod = false
+		local m = Shared:FindFirstChild("EggModels")
+		if m then
+			local ok, mod = pcall(require, m)
+			if ok and type(mod) == "table" and type(mod.Build) == "function" then
+				eggModelsMod = mod
+			end
+		end
+	end
+	return eggModelsMod or nil
 end
 
 ----------------------------------------------------------------------
@@ -332,6 +362,7 @@ end
 
 -- placa com texto (RichText ligado; o texto vem só do jogo, nunca do jogador)
 local function richBoard(board)
+	compactBoard(board, 40, 30)
 	for _, gui in ipairs(board:GetChildren()) do
 		if gui:IsA("SurfaceGui") then
 			local lbl = gui:FindFirstChildOfClass("TextLabel")
@@ -490,6 +521,7 @@ local function buildTreadmill(model, index, base)
 	Block(tm, "Console", Vector3.new(BELT_SIZE.X + 0.8, 1.6, 1.2), consoleCF, METAL, Enum.Material.SmoothPlastic)
 	local screen = deco(tm, "Screen", Vector3.new(4.6, 1.1, 0.1), consoleCF * CFrame.new(0, 0, -0.62), Color3.fromRGB(20, 40, 90), Enum.Material.SmoothPlastic)
 	S.Map.SurfaceText(screen, "⚡ CORRA! ⚡", Color3.fromRGB(20, 45, 110), Color3.fromRGB(120, 240, 255))
+	compactBoard(screen, 30)
 	for k = -1, 1 do
 		deco(tm, "Light", Vector3.new(0.3, 0.3, 0.1), consoleCF * CFrame.new(2.75, 0.35 - (k + 1) * 0.35, -0.62), (k == 1) and Color3.fromRGB(255, 80, 80) or Color3.fromRGB(90, 255, 120), Enum.Material.Neon)
 	end
@@ -590,6 +622,7 @@ local function mailbox(model, cf)
 	deco(m, "Flag", Vector3.new(0.15, 1, 0.6), cf * CFrame.new(0.9, 4.6, 0.4), Color3.fromRGB(255, 210, 50), Enum.Material.SmoothPlastic)
 	local plate = deco(m, "NamePlate", Vector3.new(3.2, 0.9, 0.15), cf * CFrame.new(0, 2.4, -0.35), WHITE, Enum.Material.SmoothPlastic)
 	S.Map.SurfaceText(plate, "—", Color3.fromRGB(110, 75, 45))
+	compactBoard(plate, 30)
 	m.Parent = model
 	return plate
 end
@@ -641,15 +674,16 @@ local function buildIncubator(parent, index, slot, cf)
 
 	-- placa azul de "Desbloquear" (só aparece trancada)
 	local lockPost = deco(m, "LockPost", Vector3.new(0.4, 2.2, 0.4), cf * CFrame.new(0, 1.1, -2.6), POST_DARK, Enum.Material.WoodPlanks)
-	local lockBoard = deco(m, "LockBoard", Vector3.new(5.6, 2.2, 0.3), cf * CFrame.new(0, 2.6, -2.6) * CFrame.Angles(math.rad(-15), 0, 0), LOCK_BLUE, Enum.Material.SmoothPlastic)
-	S.Map.SurfaceText(lockBoard, "🔒 Desbloquear", LOCK_BLUE)
+	local lockBoard = deco(m, "LockBoard", Vector3.new(5, 2, 0.3), cf * CFrame.new(0, 2.5, -2.6) * CFrame.Angles(math.rad(-15), 0, 0), LOCK_BLUE, Enum.Material.SmoothPlastic)
+	S.Map.SurfaceText(lockBoard, "🔒", LOCK_BLUE)
 	richBoard(lockBoard)
+	compactBoard(lockBoard, 25)
 
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "IncGui"
-	gui.Size = UDim2.fromOffset(150, 52)
-	gui.StudsOffsetWorldSpace = Vector3.new(0, 6.2, 0)
-	gui.MaxDistance = 55
+	gui.Size = UDim2.fromOffset(110, 34)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, 5.4, 0)
+	gui.MaxDistance = 25
 	gui.LightInfluence = 0
 	gui.Parent = pad
 	label(gui, "Title", UDim2.fromScale(1, 0.45), UDim2.fromScale(0, 0), Color3.new(1, 1, 1), 2)
@@ -724,6 +758,9 @@ local function buildPen(model, index, L, fenceRun)
 	local penSign = Block(pen, "PenSign", Vector3.new(PEN_GATE * 2 + 6, 3.4, 0.5), L(0, GROUND + 9.4, PEN_MIN_Z), Color3.fromRGB(60, 140, 220))
 	S.Map.SurfaceText(penSign, "🐾 Cercado", Color3.fromRGB(60, 140, 220))
 	richBoard(penSign)
+	compactBoard(penSign, 45, 34)
+	local penUpgrade = newPrompt(penSign, "PenUpgradePrompt", "Expandir cercado", "", Enum.KeyCode.F, 14)
+	penUpgrade.HoldDuration = 0.3
 	deco(pen, "PenSignTrim", Vector3.new(PEN_GATE * 2 + 6.6, 0.45, 0.9), L(0, GROUND + 11.3, PEN_MIN_Z), PEN_RAIL, Enum.Material.SmoothPlastic)
 
 	-- casinha dos pets e bebedouro (fora da área onde eles andam)
@@ -750,7 +787,7 @@ local function buildPen(model, index, L, fenceRun)
 
 	pen.PrimaryPart = penFloor
 	pen.Parent = model
-	return pen, penFloor, incubators, penSign, petsFolder
+	return pen, penFloor, incubators, penSign, petsFolder, penUpgrade
 end
 
 ----------------------------------------------------------------------
@@ -769,41 +806,29 @@ local function buildNest(model, L)
 		end
 	end
 
-	-- auréola amarela brilhante em volta do ovo
-	local HALO_R = 6.2
-	local SEG = 12
-	for i = 0, SEG - 1 do
-		local a = (i / SEG) * math.pi * 2
-		local seg = deco(model, "Halo", Vector3.new(2 * math.pi * HALO_R / SEG + 0.2, 0.35, 0.5), nestCF * CFrame.new(math.cos(a) * HALO_R, 2.4, math.sin(a) * HALO_R) * CFrame.Angles(0, -a + math.pi / 2, 0), HALO, Enum.Material.Neon)
-		seg.Transparency = 0.1
-		if i == 0 then
-			local light = Instance.new("PointLight")
-			light.Color = HALO
-			light.Range = 14
-			light.Brightness = 1
-			light.Parent = seg
-		end
-	end
-	local glow = deco(model, "HaloGlow", Vector3.new(0.1, HALO_R * 2, HALO_R * 2), nestCF * CFrame.new(0, 0.5, 0) * CFrame.Angles(0, 0, math.rad(90)), HALO, Enum.Material.Neon)
-	glow.Shape = Enum.PartType.Cylinder
-	glow.Transparency = 0.8
-
-	-- pedestal + almofada de palha + galhos
-	local pedestal = Block(model, "Pedestal", Vector3.new(0.6, 9, 9), nestCF * CFrame.new(0, 0.65, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(120, 124, 138), Enum.Material.Slate)
+	-- pedestal redondo (base escura + aro amarelo + tampo claro)
+	local ROT = CFrame.Angles(0, 0, math.rad(90))
+	local PED_H = 2.2
+	local base = Block(model, "PedestalBase", Vector3.new(0.8, 10, 10), nestCF * CFrame.new(0, 0.85, 0) * ROT, Color3.fromRGB(70, 72, 84), Enum.Material.SmoothPlastic)
+	base.Shape = Enum.PartType.Cylinder
+	local pedestal = Block(model, "Pedestal", Vector3.new(PED_H, 8.6, 8.6), nestCF * CFrame.new(0, 0.45 + PED_H / 2, 0) * ROT, Color3.fromRGB(235, 238, 245), Enum.Material.SmoothPlastic)
 	pedestal.Shape = Enum.PartType.Cylinder
-	local straw = Block(model, "Straw", Vector3.new(1.2, 7, 7), nestCF * CFrame.new(0, 0.6, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(235, 200, 110), Enum.Material.Fabric)
-	straw.Shape = Enum.PartType.Cylinder
-	for i = 0, 5 do
-		local a = math.rad(i * 60)
-		deco(model, "Twig", Vector3.new(2.6, 1, 0.9), nestCF * CFrame.Angles(0, a, 0) * CFrame.new(0, 1.4, -3.5) * CFrame.Angles(0, 0, math.rad((i % 2 == 0) and 12 or -12)), Color3.fromRGB(140, 95, 55), Enum.Material.Wood)
-	end
+	local rim = deco(model, "PedestalRim", Vector3.new(0.5, 9, 9), nestCF * CFrame.new(0, 0.45 + PED_H - 0.4, 0) * ROT, HALO, Enum.Material.Neon)
+	rim.Shape = Enum.PartType.Cylinder
+	local light = Instance.new("PointLight")
+	light.Color = HALO
+	light.Range = 12
+	light.Brightness = 0.8
+	light.Parent = rim
+	local topY = 0.45 + PED_H
 
-	-- ovo
-	local egg = Block(model, "Egg", EGG_MIN, nestCF * CFrame.new(0, 1.2 + EGG_MIN.Y / 2, 0), Color3.fromRGB(245, 230, 200))
+	-- ovo: a peça "Egg" é a âncora (prompt, EggGui, partículas); o modelo do
+	-- EggModels fica soldado nela. Sem EggModels, a própria peça vira o ovo.
+	local egg = Block(model, "Egg", EGG_MIN, nestCF * CFrame.new(0, topY + EGG_MIN.Y / 2, 0), Color3.fromRGB(245, 230, 200))
 	local mesh = Instance.new("SpecialMesh")
 	mesh.MeshType = Enum.MeshType.Sphere
 	mesh.Parent = egg
-	egg:SetAttribute("BaseY", nestCF.Position.Y + 1.2)
+	egg:SetAttribute("BaseY", nestCF.Position.Y + topY)
 	local tierLight = Instance.new("PointLight")
 	tierLight.Name = "TierLight"
 	tierLight.Range = 10
@@ -812,13 +837,13 @@ local function buildNest(model, L)
 
 	local bill = Instance.new("BillboardGui")
 	bill.Name = "EggGui"
-	bill.Size = UDim2.fromOffset(190, 74)
-	bill.StudsOffsetWorldSpace = Vector3.new(0, 9, 0)
-	bill.MaxDistance = 70
+	bill.Size = UDim2.fromOffset(140, 50)
+	bill.StudsOffsetWorldSpace = Vector3.new(0, EGG_MIN.Y / 2 + 2.6, 0)
+	bill.MaxDistance = 40
 	bill.LightInfluence = 0
 	bill.Parent = egg
-	label(bill, "Title", UDim2.fromScale(1, 0.34), UDim2.fromScale(0, 0), Color3.new(1, 1, 1), 2.5).Text = "Ninho livre"
-	label(bill, "Tier", UDim2.fromScale(1, 0.3), UDim2.fromScale(0, 0.32), Color3.fromRGB(230, 230, 235), 2.5)
+	label(bill, "Title", UDim2.fromScale(1, 0.34), UDim2.fromScale(0, 0), Color3.new(1, 1, 1), 2).Text = "Ninho livre"
+	label(bill, "Tier", UDim2.fromScale(1, 0.28), UDim2.fromScale(0, 0.34), Color3.fromRGB(255, 225, 90), 2)
 	local barBack = Instance.new("Frame")
 	barBack.Name = "Bar"
 	barBack.Size = UDim2.fromScale(1, 0.34)
@@ -827,7 +852,7 @@ local function buildNest(model, L)
 	barBack.Parent = bill
 	Instance.new("UICorner").Parent = barBack
 	local bStroke = Instance.new("UIStroke")
-	bStroke.Thickness = 2.5
+	bStroke.Thickness = 2
 	bStroke.Parent = barBack
 	local fill = Instance.new("Frame")
 	fill.Name = "Fill"
@@ -853,18 +878,31 @@ local function buildNest(model, L)
 	burst.Parent = egg
 
 	-- área do ninho (encostar com fruta = alimentar)
-	Block(model, "FeedZone", Vector3.new(14, 6, 14), nestCF * CFrame.new(0, 3, 0), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, { Transparency = 1, CanCollide = false, CanQuery = false })
+	Block(model, "FeedZone", Vector3.new(16, 6, 16), nestCF * CFrame.new(0, 3, 0), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, { Transparency = 1, CanCollide = false, CanQuery = false })
 
-	-- botão verde "Recolher ovo" na frente do ninho
-	local btnCF = L(NEST_POS.X, GROUND, NEST_POS.Z - 13)
+	-- placa azul "Melhorar" ao lado do pedestal, virada para a entrada
+	local signCF = L(NEST_POS.X + 14, GROUND, NEST_POS.Z) * CFrame.Angles(0, math.rad(20), 0)
+	for _, sx in ipairs({ -1, 1 }) do
+		Block(model, "NestSignPost", Vector3.new(0.5, 4.4, 0.5), signCF * CFrame.new(sx * 3, 2.2, 0.2), POST_DARK, Enum.Material.WoodPlanks)
+	end
+	local nestSign = Block(model, "NestSign", Vector3.new(7, 3.8, 0.4), signCF * CFrame.new(0, 4.2, 0), SIGN_IDLE)
+	S.Map.SurfaceText(nestSign, "🥚 Ninho", SIGN_IDLE)
+	richBoard(nestSign)
+	compactBoard(nestSign, 35, 28)
+	local nestUpgrade = newPrompt(nestSign, "NestUpgradePrompt", "Melhorar ninho", "", Enum.KeyCode.F, 12)
+	nestUpgrade.HoldDuration = 0.3
+
+	-- botão verde "Recolher ovo" do outro lado do pedestal
+	local btnCF = L(NEST_POS.X - 14, GROUND, NEST_POS.Z) * CFrame.Angles(0, math.rad(-20), 0)
 	Block(model, "CollectBase", Vector3.new(4.4, 1.4, 3), btnCF * CFrame.new(0, 0.7, 0), Color3.fromRGB(70, 72, 84), Enum.Material.SmoothPlastic)
 	local button = Block(model, "CollectButton", Vector3.new(3.4, 0.5, 2.2), btnCF * CFrame.new(0, 1.6, 0), Color3.fromRGB(70, 210, 80), Enum.Material.Neon)
-	local collectSign = deco(model, "CollectSign", Vector3.new(6, 1.8, 0.3), btnCF * CFrame.new(0, 3.4, 1.1) * CFrame.Angles(math.rad(-20), 0, 0), Color3.fromRGB(50, 170, 70), Enum.Material.SmoothPlastic)
-	S.Map.SurfaceText(collectSign, "🥚 Recolher ovo", Color3.fromRGB(50, 170, 70))
+	local collectSign = deco(model, "CollectSign", Vector3.new(5, 1.4, 0.3), btnCF * CFrame.new(0, 3.2, 1.1) * CFrame.Angles(math.rad(-20), 0, 0), Color3.fromRGB(50, 170, 70), Enum.Material.SmoothPlastic)
+	S.Map.SurfaceText(collectSign, "🥚 Recolher", Color3.fromRGB(50, 170, 70))
+	compactBoard(collectSign, 30)
 	local collect = newPrompt(button, "CollectPrompt", "Recolher ovo", "Ninho", Enum.KeyCode.E, 10)
 	collect.HoldDuration = 0.5
 
-	return egg, bill, prompt, burst, collect
+	return egg, bill, prompt, burst, collect, nestSign, nestUpgrade
 end
 
 ----------------------------------------------------------------------
@@ -929,46 +967,46 @@ local function buildPlot(index, position)
 	fenceRun(model, -e, -e, -GATE, -e) -- frente (dois pedaços)
 	fenceRun(model, GATE, -e, e, -e)
 
-	-- arco de madeira no portão, com a placa do dono em cima
+	-- arco de pedra no portão (como a referência), com a placa do dono em cima
+	local ARCH = Color3.fromRGB(205, 205, 196)
+	local ARCH_DARK = Color3.fromRGB(165, 165, 158)
 	for _, sx in ipairs({ -1, 1 }) do
-		Block(model, "ArchPillar", Vector3.new(1.6, 11, 1.6), L(sx * GATE, GROUND + 5.5, -e), POST_DARK, Enum.Material.WoodPlanks)
-		deco(model, "ArchCap", Vector3.new(2, 1, 2), L(sx * GATE, GROUND + 16.4, -e), HALO, Enum.Material.Neon)
+		Block(model, "ArchBase", Vector3.new(3.6, 1.4, 3.6), L(sx * (GATE + 0.6), GROUND + 0.7, -e), ARCH_DARK, Enum.Material.Slate)
+		Block(model, "ArchPillar", Vector3.new(2.8, 10, 2.8), L(sx * (GATE + 0.6), GROUND + 6.4, -e), ARCH, Enum.Material.Slate)
+		deco(model, "ArchMoss", Vector3.new(2.9, 1.2, 2.9), L(sx * (GATE + 0.6), GROUND + 4, -e), Color3.fromRGB(90, 185, 70), Enum.Material.Grass)
 	end
-	Block(model, "ArchBeam", Vector3.new(GATE * 2 + 3, 1.2, 1.8), L(0, GROUND + 11.1, -e), POST, Enum.Material.WoodPlanks)
-	local board = Block(model, "Sign", Vector3.new(GATE * 2 + 5, 3.6, 0.6), L(0, GROUND + 13.6, -e), WHITE)
+	Block(model, "ArchBeam", Vector3.new(GATE * 2 + 5, 2.4, 3.2), L(0, GROUND + 12.6, -e), ARCH, Enum.Material.Slate)
+	deco(model, "ArchTop", Vector3.new(GATE * 2 + 3, 1, 2.4), L(0, GROUND + 14.3, -e), ARCH_DARK, Enum.Material.Slate)
+	deco(model, "ArchLeaf", Vector3.new(3, 0.8, 2.2), L(-3, GROUND + 15.1, -e) * CFrame.Angles(0, math.rad(25), math.rad(10)), Color3.fromRGB(90, 200, 80), Enum.Material.Grass)
+	local board = Block(model, "Sign", Vector3.new(GATE * 2 + 2, 2.2, 0.4), L(0, GROUND + 12.6, -e - 1.8), WHITE, Enum.Material.SmoothPlastic, { CanCollide = false })
 	S.Map.SurfaceText(board, "Ninho livre", GREY_TEXT)
-	deco(model, "SignTrim", Vector3.new(GATE * 2 + 5.8, 0.5, 1.1), L(0, GROUND + 15.6, -e), RAIL, Enum.Material.SmoothPlastic)
+	compactBoard(board, 80, 34)
 
-	-- caminhos de tijolo com pedras claras
+	-- caminhos de tijolo
 	local function path(x0, x1, z0, z1)
 		floor(model, "Path", Vector3.new(math.abs(x1 - x0), 0.2, math.abs(z1 - z0)), L((x0 + x1) / 2, GROUND + 0.1, (z0 + z1) / 2), BRICK, Enum.Material.Plastic, true)
 	end
 	path(-3.5, 3.5, -e, NEST_POS.Z - 10) -- entrada -> ninho
 	path(-3, 3, NEST_POS.Z + 10, PEN_MIN_Z) -- ninho -> cercado
-	path(-26, 26, -40.5, -37) -- travessa da frente
-	path(-31, -25, -37, -34.5) -- até a esteira
-	path(25, 31, -37, -35) -- até o treino
-	local row = 0
-	for z = -43, -20, 4 do
-		row += 1
-		if z > -41.5 and z < -36 then
-			continue
-		end
-		local shift = (row % 2 == 0) and 0.4 or -0.4
+	path(-34, 34, -42.5, -39) -- travessa da frente
+	path(-34, -28, -39, -38) -- até a esteira
+	path(28, 34, -39, -37) -- até o treino
+	for k, z in ipairs({ -44.5, -41, -16 }) do
+		local shift = (k % 2 == 0) and 0.4 or -0.4
 		for _, x in ipairs({ -1.5, 1.5 }) do
 			deco(model, "PathStone", Vector3.new(1.9, 0.12, 1.9), L(x + shift, GROUND + 0.25, z), STONE_TILE, Enum.Material.SmoothPlastic)
 		end
 	end
 
 	-- ninho do ovo
-	local egg, bill, prompt, burst, collect = buildNest(model, L)
+	local egg, bill, prompt, burst, collect, nestSign, nestUpgrade = buildNest(model, L)
 
 	-- treino + esteira
 	local stumpModel, stumpBoard, upgradePrompt = buildTrainingStump(model, index, base)
 	local treadmill, treadBoard, treadPrompt, stripes = buildTreadmill(model, index, base)
 
 	-- cercado dos pets + chocadeiras
-	local pen, penFloor, incubators, penSign, petsFolder = buildPen(model, index, L, fenceRun)
+	local pen, penFloor, incubators, penSign, petsFolder, penUpgrade = buildPen(model, index, L, fenceRun)
 
 	-- decoração: postes de luz, arbustos, canteiros e caixa de correio
 	lampPost(model, L(-8, GROUND, -30))

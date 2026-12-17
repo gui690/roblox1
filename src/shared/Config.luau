@@ -16,7 +16,7 @@ Config.ChopRange = 18
 Config.ChopCooldown = 0.35
 Config.PickupLockSeconds = 6 -- só quem cortou pode pegar a fruta nesse tempo
 Config.FruitDespawn = 90
-Config.RebirthBaseCost = 1000000
+Config.RebirthBaseCost = 1e9
 Config.RebirthCostGrowth = 4
 Config.RebirthBonus = 0.5 -- +50% de moedas / dano / crescimento por renascimento
 Config.DeletePetRefund = 30 -- liberar um pet devolve cps * 30 moedas
@@ -24,13 +24,18 @@ Config.DeletePetRefund = 30 -- liberar um pet devolve cps * 30 moedas
 ----------------------------------------------------------------------
 -- Raridades
 ----------------------------------------------------------------------
-Config.RarityOrder = { "Comum", "Raro", "Épico", "Lendário", "Mítico" }
+Config.RarityOrder = { "Comum", "Incomum", "Raro", "Épico", "Lendário", "Mítico", "Secreto", "Supremo", "Celestial" }
+-- mult = renda do pet (x renda do Comum da zona); power = poder (dano) do pet equipado
 Config.Rarities = {
-	["Comum"] = { color = Color3.fromRGB(205, 210, 215), power = 0.05, rank = 1 },
-	["Raro"] = { color = Color3.fromRGB(70, 150, 255), power = 0.15, rank = 2 },
-	["Épico"] = { color = Color3.fromRGB(175, 80, 255), power = 0.4, rank = 3 },
-	["Lendário"] = { color = Color3.fromRGB(255, 190, 40), power = 1.0, rank = 4 },
-	["Mítico"] = { color = Color3.fromRGB(255, 60, 130), power = 2.5, rank = 5 },
+	["Comum"] = { color = Color3.fromRGB(205, 210, 215), power = 0.05, mult = 1, rank = 1 },
+	["Incomum"] = { color = Color3.fromRGB(90, 230, 90), power = 0.1, mult = 2.2, rank = 2 },
+	["Raro"] = { color = Color3.fromRGB(70, 170, 255), power = 0.2, mult = 5, rank = 3 },
+	["Épico"] = { color = Color3.fromRGB(190, 80, 255), power = 0.4, mult = 12, rank = 4 },
+	["Lendário"] = { color = Color3.fromRGB(255, 190, 40), power = 0.8, mult = 30, rank = 5 },
+	["Mítico"] = { color = Color3.fromRGB(255, 70, 70), power = 1.6, mult = 80, rank = 6 },
+	["Secreto"] = { color = Color3.fromRGB(255, 80, 200), power = 3, mult = 220, rank = 7 },
+	["Supremo"] = { color = Color3.fromRGB(190, 255, 40), power = 6, mult = 650, rank = 8 },
+	["Celestial"] = { color = Color3.fromRGB(120, 230, 255), power = 12, mult = 2000, rank = 9 },
 }
 
 ----------------------------------------------------------------------
@@ -48,13 +53,13 @@ Config.FruitSizes = {
 ----------------------------------------------------------------------
 Config.Axes = {
 	{ name = "Machado de Madeira", damage = 1, price = 0, color = Color3.fromRGB(150, 105, 60) },
-	{ name = "Machado de Pedra", damage = 3, price = 150, color = Color3.fromRGB(140, 140, 145) },
-	{ name = "Machado de Ferro", damage = 8, price = 1000, color = Color3.fromRGB(200, 205, 215) },
-	{ name = "Machado de Ouro", damage = 22, price = 6000, color = Color3.fromRGB(255, 200, 40) },
-	{ name = "Machado de Diamante", damage = 60, price = 40000, color = Color3.fromRGB(90, 230, 255) },
-	{ name = "Machado de Lava", damage = 160, price = 200000, color = Color3.fromRGB(255, 90, 20), neon = true },
-	{ name = "Machado de Cristal", damage = 450, price = 1200000, color = Color3.fromRGB(200, 120, 255), neon = true },
-	{ name = "Machado Cósmico", damage = 1200, price = 8000000, color = Color3.fromRGB(40, 20, 90), neon = true },
+	{ name = "Machado de Pedra", damage = 4, price = 3000, color = Color3.fromRGB(140, 140, 145) },
+	{ name = "Machado de Ferro", damage = 15, price = 25000, color = Color3.fromRGB(200, 205, 215) },
+	{ name = "Machado de Ouro", damage = 60, price = 250000, color = Color3.fromRGB(255, 200, 40) },
+	{ name = "Machado de Diamante", damage = 250, price = 3000000, color = Color3.fromRGB(90, 230, 255) },
+	{ name = "Machado de Lava", damage = 1000, price = 40000000, color = Color3.fromRGB(255, 90, 20), neon = true },
+	{ name = "Machado de Cristal", damage = 4000, price = 600000000, color = Color3.fromRGB(200, 120, 255), neon = true },
+	{ name = "Machado Cósmico", damage = 16000, price = 10e9, color = Color3.fromRGB(40, 20, 90), neon = true },
 }
 
 ----------------------------------------------------------------------
@@ -129,205 +134,262 @@ Config.Zones = {
 }
 
 ----------------------------------------------------------------------
--- Pets
--- shape: "bird" | "quad" | "dragon" | "blob" | "star"
--- cps = moedas por segundo que o pet gera (todos os pets do inventário geram)
+-- Criaturas, ovos e pets
+-- Cada zona tem 1 ovo e 9 criaturas (uma por raridade). Os nomes/modelos vêm
+-- de Shared/Creatures (se existir); aqui ficam só os números.
 ----------------------------------------------------------------------
-Config.Pets = {
-	-- Ovo Comum
-	pintinho = { name = "Pintinho", rarity = "Comum", cps = 1, shape = "bird", color = Color3.fromRGB(255, 225, 60), accent = Color3.fromRGB(255, 140, 30), size = 0.8 },
-	coelho = { name = "Coelho", rarity = "Comum", cps = 2, shape = "quad", color = Color3.fromRGB(245, 245, 245), accent = Color3.fromRGB(255, 170, 190), size = 0.8, ears = "long" },
-	raposa = { name = "Raposa", rarity = "Raro", cps = 6, shape = "quad", color = Color3.fromRGB(240, 120, 40), accent = Color3.fromRGB(255, 255, 255), size = 0.9 },
-	coruja = { name = "Coruja", rarity = "Épico", cps = 20, shape = "bird", color = Color3.fromRGB(130, 90, 55), accent = Color3.fromRGB(255, 210, 80), size = 1 },
-	cervo_dourado = { name = "Cervo Dourado", rarity = "Lendário", cps = 120, shape = "quad", color = Color3.fromRGB(255, 205, 60), accent = Color3.fromRGB(255, 255, 255), size = 1.1, glow = true, horns = true },
+Config.ZoneFruitXP = { 10, 300, 9000, 270000 } -- XP de uma fruta Normal de cada zona
+Config.ZonePetCPS = { 25, 1500, 90000, 5000000 } -- renda ($/s) do pet Comum de cada zona
+for i, zone in ipairs(Config.Zones) do
+	zone.fruitValue = Config.ZoneFruitXP[i] or zone.fruitValue
+end
 
-	-- Ovo de Neve
-	pinguim = { name = "Pinguim", rarity = "Comum", cps = 15, shape = "bird", color = Color3.fromRGB(35, 35, 45), accent = Color3.fromRGB(255, 160, 30), size = 0.9 },
-	foca = { name = "Foca", rarity = "Comum", cps = 25, shape = "blob", color = Color3.fromRGB(170, 180, 190), accent = Color3.fromRGB(60, 60, 70), size = 0.9 },
-	raposa_artica = { name = "Raposa Ártica", rarity = "Raro", cps = 70, shape = "quad", color = Color3.fromRGB(240, 248, 255), accent = Color3.fromRGB(140, 200, 255), size = 0.95 },
-	urso_polar = { name = "Urso Polar", rarity = "Épico", cps = 220, shape = "quad", color = Color3.fromRGB(250, 250, 255), accent = Color3.fromRGB(40, 40, 50), size = 1.25 },
-	dragao_gelo = { name = "Dragão de Gelo", rarity = "Lendário", cps = 1500, shape = "dragon", color = Color3.fromRGB(150, 215, 255), accent = Color3.fromRGB(235, 250, 255), size = 1.3, glow = true },
-
-	-- Ovo de Lava
-	salamandra = { name = "Salamandra", rarity = "Comum", cps = 300, shape = "quad", color = Color3.fromRGB(240, 80, 30), accent = Color3.fromRGB(255, 220, 60), size = 0.85 },
-	golem_magma = { name = "Golem de Magma", rarity = "Comum", cps = 520, shape = "blob", color = Color3.fromRGB(70, 55, 55), accent = Color3.fromRGB(255, 120, 20), size = 1.1 },
-	lobo_brasa = { name = "Lobo Brasa", rarity = "Raro", cps = 1400, shape = "quad", color = Color3.fromRGB(50, 40, 40), accent = Color3.fromRGB(255, 90, 20), size = 1.05 },
-	fenix = { name = "Fênix", rarity = "Épico", cps = 4500, shape = "bird", color = Color3.fromRGB(255, 110, 20), accent = Color3.fromRGB(255, 230, 60), size = 1.15, glow = true },
-	dragao_lava = { name = "Dragão de Lava", rarity = "Lendário", cps = 30000, shape = "dragon", color = Color3.fromRGB(200, 40, 20), accent = Color3.fromRGB(255, 170, 30), size = 1.4, glow = true },
-
-	-- Ovo Cósmico
-	alien = { name = "Alienzinho", rarity = "Comum", cps = 6000, shape = "blob", color = Color3.fromRGB(120, 240, 110), accent = Color3.fromRGB(20, 20, 30), size = 0.95 },
-	estrela = { name = "Estrelinha", rarity = "Raro", cps = 11000, shape = "star", color = Color3.fromRGB(255, 230, 80), accent = Color3.fromRGB(255, 255, 255), size = 1, glow = true },
-	polvo_espacial = { name = "Polvo Espacial", rarity = "Épico", cps = 30000, shape = "blob", color = Color3.fromRGB(170, 70, 230), accent = Color3.fromRGB(255, 150, 240), size = 1.15, glow = true },
-	unicornio_galaxia = { name = "Unicórnio Galáctico", rarity = "Lendário", cps = 120000, shape = "quad", color = Color3.fromRGB(120, 70, 220), accent = Color3.fromRGB(120, 255, 255), size = 1.3, glow = true, horn = true },
-	dragao_cosmico = { name = "Dragão Cósmico", rarity = "Mítico", cps = 1000000, shape = "dragon", color = Color3.fromRGB(30, 20, 70), accent = Color3.fromRGB(255, 80, 230), size = 1.6, glow = true },
-}
-
-----------------------------------------------------------------------
--- Ovos: alimente com frutas até encher (growth) e choque um pet.
-----------------------------------------------------------------------
-Config.Eggs = {
-	{
-		name = "Ovo Comum",
-		price = 0,
-		growth = 12,
-		color = Color3.fromRGB(245, 230, 200),
-		spots = Color3.fromRGB(200, 160, 110),
-		material = Enum.Material.SmoothPlastic,
-		pets = { { "pintinho", 50 }, { "coelho", 30 }, { "raposa", 15 }, { "coruja", 4.5 }, { "cervo_dourado", 0.5 } },
-	},
-	{
-		name = "Ovo de Neve",
-		price = 750,
-		growth = 150,
-		color = Color3.fromRGB(200, 235, 255),
-		spots = Color3.fromRGB(255, 255, 255),
-		material = Enum.Material.Ice,
-		pets = { { "pinguim", 50 }, { "foca", 28 }, { "raposa_artica", 15 }, { "urso_polar", 6 }, { "dragao_gelo", 1 } },
-	},
-	{
-		name = "Ovo de Lava",
-		price = 15000,
-		growth = 1800,
-		color = Color3.fromRGB(60, 35, 30),
-		spots = Color3.fromRGB(255, 110, 20),
-		material = Enum.Material.CrackedLava,
-		pets = { { "salamandra", 50 }, { "golem_magma", 30 }, { "lobo_brasa", 14 }, { "fenix", 5 }, { "dragao_lava", 1 } },
-	},
-	{
-		name = "Ovo Cósmico",
-		price = 300000,
-		growth = 25000,
-		color = Color3.fromRGB(60, 30, 120),
-		spots = Color3.fromRGB(120, 255, 255),
-		material = Enum.Material.Neon,
-		pets = { { "alien", 50 }, { "estrela", 30 }, { "polvo_espacial", 15 }, { "unicornio_galaxia", 4.5 }, { "dragao_cosmico", 0.5 } },
-	},
-}
-
--- Para cada pet, descobre de qual ovo ele vem e qual a chance (%).
+local Creatures
 do
-	for eggIndex, egg in ipairs(Config.Eggs) do
-		local total = 0
-		for _, entry in ipairs(egg.pets) do
-			total += entry[2]
-		end
-		for _, entry in ipairs(egg.pets) do
-			local def = Config.Pets[entry[1]]
-			def.egg = eggIndex
-			def.chance = entry[2] / total * 100
-			def.key = entry[1]
+	local mod = script.Parent:FindFirstChild("Creatures")
+	if mod then
+		local ok, result = pcall(require, mod)
+		if ok and type(result) == "table" then
+			Creatures = result
+		else
+			warn("[Config] Creatures indisponível: " .. tostring(result))
 		end
 	end
 end
 
-----------------------------------------------------------------------
--- Ovo do ninho (sem limite): cada fruta dá "pontos" ao ovo; com mais pontos
--- o ovo sobe de raridade (tier) e os pets raros ficam mais prováveis.
--- Pontos em "frutas normais da zona do ovo" (1 maçã normal = 1 ponto no Ovo Comum).
--- Média de uma fruta ~3 pontos (tamanhos Grande/Gigante/MEGA). Depois do último
--- tier, os pontos extras viram `luck` (sobe devagar: x2 pontos = +0.25).
-----------------------------------------------------------------------
-Config.EggTiers = {
-	{ name = "Comum", points = 0, color = Color3.fromRGB(215, 215, 220) },
-	{ name = "Incomum", points = 5, color = Color3.fromRGB(110, 230, 110) },
-	{ name = "Raro", points = 20, color = Color3.fromRGB(70, 150, 255) },
-	{ name = "Épico", points = 60, color = Color3.fromRGB(175, 80, 255) },
-	{ name = "Lendário", points = 180, color = Color3.fromRGB(255, 190, 40) },
-	{ name = "Mítico", points = 500, color = Color3.fromRGB(255, 60, 130) },
-	{ name = "Divino", points = 1400, color = Color3.fromRGB(255, 250, 170) },
-	{ name = "Cósmico", points = 4000, color = Color3.fromRGB(120, 255, 255) },
+-- Reserva (se Creatures faltar ou estiver incompleto)
+local FALLBACK_EGGS = {
+	{ name = "Ovo da Floresta", color = Color3.fromRGB(245, 230, 200), spots = Color3.fromRGB(110, 190, 80), material = Enum.Material.SmoothPlastic },
+	{ name = "Ovo de Neve", color = Color3.fromRGB(200, 235, 255), spots = Color3.fromRGB(255, 255, 255), material = Enum.Material.Ice },
+	{ name = "Ovo de Lava", color = Color3.fromRGB(60, 35, 30), spots = Color3.fromRGB(255, 110, 20), material = Enum.Material.CrackedLava },
+	{ name = "Ovo Cósmico", color = Color3.fromRGB(60, 30, 120), spots = Color3.fromRGB(120, 255, 255), material = Enum.Material.Neon },
 }
-Config.EggTierHatchTime = { 20, 40, 75, 120, 180, 270, 400, 600 } -- segundos na chocadeira
-Config.EggTierBoost = 1.35 -- cada tier multiplica o peso de cada degrau de raridade
-Config.EggLuckPerDouble = 0.25 -- sorte extra por dobrar os pontos depois do último tier
+local FALLBACK_ZONE_NAME = { "da Floresta", "da Neve", "de Lava", "Cósmico" }
+
+local function validZone(list)
+	if type(list) ~= "table" or #list < #Config.RarityOrder then
+		return false
+	end
+	for _, c in ipairs(list) do
+		if type(c) ~= "table" or type(c.key) ~= "string" or c.key == "" then
+			return false
+		end
+	end
+	return true
+end
+
+local function pickColor(colors, i, default)
+	if typeof(colors) == "Color3" then
+		return colors
+	end
+	if type(colors) ~= "table" then
+		return default
+	end
+	local c = colors[i] or (i == 1 and (colors.base or colors.primary or colors.shell or colors.main)) or (i == 2 and (colors.spots or colors.accent or colors.secondary))
+	return typeof(c) == "Color3" and c or default
+end
+
+Config.Pets = {}
+Config.Eggs = {}
+for z = 1, #Config.Zones do
+	local list = Creatures and Creatures.Zones and Creatures.Zones[z]
+	if not validZone(list) then
+		list = {}
+		for r, rname in ipairs(Config.RarityOrder) do
+			list[r] = { key = ("z%d_r%d"):format(z, r), name = ("%s %s"):format(rname, FALLBACK_ZONE_NAME[z] or tostring(z)), rarity = r }
+		end
+	end
+	local fb = FALLBACK_EGGS[z] or FALLBACK_EGGS[1]
+	local src = Creatures and Creatures.Eggs and Creatures.Eggs[z]
+	local egg = {}
+	if type(src) == "table" then
+		for k, v in pairs(src) do
+			egg[k] = v
+		end
+	end
+	egg.name = type(egg.name) == "string" and egg.name or fb.name
+	egg.key = type(egg.key) == "string" and egg.key or ("egg" .. z)
+	egg.color = pickColor(egg.colors, 1, fb.color)
+	egg.spots = pickColor(egg.colors, 2, fb.spots)
+	egg.material = typeof(egg.material) == "EnumItem" and egg.material or fb.material
+	egg.zone = z
+	egg.unit = Config.ZoneFruitXP[z] or 1
+	egg.pets = {}
+	Config.Eggs[z] = egg
+	for r = 1, #Config.RarityOrder do
+		-- entrada de raridade r (ou a r-ésima da lista)
+		local c = list[r]
+		for _, e in ipairs(list) do
+			if tonumber(e.rarity) == r then
+				c = e
+				break
+			end
+		end
+		local def = {}
+		for k, v in pairs(c) do
+			def[k] = v
+		end
+		def.key = c.key
+		def.name = type(c.name) == "string" and c.name or c.key
+		def.rarityIndex = r
+		def.rarity = Config.RarityOrder[r]
+		def.zone = z
+		def.egg = z
+		def.cps = (Config.ZonePetCPS[z] or 1) * Config.Rarities[def.rarity].mult
+		Config.Pets[def.key] = def
+		table.insert(egg.pets, { def.key, 0 })
+	end
+end
+
+-- Pets de saves antigos -> criatura da mesma zona e raridade mais próxima
+-- [chave antiga] = { zona, raridade nova }
+Config.LegacyPets = {
+	pintinho = { 1, 1 }, coelho = { 1, 2 }, raposa = { 1, 3 }, coruja = { 1, 4 }, cervo_dourado = { 1, 5 },
+	pinguim = { 2, 1 }, foca = { 2, 2 }, raposa_artica = { 2, 3 }, urso_polar = { 2, 4 }, dragao_gelo = { 2, 5 },
+	salamandra = { 3, 1 }, golem_magma = { 3, 2 }, lobo_brasa = { 3, 3 }, fenix = { 3, 4 }, dragao_lava = { 3, 5 },
+	alien = { 4, 1 }, estrela = { 4, 3 }, polvo_espacial = { 4, 4 }, unicornio_galaxia = { 4, 5 }, dragao_cosmico = { 4, 6 },
+}
+function Config.MigratePetKey(key)
+	if type(key) ~= "string" then
+		return nil
+	end
+	if Config.Pets[key] then
+		return key
+	end
+	local zr = Config.LegacyPets[key]
+	local z, r
+	if zr then
+		z, r = zr[1], zr[2]
+	else
+		z, r = string.match(key, "^z(%d+)_r(%d+)$")
+		z, r = tonumber(z), tonumber(r)
+	end
+	local egg = z and Config.Eggs[z]
+	local entry = egg and r and egg.pets[math.clamp(r, 1, #egg.pets)]
+	return entry and entry[1] or nil
+end
+
+----------------------------------------------------------------------
+-- Ovo do ninho: as frutas dão XP; o ovo sobe de nível (1..25) e com nível
+-- maior as raridades altas ficam mais prováveis. O ninho também gera XP/s
+-- sozinho (Config.Nest, melhorado com moedas).
+----------------------------------------------------------------------
+Config.EggMaxLevel = 25
+Config.EggXPBase = { 50, 1500, 45000, 1350000 } -- XP do nível 1 -> 2 de cada ovo
+Config.EggXPGrowth = 1.6 -- cada nível pede x1.6
 Config.EggInvMax = 50
 
--- Valor "unidade" de cada ovo = valor da fruta normal da zona dele
-for i, egg in ipairs(Config.Eggs) do
-	local zone = Config.Zones[i]
-	egg.unit = (zone and zone.fruitValue) or 1
+-- XP para ir de `level` a `level + 1` no ovo eggIndex
+function Config.EggLevelNeed(eggIndex, level)
+	local base = Config.EggXPBase[tonumber(eggIndex) or 1] or Config.EggXPBase[1]
+	level = math.clamp(math.floor(tonumber(level) or 1), 1, Config.EggMaxLevel - 1)
+	return math.floor(base * Config.EggXPGrowth ^ (level - 1))
 end
 
--- Tier (1..#EggTiers) e sorte de um ovo com `points` pontos
-function Config.EggTierFor(points)
-	points = tonumber(points) or 0
-	local tier = 1
-	for i, t in ipairs(Config.EggTiers) do
-		if points >= t.points then
-			tier = i
+-- Tempo na chocadeira (s) de um ovo de nível `level`: 15 s no Lv1 ... ~11 min no Lv25
+function Config.EggHatchTime(level)
+	level = math.clamp(math.floor(tonumber(level) or 1), 1, Config.EggMaxLevel)
+	return math.floor(15 * 1.17 ^ (level - 1))
+end
+
+-- Chances (%) por raridade em alguns níveis; entre eles é interpolado (em log)
+Config.EggOddsAnchors = {
+	{ 1, { 70, 25, 4.2, 0.65, 0.12, 0.02, 0.004, 0.001, 0.0001 } },
+	{ 2, { 40, 50, 8.5, 1.2, 0.25, 0.04, 0.008, 0.002, 0.0002 } },
+	{ 4, { 15, 40, 38, 5.8, 1.0, 0.17, 0.03, 0.005, 0.0005 } },
+	{ 8, { 4, 18, 45, 25, 6, 1.5, 0.3, 0.05, 0.005 } },
+	{ 13, { 1, 6, 25, 38, 22, 6, 1.5, 0.3, 0.03 } },
+	{ 19, { 0.2, 1.5, 8, 22, 35, 22, 8, 2, 0.2 } },
+	{ 25, { 0.05, 0.3, 2, 8, 22, 35, 22, 8, 2.5 } },
+}
+local oddsCache = {}
+-- { chance% x9 } (ordem das raridades) para o nível `level`
+function Config.EggLevelOdds(level)
+	level = math.clamp(math.floor(tonumber(level) or 1), 1, Config.EggMaxLevel)
+	if oddsCache[level] then
+		return oddsCache[level]
+	end
+	local anchors = Config.EggOddsAnchors
+	local a, b = anchors[1], anchors[#anchors]
+	for i = 1, #anchors - 1 do
+		if level >= anchors[i][1] and level <= anchors[i + 1][1] then
+			a, b = anchors[i], anchors[i + 1]
+			break
 		end
 	end
-	local last = Config.EggTiers[#Config.EggTiers].points
-	local luck = 0
-	if points > last and last > 0 then
-		luck = math.log(points / last, 2) * Config.EggLuckPerDouble
+	local t = b[1] > a[1] and (level - a[1]) / (b[1] - a[1]) or 0
+	local w, total = {}, 0
+	for r = 1, #Config.RarityOrder do
+		local la, lb = math.log(a[2][r]), math.log(b[2][r])
+		w[r] = math.exp(la + (lb - la) * t)
+		total += w[r]
 	end
-	return tier, luck
+	for r = 1, #w do
+		w[r] = w[r] / total * 100
+	end
+	oddsCache[level] = w
+	return w
 end
 
--- Pontos que o próximo tier pede (nil no último tier)
-function Config.EggNextTierPoints(points)
-	local tier = Config.EggTierFor(points)
-	local nextTier = Config.EggTiers[tier + 1]
-	return nextTier and nextTier.points or nil
-end
-
--- Pontos que uma fruta (zona fruitZone, valor fruitValue) dá ao ovo eggIndex
--- (antes do bônus de renascimento). Frutas de zonas acima rendem só um pouco
--- mais (+50% por zona), frutas de zonas abaixo rendem pouco.
-function Config.EggPointsFor(eggIndex, fruitZone, fruitValue)
-	local egg = Config.Eggs[eggIndex] or Config.Eggs[1]
-	local zone = Config.Zones[fruitZone]
-	local zoneValue = (zone and zone.fruitValue) or egg.unit
-	local sizeMult = (tonumber(fruitValue) or zoneValue) / zoneValue
-	local ratio = zoneValue / egg.unit
-	local diff = (fruitZone or 1) - (table.find(Config.Eggs, egg) or 1)
-	if diff > 0 then
-		ratio = math.min(ratio, 1 + 0.5 * diff)
-	end
-	return sizeMult * ratio
-end
-
--- Chances do ovo eggKey (índice em Config.Eggs) com tier/sorte.
--- Devolve { { key, name, rarity, chance (%) }, ... } na ordem do ovo ("Conteúdo do ovo").
-function Config.EggOdds(eggKey, tier, luck)
-	local egg = Config.Eggs[tonumber(eggKey) or 1] or Config.Eggs[1]
-	tier = math.clamp(math.floor(tonumber(tier) or 1), 1, #Config.EggTiers)
-	local boost = Config.EggTierBoost ^ (tier - 1) * (1 + math.max(0, tonumber(luck) or 0))
-	local weights = {}
-	local total = 0
-	for i, entry in ipairs(egg.pets) do
-		local w = entry[2] * boost ^ (i - 1)
-		weights[i] = w
-		total += w
-	end
+-- "Conteúdo do ovo": { { key, name, rarity, rarityIndex, chance }, ... } em ordem de raridade
+function Config.EggOdds(eggIndex, level)
+	local egg = Config.Eggs[tonumber(eggIndex) or 1] or Config.Eggs[1]
+	local chances = Config.EggLevelOdds(level)
 	local list = {}
-	for i, entry in ipairs(egg.pets) do
+	for r, entry in ipairs(egg.pets) do
 		local def = Config.Pets[entry[1]]
-		table.insert(list, {
-			key = entry[1],
-			name = def and def.name or entry[1],
-			rarity = def and def.rarity or "Comum",
-			chance = weights[i] / total * 100,
-		})
+		table.insert(list, { key = entry[1], name = def.name, rarity = def.rarity, rarityIndex = r, chance = chances[r] })
 	end
 	return list
 end
 
+-- chance do Lv1 em cada pet (índice/loja)
+for _, egg in ipairs(Config.Eggs) do
+	local chances = Config.EggLevelOdds(1)
+	for r, entry in ipairs(egg.pets) do
+		entry[2] = chances[r]
+		Config.Pets[entry[1]].chance = chances[r]
+	end
+end
+
+-- Ninho: XP/s que o ovo ganha sozinho. Nível comprado com moedas (`cost` = preço para chegar nele).
+Config.Nest = {
+	levels = {
+		{ xps = 2, cost = 0 },
+		{ xps = 10, cost = 500 },
+		{ xps = 40, cost = 5000 },
+		{ xps = 150, cost = 40000 },
+		{ xps = 600, cost = 300000 },
+		{ xps = 2500, cost = 2500000 },
+		{ xps = 10000, cost = 20000000 },
+		{ xps = 40000, cost = 150000000 },
+		{ xps = 160000, cost = 1e9 },
+		{ xps = 650000, cost = 7.5e9 },
+		{ xps = 2600000, cost = 50e9 },
+		{ xps = 10000000, cost = 350e9 },
+		{ xps = 40000000, cost = 2.5e12 },
+		{ xps = 160000000, cost = 18e12 },
+		{ xps = 650000000, cost = 125e12 },
+	},
+}
+
 ----------------------------------------------------------------------
--- Cercado (pen): chocadeiras + pets farmando moedas. Upgrade com moedas.
--- slots = chocadeiras liberadas, pets = quantos pets farmam no cercado
+-- Cercado (pen): área grande onde os pets andam + chocadeiras. Upgrade com moedas.
+-- slots = chocadeiras, pets = quantos pets farmam no cercado
 -- (o pet que segue o jogador também farma, fora dessa conta).
 ----------------------------------------------------------------------
 Config.Pen = {
 	levels = {
-		{ slots = 1, pets = 4, cost = 0 },
-		{ slots = 2, pets = 6, cost = 750 },
-		{ slots = 3, pets = 8, cost = 8000 },
-		{ slots = 4, pets = 10, cost = 75000 },
-		{ slots = 5, pets = 12, cost = 600000 },
-		{ slots = 6, pets = 15, cost = 5000000 },
+		{ slots = 1, pets = 3, cost = 0 },
+		{ slots = 2, pets = 5, cost = 2000 },
+		{ slots = 3, pets = 7, cost = 25000 },
+		{ slots = 4, pets = 9, cost = 250000 },
+		{ slots = 5, pets = 12, cost = 2500000 },
+		{ slots = 6, pets = 15, cost = 25000000 },
+		{ slots = 6, pets = 18, cost = 250000000 },
+		{ slots = 6, pets = 22, cost = 2.5e9 },
+		{ slots = 6, pets = 26, cost = 25e9 },
+		{ slots = 6, pets = 30, cost = 250e9 },
 	},
 }
 
@@ -366,7 +428,13 @@ Config.ZoneSpeed = { 0, 350, 1500, 7000 }
 --   zona 2: Pedra,   Força 1K     -> 63 dano     -> ~13 golpes
 --   zona 3: Ouro,    Força 15K    -> ~6.6K dano  -> ~9 golpes
 --   zona 4: Diamante, Força 200K  -> ~240K dano  -> ~10 golpes
-Config.ZoneTreeHP = { 10, 800, 60000, 2500000 }
+-- Cada machado acima do "da época" corta ~4x mais: 2 machados acima = 1 golpe.
+--   zona 1: Madeira 10 golpes, Pedra 3, Ferro 1 | zona 2 (Pedra, 1K Força): 12 / Ferro 4 / Ouro 1
+--   zona 3 (Ouro, 15K): 11 / Diamante 3 / Lava 1  | zona 4 (Diamante, 200K): 12 / Lava 3 / Cristal 1
+Config.ZoneTreeHP = { 10, 1000, 200000, 12000000 }
+for i, zone in ipairs(Config.Zones) do
+	zone.treeHP = Config.ZoneTreeHP[i] or zone.treeHP
+end
 
 -- Multiplicador de treino de cada machado (mesma ordem de Config.Axes)
 Config.AxeTrainMult = { 1, 1.5, 2, 3, 5, 8, 12, 20 }
@@ -380,15 +448,15 @@ Config.Training = {
 	range = 14,
 	levels = {
 		{ gain = 1, cost = 0 },
-		{ gain = 2, cost = 100 },
-		{ gain = 4, cost = 600 },
-		{ gain = 7, cost = 2500 },
-		{ gain = 12, cost = 9000 },
-		{ gain = 20, cost = 30000 },
-		{ gain = 35, cost = 100000 },
-		{ gain = 60, cost = 350000 },
-		{ gain = 100, cost = 1200000 },
-		{ gain = 170, cost = 4000000 },
+		{ gain = 2, cost = 2000 },
+		{ gain = 4, cost = 12000 },
+		{ gain = 7, cost = 60000 },
+		{ gain = 12, cost = 250000 },
+		{ gain = 20, cost = 1000000 },
+		{ gain = 35, cost = 5000000 },
+		{ gain = 60, cost = 25000000 },
+		{ gain = 100, cost = 120000000 },
+		{ gain = 170, cost = 600000000 },
 	},
 }
 
@@ -402,13 +470,13 @@ Config.Treadmill = {
 	tick = 0.5,
 	levels = {
 		{ gain = 1, cost = 0 },
-		{ gain = 2, cost = 80 },
-		{ gain = 3, cost = 500 },
-		{ gain = 5, cost = 2000 },
-		{ gain = 8, cost = 8000 },
-		{ gain = 12, cost = 30000 },
-		{ gain = 18, cost = 120000 },
-		{ gain = 26, cost = 500000 },
+		{ gain = 2, cost = 1500 },
+		{ gain = 3, cost = 10000 },
+		{ gain = 5, cost = 50000 },
+		{ gain = 8, cost = 220000 },
+		{ gain = 12, cost = 1000000 },
+		{ gain = 18, cost = 6000000 },
+		{ gain = 26, cost = 35000000 },
 	},
 }
 
@@ -445,20 +513,20 @@ Config.OfflineRate = 0.3 -- 30% da renda por segundo enquanto offline
 Config.GoldenMult = 3 -- pet dourado: x3 renda e x3 poder
 Config.FuseCount = 3 -- 3 pets iguais (não dourados) -> 1 dourado
 Config.EscapeCoinMult = 2 -- fugir do chefe: moedas = valor da fruta * 2
-Config.EscapeEggMult = 2 -- e pontos do ovo x2
+Config.EscapeEggMult = 2 -- e XP do ovo x2
 Config.LeaderboardRefresh = 60 -- segundos entre atualizações do painel
 Config.LeaderboardSave = 120 -- segundos entre envios de cada jogador ao OrderedDataStore
 Config.LeaderboardSize = 10
 -- Recompensa diária (sequência de 7 dias; perder mais de 1 dia volta ao dia 1)
--- eggTier = ovo grátis desse tier (3 = Raro) no inventário de ovos
+-- eggLevel = ovo grátis desse nível no inventário de ovos (do melhor ovo liberado)
 Config.Daily = {
-	{ coins = 250 },
-	{ coins = 600 },
-	{ coins = 1200 },
-	{ coins = 2500 },
 	{ coins = 5000 },
-	{ coins = 10000 },
-	{ coins = 20000, eggTier = 3 },
+	{ coins = 12000 },
+	{ coins = 25000 },
+	{ coins = 50000 },
+	{ coins = 100000 },
+	{ coins = 200000 },
+	{ coins = 400000, eggLevel = 10 },
 }
 
 return Config

@@ -147,7 +147,7 @@ end
 local function eggTierInfo(tier, ui)
 	if tier == nil and ui and ui.GetData then
 		local data = ui.GetData()
-		tier = data and type(data.NestEgg) == "table" and data.NestEgg.tier or nil
+		tier = data and type(data.NestEgg) == "table" and (data.NestEgg.tier or data.NestEgg.level) or nil
 	end
 	local tiers = type(Config.EggTiers) == "table" and Config.EggTiers or nil
 	local def = tiers and tiers[tonumber(tier) or 0]
@@ -195,7 +195,7 @@ function Effects.Handle(kind, position, amount, ui)
 		floatingText(position, "-" .. Format.Short(amount), Color3.fromRGB(255, 240, 120), { pop = 2, hold = 0.07, size = 150 })
 		AnimationController.HitFeedback(1)
 	elseif kind == "Growth" and position then
-		floatingText(position, "+" .. Format.Short(amount) .. " 🥚", Color3.fromRGB(140, 255, 140), { pop = 1.6, hold = 0.03, size = 170 })
+		floatingText(position, "+" .. Format.Short(amount) .. " XP", Color3.fromRGB(140, 255, 140), { pop = 1.6, hold = 0.03, size = 170 })
 		playCoin()
 	elseif kind == "Strength" and position then
 		floatingText(position, "+" .. Format.Short(amount) .. " 💪", Color3.fromRGB(255, 150, 30), {
@@ -309,6 +309,27 @@ function Effects.Handle(kind, position, amount, ui)
 		play("TierUp", "rbxasset://sounds/electronicpingshort.wav", 0.6, 0.6)
 		task.delay(0.1, play, "TierUp2", "rbxasset://sounds/electronicpingshort.wav", 0.55, 0.9)
 		task.delay(0.2, play, "TierUp3", "rbxasset://sounds/electronicpingshort.wav", 0.55, 1.2)
+	elseif kind == "EggLevelUp" and position then
+		-- ovo do ninho subiu de nível (Lv 1..25): número grande + anel na cor do nível
+		local level = tonumber(type(amount) == "table" and (amount.level or amount[1]) or amount) or 1
+		local maxLevel = (type(amount) == "table" and tonumber(amount.maxLevel)) or 25
+		local palette = { Color3.fromRGB(110, 220, 90), Color3.fromRGB(70, 200, 255), Color3.fromRGB(175, 80, 255), Color3.fromRGB(255, 190, 40), Color3.fromRGB(255, 60, 130) }
+		local color = palette[math.clamp(math.ceil(level / math.max(1, maxLevel) * #palette), 1, #palette)]
+		floatingText(position + Vector3.new(0, 3, 0), ("🥚 Lv %d!"):format(level), color, {
+			pop = 3,
+			hold = 0.12,
+			size = 280,
+			rise = 6,
+			life = 2,
+			bounce = true,
+			stroke = 4,
+			spread = 0.3,
+		})
+		burst(position + Vector3.new(0, 1, 0), color, 36)
+		TreeFx.Confetti(position, 30)
+		ring(position, color)
+		play("TierUp", "rbxasset://sounds/electronicpingshort.wav", 0.55, 0.7)
+		task.delay(0.12, play, "TierUp2", "rbxasset://sounds/electronicpingshort.wav", 0.5, 1)
 	elseif kind == "Coins" then
 		ui.CoinPopup(amount)
 		playCoin()
