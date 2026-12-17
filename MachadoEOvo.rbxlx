@@ -725,8 +725,8 @@ Config.StrengthDamageDiv = 50
 -- Força mínima para cortar em cada zona (mesma ordem de Config.Zones)
 Config.ZoneStrength = { 0, 1000, 15000, 200000 }
 -- ⚡ Velocidade mínima para cada zona (precisa de Força E Velocidade).
--- WalkSpeedFor: 350 -> ~15.3, 1500 -> 24, 7000 -> ~33 (+6 correndo) > boss da zona.
-Config.ZoneSpeed = { 0, 350, 1500, 7000 }
+-- WalkSpeedFor: 1000 -> ~25, 3000 -> ~42, 8000 -> 60 (perto da velocidade do boss da zona).
+Config.ZoneSpeed = { 0, 1000, 3000, 8000 }
 -- Vida das árvores com a Força (substitui Zones[i].treeHP). Pensado para
 -- 8 a 15 golpes ao chegar na Força pedida com o machado "da época":
 --   zona 1: Madeira, Força 0      -> 1 dano      -> 10 golpes
@@ -774,25 +774,27 @@ Config.Training = {
 Config.Treadmill = {
 	tick = 0.5,
 	levels = {
-		{ gain = 1, cost = 0 },
-		{ gain = 2, cost = 1500 },
-		{ gain = 3, cost = 10000 },
-		{ gain = 5, cost = 50000 },
-		{ gain = 8, cost = 220000 },
-		{ gain = 12, cost = 1000000 },
-		{ gain = 18, cost = 6000000 },
-		{ gain = 26, cost = 35000000 },
+		{ gain = 2, cost = 0 },
+		{ gain = 5, cost = 1500 },
+		{ gain = 10, cost = 10000 },
+		{ gain = 20, cost = 50000 },
+		{ gain = 40, cost = 220000 },
+		{ gain = 75, cost = 1000000 },
+		{ gain = 130, cost = 6000000 },
+		{ gain = 220, cost = 35000000 },
 	},
 }
 
 Config.BaseWalkSpeed = 10
-Config.MaxWalkSpeed = 36
-Config.WalkSpeedK = 1500 -- Velocidade em que se ganha metade dos +28
+Config.MaxWalkSpeed = 85
+Config.WalkSpeedGain = 75 -- WalkSpeed extra máximo vindo da ⚡ Velocidade
+Config.WalkSpeedK = 4000 -- Velocidade em que se ganha metade do extra
 
--- WalkSpeed a partir da Velocidade: 10 com 0, retornos decrescentes, máximo 36
+-- WalkSpeed a partir da Velocidade: 10 com 0, retornos decrescentes, máximo 85
+--   500 -> 18 | 1000 -> 25 | 3000 -> 42 | 8000 -> 60 | 20000 -> 72
 function Config.WalkSpeedFor(speed)
 	speed = math.max(0, tonumber(speed) or 0)
-	local walk = Config.BaseWalkSpeed + 28 * speed / (speed + Config.WalkSpeedK)
+	local walk = Config.BaseWalkSpeed + Config.WalkSpeedGain * speed / (speed + Config.WalkSpeedK)
 	return math.floor(math.min(Config.MaxWalkSpeed, walk) * 10 + 0.5) / 10
 end
 
@@ -800,12 +802,12 @@ end
 Config.SprintBonus = 0
 
 -- Velocidade base dos bosses por zona (sobe até +15% numa perseguição longa)
---   Cada boss é um pouco mais rápido que o jogador com a Velocidade mínima da zona;
---   treinar mais na esteira (ou desviar no preparo do golpe) permite fugir.
---   zona 1 (11 -> 12.7) vs jogador 10    | zona 2 (16.5 -> 19) vs ~15.3 (Velocidade 350)
---   zona 3 (25 -> 28.8) vs ~24 (1500)    | zona 4 (34 -> 39.1) vs ~33 (7000)
+--   Cada boss é BEM mais rápido que o da zona anterior e um pouco mais rápido que o
+--   jogador com a Velocidade mínima da zona; treinar mais na esteira permite fugir.
+--   zona 1 (14 -> 16) vs jogador 10      | zona 2 (27 -> 31) vs ~25 (Velocidade 1000)
+--   zona 3 (45 -> 52) vs ~42 (3000)      | zona 4 (64 -> 74) vs 60 (8000)
 -- Ao alcançar o jogador o boss faz um ataque (preparo legível + investida).
-Config.BossSpeed = { 11, 16.5, 25, 34 }
+Config.BossSpeed = { 14, 27, 45, 64 }
 Config.BossWindup = 0.42 -- segundos de preparo do golpe (dá para desviar)
 Config.BossLunge = 6 -- studs que o boss avança na investida (correr no preparo = desvia)
 Config.BossRamp = 0.15 -- +15% no máximo
