@@ -295,18 +295,24 @@ end
 ----------------------------------------------------------------------
 -- Ovo do ninho: nível 1..25 com XP (frutas + XP/s do ninho)
 ----------------------------------------------------------------------
-function GameService.NestDef(data)
-	return Config.Nest.levels[data.NestLevel or 1] or Config.Nest.levels[1]
+-- cada ninho tem o próprio nível (NestLevels[i])
+function GameService.NestLvl(data, i)
+	i = math.floor(tonumber(i) or 1)
+	return (data.NestLevels and data.NestLevels[i]) or (i == 1 and data.NestLevel) or 1
 end
 
--- XP/s que o ninho dá ao ovo (com o bônus de renascimento)
-function GameService.NestXPS(data)
-	return GameService.NestDef(data).xps * GameService.Mult(data)
+function GameService.NestDef(data, i)
+	return Config.Nest.levels[GameService.NestLvl(data, i)] or Config.Nest.levels[1]
 end
 
--- Preço do próximo nível do ninho (nil no máximo)
-function GameService.NestNextCost(data)
-	local nextLevel = Config.Nest.levels[(data.NestLevel or 1) + 1]
+-- XP/s que o ninho i dá ao ovo (com o bônus de renascimento)
+function GameService.NestXPS(data, i)
+	return GameService.NestDef(data, i).xps * GameService.Mult(data)
+end
+
+-- Preço do próximo nível do ninho i (nil no máximo)
+function GameService.NestNextCost(data, i)
+	local nextLevel = Config.Nest.levels[GameService.NestLvl(data, i) + 1]
 	return nextLevel and nextLevel.cost or nil
 end
 
@@ -326,7 +332,8 @@ end
 
 function GameService.NestInfo(data, i)
 	local nest = GameService.NestEggAt(data, i or 1) or { egg = data.Egg or 1, level = 1, xp = 0 }
-	local nextLevel = Config.Nest.levels[(data.NestLevel or 1) + 1]
+	local lvl = GameService.NestLvl(data, i)
+	local nextLevel = Config.Nest.levels[lvl + 1]
 	local odds = {}
 	for r, chance in ipairs(Config.EggLevelOdds(nest.level)) do
 		odds[r] = { r, chance, rarity = r, name = Config.RarityOrder[r], chance = chance }
@@ -337,9 +344,9 @@ function GameService.NestInfo(data, i)
 		maxLevel = Config.EggMaxLevel,
 		xp = nest.xp,
 		need = Config.EggLevelNeed(nest.egg, nest.level),
-		xpPerSec = GameService.NestXPS(data),
+		xpPerSec = GameService.NestXPS(data, i),
 		odds = odds,
-		nestLevel = data.NestLevel or 1,
+		nestLevel = lvl,
 		nestMaxLevel = #Config.Nest.levels,
 		nestNextCost = nextLevel and nextLevel.cost or nil,
 		nextXpPerSec = nextLevel and nextLevel.xps * GameService.Mult(data) or nil,
@@ -1143,21 +1150,29 @@ function Actions.UnlockNest(player, data)
 	return true, ("🥚 Ninho %d liberado! Mais um ovo ganhando XP."):format(data.NestsUnlocked)
 end
 
--- Melhora o ninho (mais XP/s para o ovo)
-function Actions.UpgradeNest(player, data)
-	local cost = GameService.NestNextCost(data)
+-- Melhora um ninho (mais XP/s para o ovo dele); sem índice = o ninho mais perto
+function Actions.UpgradeNest(player, data, index)
+	local i = math.floor(tonumber(index) or 0)
+	if i < 1 or i > (data.NestsUnlocked or 1) then
+		i = nearestNest(player, data) or 1
+	end
+	local cost = GameService.NestNextCost(data, i)
 	if not cost then
-		return false, "🥚 Seu ninho já está no nível máximo!"
+		return false, ("🥚 O ninho %d já está no nível máximo!"):format(i)
 	end
 	if not spend(player, data, cost) then
 		return false
 	end
-	data.NestLevel = (data.NestLevel or 1) + 1
-	local pos = nestPosition(player)
-	if pos then
-		Remotes.Effect:FireClient(player, "LevelUp", pos, data.NestLevel)
+	data.NestLevels = data.NestLevels or {}
+	data.NestLevels[i] = GameService.NestLvl(data, i) + 1
+	if i == 1 then
+		data.NestLevel = data.NestLevels[1]
 	end
-	return true, ("🥚 Ninho nível %d! Ovo ganha %s XP/s."):format(data.NestLevel, Format.Short(GameService.NestXPS(data)))
+	local pos = nestPosition(player, i)
+	if pos then
+		Remotes.Effect:FireClient(player, "LevelUp", pos, data.NestLevels[i])
+	end
+	return true, ("🥚 Ninho %d nível %d! Ovo ganha %s XP/s."):format(i, data.NestLevels[i], Format.Short(GameService.NestXPS(data, i)))
 end
 
 -- Escolhe o pet que acompanha o jogador (nil/0/"" = nenhum)
@@ -1624,10 +1639,9 @@ local function nestTick()
 		local nest = player.Parent and data.NestEgg
 		if nest then
 			local leveled = false
-			local xps = GameService.NestXPS(data)
 			for i, n in ipairs(data.Nests or { nest }) do
 				if n.level < Config.EggMaxLevel then
-					n.xp += xps
+					n.xp += GameService.NestXPS(data, i)
 					if Config.EggApplyXP(n) > 0 then
 						GameService.EggLeveled(player, data, i)
 						leveled = true

@@ -3223,7 +3223,8 @@ local function defaultData()
 		TreadLevel = 1, -- nível da Esteira
 		TreadProgress = 0, -- (obsoleto: a esteira agora é comprada com moedas)
 		NestEgg = nil, -- { egg = índice em Config.Eggs, level = 1..25, xp = número } (criado no reconcile)
-		NestLevel = 1, -- nível do ninho (XP/s do ovo), comprado com moedas
+		NestLevel = 1, -- nível do ninho 1 (legado; ver NestLevels)
+		NestLevels = { 1 }, -- nível de cada ninho (XP/s do ovo), comprado com moedas
 		NestsUnlocked = 1, -- quantos ninhos (de Config.NestSlots) estão liberados; ovos em Nests
 		EggInv = {}, -- { { id = "e12", egg = 1, level = 3 }, ... }
 		Incubators = {}, -- [tostring(slot)] = { id, egg, level, startedAt = os.time(), duration }
@@ -3412,6 +3413,15 @@ local function reconcile(data, template)
 		data.NestLevel = 1
 	end
 	data.NestLevel = math.clamp(math.floor(data.NestLevel), 1, maxNest)
+	-- nível próprio de cada ninho (o 1 herda o NestLevel antigo)
+	local lv = type(data.NestLevels) == "table" and data.NestLevels or {}
+	local levels = {}
+	for i = 1, maxSlots do
+		local v = tonumber(lv[i]) or (i == 1 and data.NestLevel) or 1
+		levels[i] = math.clamp(math.floor(v), 1, maxNest)
+	end
+	data.NestLevels = levels
+	data.NestLevel = levels[1]
 
 	local maxPen = Config.Pen and #Config.Pen.levels or 1
 	if type(data.PenLevel) ~= "number" or data.PenLevel ~= data.PenLevel then
@@ -4233,18 +4243,24 @@ end
 ----------------------------------------------------------------------
 -- Ovo do ninho: nível 1..25 com XP (frutas + XP/s do ninho)
 ----------------------------------------------------------------------
-function GameService.NestDef(data)
-	return Config.Nest.levels[data.NestLevel or 1] or Config.Nest.levels[1]
+-- cada ninho tem o próprio nível (NestLevels[i])
+function GameService.NestLvl(data, i)
+	i = math.floor(tonumber(i) or 1)
+	return (data.NestLevels and data.NestLevels[i]) or (i == 1 and data.NestLevel) or 1
 end
 
--- XP/s que o ninho dá ao ovo (com o bônus de renascimento)
-function GameService.NestXPS(data)
-	return GameService.NestDef(data).xps * GameService.Mult(data)
+function GameService.NestDef(data, i)
+	return Config.Nest.levels[GameService.NestLvl(data, i)] or Config.Nest.levels[1]
 end
 
--- Preço do próximo nível do ninho (nil no máximo)
-function GameService.NestNextCost(data)
-	local nextLevel = Config.Nest.levels[(data.NestLevel or 1) + 1]
+-- XP/s que o ninho i dá ao ovo (com o bônus de renascimento)
+function GameService.NestXPS(data, i)
+	return GameService.NestDef(data, i).xps * GameService.Mult(data)
+end
+
+-- Preço do próximo nível do ninho i (nil no máximo)
+function GameService.NestNextCost(data, i)
+	local nextLevel = Config.Nest.levels[GameService.NestLvl(data, i) + 1]
 	return nextLevel and nextLevel.cost or nil
 end
 
@@ -4264,7 +4280,8 @@ end
 
 function GameService.NestInfo(data, i)
 	local nest = GameService.NestEggAt(data, i or 1) or { egg = data.Egg or 1, level = 1, xp = 0 }
-	local nextLevel = Config.Nest.levels[(data.NestLevel or 1) + 1]
+	local lvl = GameService.NestLvl(data, i)
+	local nextLevel = Config.Nest.levels[lvl + 1]
 	local odds = {}
 	for r, chance in ipairs(Config.EggLevelOdds(nest.level)) do
 		odds[r] = { r, chance, rarity = r, name = Config.RarityOrder[r], chance = chance }
@@ -4275,9 +4292,9 @@ function GameService.NestInfo(data, i)
 		maxLevel = Config.EggMaxLevel,
 		xp = nest.xp,
 		need = Config.EggLevelNeed(nest.egg, nest.level),
-		xpPerSec = GameService.NestXPS(data),
+		xpPerSec = GameService.NestXPS(data, i),
 		odds = odds,
-		nestLevel = data.NestLevel or 1,
+		nestLevel = lvl,
 		nestMaxLevel = #Config.Nest.levels,
 		nestNextCost = nextLevel and nextLevel.cost or nil,
 		nextXpPerSec = nextLevel and nextLevel.xps * GameService.Mult(data) or nil,
@@ -5081,21 +5098,29 @@ function Actions.UnlockNest(player, data)
 	return true, ("🥚 Ninho %d liberado! Mais um ovo ganhando XP."):format(data.NestsUnlocked)
 end
 
--- Melhora o ninho (mais XP/s para o ovo)
-function Actions.UpgradeNest(player, data)
-	local cost = GameService.NestNextCost(data)
+-- Melhora um ninho (mais XP/s para o ovo dele); sem índice = o ninho mais perto
+function Actions.UpgradeNest(player, data, index)
+	local i = math.floor(tonumber(index) or 0)
+	if i < 1 or i > (data.NestsUnlocked or 1) then
+		i = nearestNest(player, data) or 1
+	end
+	local cost = GameService.NestNextCost(data, i)
 	if not cost then
-		return false, "🥚 Seu ninho já está no nível máximo!"
+		return false, ("🥚 O ninho %d já está no nível máximo!"):format(i)
 	end
 	if not spend(player, data, cost) then
 		return false
 	end
-	data.NestLevel = (data.NestLevel or 1) + 1
-	local pos = nestPosition(player)
-	if pos then
-		Remotes.Effect:FireClient(player, "LevelUp", pos, data.NestLevel)
+	data.NestLevels = data.NestLevels or {}
+	data.NestLevels[i] = GameService.NestLvl(data, i) + 1
+	if i == 1 then
+		data.NestLevel = data.NestLevels[1]
 	end
-	return true, ("🥚 Ninho nível %d! Ovo ganha %s XP/s."):format(data.NestLevel, Format.Short(GameService.NestXPS(data)))
+	local pos = nestPosition(player, i)
+	if pos then
+		Remotes.Effect:FireClient(player, "LevelUp", pos, data.NestLevels[i])
+	end
+	return true, ("🥚 Ninho %d nível %d! Ovo ganha %s XP/s."):format(i, data.NestLevels[i], Format.Short(GameService.NestXPS(data, i)))
 end
 
 -- Escolhe o pet que acompanha o jogador (nil/0/"" = nenhum)
@@ -5562,10 +5587,9 @@ local function nestTick()
 		local nest = player.Parent and data.NestEgg
 		if nest then
 			local leveled = false
-			local xps = GameService.NestXPS(data)
 			for i, n in ipairs(data.Nests or { nest }) do
 				if n.level < Config.EggMaxLevel then
-					n.xp += xps
+					n.xp += GameService.NestXPS(data, i)
 					if Config.EggApplyXP(n) > 0 then
 						GameService.EggLeveled(player, data, i)
 						leveled = true
@@ -6179,6 +6203,7 @@ local PLAY_MIN_Z, PLAY_MAX_Z = -61, 368
 local PLOT_IN, PLOT_OUT = 58, 258
 local ROW_GAPS = { 80, 218 }
 local SOUTH_EDGE = 356
+local GATE_ROWS = { 16, 154, 292 } -- z dos portões dos terrenos (Config.PlotPositions)
 
 -- Corredor das zonas
 local GATE_DEPTH = 10 -- faixa do portal entre uma zona e outra
@@ -6404,14 +6429,17 @@ local function buildGround(map)
 		p.TopSurface = Enum.SurfaceType.Studs
 		return p
 	end
-	path(-7, 7, 48, SOUTH_EDGE) -- avenida sul
+	path(-9, 9, 10, SOUTH_EDGE) -- avenida central larga (praça -> sul)
+	for _, gz in ipairs(GATE_ROWS) do
+		path(-PLOT_IN, PLOT_IN, gz - 8, gz + 8) -- estrada larga de um portão de ninho ao outro
+	end
 	path(PLAY_MIN_X, PLAY_MAX_X, PLAY_MIN_Z, -48) -- entre praça/ninhos e a entrada do corredor
 	path(PLAY_MIN_X, PLAY_MAX_X, SOUTH_EDGE, PLAY_MAX_Z) -- borda sul
 	path(PLAY_MIN_X, -PLOT_OUT, -48, SOUTH_EDGE) -- borda oeste
 	path(PLOT_OUT, PLAY_MAX_X, -48, SOUTH_EDGE) -- borda leste
 	for _, s in ipairs({ -1, 1 }) do
 		-- corredor entre a praça e a coluna de ninhos (passa na frente de todos os portões)
-		path(s * 48, s * PLOT_IN, -48, SOUTH_EDGE)
+		path(s * 44, s * PLOT_IN, -48, SOUTH_EDGE)
 		-- passagens entre um ninho e outro
 		for _, z in ipairs(ROW_GAPS) do
 			path(s * PLOT_IN, s * PLOT_OUT, z, z + 10)
@@ -6744,37 +6772,54 @@ local function buildPlaza(map)
 	hub.Name = "Hub"
 	hub.Parent = map
 
-	-- piso de pedra quadriculado 96x96 (topo em y = 0.4)
+	-- piso de pedra quadriculado 96x60 (topo em y = 0.4): só a árvore e o placar
 	local T = 12
 	for ix = 0, 7 do
-		for iz = 0, 7 do
+		for iz = 0, 4 do
 			local color = ((ix + iz) % 2 == 0) and STONE or STONE_DARK
 			block(hub, "PlazaTile", Vector3.new(T, 0.6, T), CFrame.new(-48 + ix * T + T / 2, 0.1, -48 + iz * T + T / 2), color, Enum.Material.Slate)
 		end
 	end
-	-- borda (meio-fio) com aberturas para as avenidas e corredores
+	-- borda (meio-fio) com aberturas para o corredor, a avenida e as passagens
 	local CURB = Color3.fromRGB(235, 235, 240)
-	for _, z in ipairs({ -48.5, 48.5 }) do
-		rect(hub, "Curb", -49, -7, z - 0.5, z + 0.5, 0.7, 0.8, CURB, Enum.Material.Slate)
-		rect(hub, "Curb", 7, 49, z - 0.5, z + 0.5, 0.7, 0.8, CURB, Enum.Material.Slate)
+	for _, z in ipairs({ -48.5, 12.5 }) do
+		rect(hub, "Curb", -49, -10, z - 0.5, z + 0.5, 0.7, 0.8, CURB, Enum.Material.Slate)
+		rect(hub, "Curb", 10, 49, z - 0.5, z + 0.5, 0.7, 0.8, CURB, Enum.Material.Slate)
 	end
 	for _, x in ipairs({ -48.5, 48.5 }) do
 		rect(hub, "Curb", x - 0.5, x + 0.5, -49, -30, 0.7, 0.8, CURB, Enum.Material.Slate)
-		rect(hub, "Curb", x - 0.5, x + 0.5, -18, 6, 0.7, 0.8, CURB, Enum.Material.Slate)
-		rect(hub, "Curb", x - 0.5, x + 0.5, 18, 49, 0.7, 0.8, CURB, Enum.Material.Slate)
+		rect(hub, "Curb", x - 0.5, x + 0.5, -18, 13, 0.7, 0.8, CURB, Enum.Material.Slate)
 	end
 
-	holidayTree(hub, Vector3.new(0, 0.4, -6))
+	holidayTree(hub, Vector3.new(0, 0.4, -20))
 
-	for _, p in ipairs({ { -44, -44 }, { 44, -44 }, { -44, 44 }, { 44, 44 }, { -10, -44 }, { 10, -44 } }) do
+	for _, p in ipairs({ { -44, -44 }, { 44, -44 }, { -44, 9 }, { 44, 9 }, { -12, -44 }, { 12, -44 } }) do
 		lamp(hub, Vector3.new(p[1], 0.4, p[2]))
 	end
 
-	-- barracas (frente virada para a avenida central)
-	local _, sellCounter, sellBase = stand(hub, "Venda", Vector3.new(-30, 0.4, -28), Vector3.new(0, 0, -28), Color3.fromRGB(255, 180, 30), "💰 VENDER")
-	local _, shopCounter = stand(hub, "Loja", Vector3.new(30, 0.4, -28), Vector3.new(0, 0, -28), Color3.fromRGB(60, 190, 80), "🛒 LOJA")
-	local _, giftCounter, giftBase = stand(hub, "Presente", Vector3.new(-30, 0.4, 22), Vector3.new(0, 0, 22), Color3.fromRGB(255, 80, 150), "🎁 GRÁTIS!")
-	local _, rebirthCounter = stand(hub, "Renascer", Vector3.new(30, 0.4, 22), Vector3.new(0, 0, 22), Color3.fromRGB(170, 80, 255), "♻️ RENASCER")
+	-- barracas espaçadas nos lotes de grama dos dois lados da avenida central,
+	-- cada uma com um círculo verde na frente e o nome em cima
+	local ROT = CFrame.Angles(0, 0, math.rad(90))
+	local PAD_GREEN = Color3.fromRGB(80, 230, 90)
+	local function shop(name, x, z, color, title, caption)
+		local pos = Vector3.new(x, 0, z)
+		local model, counter, sb = stand(hub, name, pos, Vector3.new(0, 0, z), color, title)
+		-- lote de grama mais claro com meio-fio, embaixo da barraca
+		block(hub, "LotCurb", Vector3.new(28, 0.3, 34), CFrame.new(x, 0.15, z), Color3.fromRGB(150, 110, 75), Enum.Material.Plastic)
+		local lot = block(hub, "Lot", Vector3.new(26, 0.32, 32), CFrame.new(x, 0.17, z), GRASS_B, Enum.Material.Plastic)
+		lot.TopSurface = Enum.SurfaceType.Studs
+		local ring = block(hub, name .. "PadRing", Vector3.new(0.2, 10.6, 10.6), sb * CFrame.new(0, 0.38, -11) * ROT, Color3.fromRGB(40, 150, 50), Enum.Material.SmoothPlastic)
+		ring.Shape = Enum.PartType.Cylinder
+		local pad = block(hub, name .. "Pad", Vector3.new(0.25, 9.4, 9.4), sb * CFrame.new(0, 0.42, -11) * ROT, PAD_GREEN, Enum.Material.Neon, { CanCollide = false, Transparency = 0.2 })
+		pad.Shape = Enum.PartType.Cylinder
+		billboard(pad, caption, PAD_GREEN, UDim2.fromOffset(220, 46), Vector3.new(0, 4, 0))
+		model.Parent = hub
+		return counter, sb, pad
+	end
+	local sellCounter, _, sellPad = shop("Venda", -32, 52, Color3.fromRGB(255, 180, 30), "💰 VENDER", "VENDER FRUTAS")
+	local shopCounter = shop("Loja", 32, 52, Color3.fromRGB(60, 190, 80), "🛒 LOJA", "LOJA DE MACHADOS")
+	local giftCounter, giftBase = shop("Presente", -32, 112, Color3.fromRGB(255, 80, 150), "🎁 GRÁTIS!", "PRESENTE GRÁTIS")
+	local rebirthCounter = shop("Renascer", 32, 112, Color3.fromRGB(170, 80, 255), "♻️ RENASCER", "RENASCER")
 
 	-- caixa de presente grande em cima do balcão de presentes
 	present(hub, giftBase * CFrame.new(0, 5, -2.5), 3, Color3.fromRGB(230, 40, 60), Color3.fromRGB(255, 220, 60))
@@ -6785,52 +6830,45 @@ local function buildPlaza(map)
 		Rebirth = prompt(rebirthCounter, "RebirthPrompt", "Renascer", "Renascimento"),
 		Gift = prompt(giftCounter, "GiftPrompt", "Pegar presente", "Presente grátis"),
 	}
-	-- tapete de venda na frente da barraca de venda
-	local sellPad = block(hub, "SellPad", Vector3.new(12, 0.3, 9), sellBase * CFrame.new(0, 0.55, -9.5), Color3.fromRGB(255, 210, 80), Enum.Material.Neon, { CanCollide = false, Transparency = 0.25 })
-	local padBorder = block(hub, "SellPadBorder", Vector3.new(13, 0.2, 10), sellBase * CFrame.new(0, 0.45, -9.5), Color3.fromRGB(200, 140, 40), Enum.Material.SmoothPlastic)
-	padBorder.CanQuery = false
+	for _, pr in pairs(prompts) do
+		pr.MaxActivationDistance = 16
+	end
 
-	-- bancos e canteiros de flores
 	local flowerColors = { Color3.fromRGB(255, 90, 120), Color3.fromRGB(255, 220, 70), Color3.fromRGB(255, 255, 255), Color3.fromRGB(160, 110, 255) }
-	for _, p in ipairs({ { -20, 40 }, { 20, 40 }, { -20, -42 }, { 20, -42 } }) do
-		local bed = block(hub, "FlowerBed", Vector3.new(14, 1, 4), CFrame.new(p[1], 0.9, p[2]), WOOD, Enum.Material.WoodPlanks)
-		studBlock(hub, "Soil", Vector3.new(13, 0.3, 3), bed.CFrame * CFrame.new(0, 0.6, 0), GRASS_A)
+	local function flowerBed(x, z, long)
+		local bed = block(hub, "FlowerBed", long and Vector3.new(4, 1, 14) or Vector3.new(14, 1, 4), CFrame.new(x, 0.5, z), WOOD, Enum.Material.WoodPlanks)
 		for k = -2, 2 do
-			deco(hub, "Flower", Vector3.new(1, 1, 1), bed.CFrame * CFrame.new(k * 2.6, 1.2, 0), flowerColors[(k + 3) % #flowerColors + 1], Enum.Material.SmoothPlastic)
+			local off = long and CFrame.new(0, 0.9, k * 2.6) or CFrame.new(k * 2.6, 0.9, 0)
+			deco(hub, "Flower", Vector3.new(1.2, 1.2, 1.2), bed.CFrame * off, flowerColors[(k + 3) % #flowerColors + 1], Enum.Material.SmoothPlastic)
 		end
+	end
+	-- canteiros na beira da avenida, entre as barracas
+	for _, z in ipairs({ 82, 142 }) do
+		for _, x in ipairs({ -12, 12 }) do
+			flowerBed(x, z, true)
+		end
+	end
+	for _, z in ipairs({ -42, -2 }) do
+		flowerBed(-26, z)
+		flowerBed(26, z)
 	end
 
-	-- jardim ao sul da praça (entre as colunas de ninhos)
-	local rng = Random.new(3)
-	for _, x in ipairs({ -28, 28 }) do
-		for _, z in ipairs({ 62, 82 }) do
-			pine(hub, Vector3.new(x + rng:NextNumber(-4, 4), 0, z), rng:NextNumber(1.1, 1.4))
-		end
-	end
-	for _, p in ipairs({ { -14, 70 }, { 14, 70 } }) do
-		local bed = block(hub, "FlowerBed", Vector3.new(6, 1, 14), CFrame.new(p[1], 0.5, p[2]), WOOD, Enum.Material.WoodPlanks)
-		for k = -2, 2 do
-			deco(hub, "Flower", Vector3.new(1.2, 1.2, 1.2), bed.CFrame * CFrame.new(0, 0.9, k * 2.6), flowerColors[(k + 3) % #flowerColors + 1], Enum.Material.SmoothPlastic)
-		end
-	end
-
-	-- avenida sul até as últimas fileiras de ninhos: postes, pinheiros e canteiros
-	for z = 100, 340, 40 do
-		for _, x in ipairs({ -10, 10 }) do
+	-- postes dos dois lados da avenida até as últimas fileiras de ninhos
+	for z = 30, 340, 30 do
+		for _, x in ipairs({ -11.5, 11.5 }) do
 			lamp(hub, Vector3.new(x, 0.15, z))
 		end
 	end
-	for _, z in ipairs({ 112, 152, 192, 232, 272, 312 }) do
-		for _, x in ipairs({ -32, 32 }) do
-			pine(hub, Vector3.new(x + rng:NextNumber(-5, 5), 0, z + rng:NextNumber(-4, 4)), rng:NextNumber(1.1, 1.5))
+	-- pinheiros nos lotes de trás (longe das barracas)
+	local rng = Random.new(3)
+	for _, z in ipairs({ 186, 226, 262, 320, 345 }) do
+		for _, x in ipairs({ -28, 28 }) do
+			pine(hub, Vector3.new(x + rng:NextNumber(-5, 5), 0, z + rng:NextNumber(-3, 3)), rng:NextNumber(1.1, 1.5))
 		end
 	end
-	for _, z in ipairs({ 132, 212 }) do
-		for _, x in ipairs({ -22, 22 }) do
-			local bed = block(hub, "FlowerBed", Vector3.new(6, 1, 14), CFrame.new(x, 0.5, z), WOOD, Enum.Material.WoodPlanks)
-			for k = -2, 2 do
-				deco(hub, "Flower", Vector3.new(1.2, 1.2, 1.2), bed.CFrame * CFrame.new(0, 0.9, k * 2.6), flowerColors[(k + 3) % #flowerColors + 1], Enum.Material.SmoothPlastic)
-			end
+	for _, z in ipairs({ 196, 226 }) do
+		for _, x in ipairs({ -14, 14 }) do
+			flowerBed(x, z, true)
 		end
 	end
 
@@ -7335,7 +7373,7 @@ function MapBuilder.Build()
 	local spawn = Instance.new("SpawnLocation")
 	spawn.Name = "Spawn"
 	spawn.Size = Vector3.new(12, 1, 12)
-	spawn.CFrame = CFrame.new(0, 0.5, 30)
+	spawn.CFrame = CFrame.new(0, 0.5, 2)
 	spawn.Anchored = true
 	spawn.Neutral = true
 	spawn.Duration = 0
@@ -7406,7 +7444,6 @@ local NEST_POS = Vector3.new(0, 0, -17) -- centro da grade 2x2 de ninhos (frente
 -- 4 ninhos em grade 2x2 (1 e 2 na frente, 3 e 4 atrás); só o 1º começa liberado
 local NEST_CENTERS = { Vector3.new(-16, 0, -17), Vector3.new(16, 0, -17), Vector3.new(-16, 0, 9), Vector3.new(16, 0, 9) }
 local NEST_SQUARE = 22
-local NEST_SIGN_POS = Vector3.new(14, 0, -36)
 local PEN_MIN_X, PEN_MAX_X = -62, 62
 local PEN_MIN_Z = 28 -- frente do cercado (o fundo cresce com o nível: Config.PenLength)
 local PEN_MAX_Z = PEN_MIN_Z + (Config.PenLength and Config.PenLength(1) or 52)
@@ -7416,7 +7453,7 @@ local INC_ROW_STEP = 9
 local INC_X = { -9, 9, -17.5, 17.5, -26, 26, -34.5, 34.5 } -- ordem dos slots (do meio para as pontas)
 local INC_PAD = 7
 local GROUND = 0.6 -- topo da grama do terreno
-local GATE = 5 -- metade da largura do portão
+local GATE = 9 -- metade da largura do portão (entrada larga com arco)
 local BELT_SPEED = 10 -- studs/s que a esteira empurra para trás
 local BELT_SIZE = Vector3.new(6, 1, 14)
 local STRIPE_PX = 20 -- pixels por stud da faixa da cinta
@@ -7448,10 +7485,6 @@ local PEN_RAIL = Color3.fromRGB(255, 255, 255)
 local LOCK_BLUE = Color3.fromRGB(40, 70, 170)
 local DIM = Color3.fromRGB(120, 124, 135)
 
-local SIGN_IDLE = Color3.fromRGB(90, 90, 100)
-local SIGN_PROGRESS = Color3.fromRGB(45, 110, 205)
-local SIGN_READY = Color3.fromRGB(50, 170, 70)
-local SIGN_MAX = Color3.fromRGB(150, 90, 215)
 
 local function deco(parent, name, size, cf, color, material, props)
 	local p = S.Map.Block(parent, name, size, cf, color, material, props)
@@ -7711,6 +7744,33 @@ local function richBoard(board)
 	end
 end
 
+local function setBoardText(board, text, color)
+	if not board then
+		return
+	end
+	for _, gui in ipairs(board:GetChildren()) do
+		if gui:IsA("SurfaceGui") then
+			local lbl = gui:FindFirstChildOfClass("TextLabel")
+			if lbl then
+				lbl.Text = text
+				lbl.BackgroundColor3 = color
+			end
+		end
+	end
+end
+
+-- placa azul-marinho de melhoria num poste (frente virada para -Z local de cf)
+local SIGN_NAVY = Color3.fromRGB(28, 40, 92)
+local function navySign(parent, name, cf, w, h, postH)
+	local Block = S.Map.Block
+	Block(parent, name .. "Post", Vector3.new(0.7, postH + h / 2, 0.7), cf * CFrame.new(0, (postH + h / 2) / 2, 0.45), POST_DARK, Enum.Material.WoodPlanks)
+	deco(parent, name .. "Frame", Vector3.new(w + 0.5, h + 0.5, 0.3), cf * CFrame.new(0, postH + h / 2, 0.2), Color3.fromRGB(14, 20, 52), Enum.Material.SmoothPlastic)
+	local board = Block(parent, name, Vector3.new(w, h, 0.4), cf * CFrame.new(0, postH + h / 2, 0), SIGN_NAVY, Enum.Material.SmoothPlastic)
+	S.Map.SurfaceText(board, name, SIGN_NAVY)
+	richBoard(board)
+	return board
+end
+
 ----------------------------------------------------------------------
 -- Tronco de Treino: toco voxel com alvo num círculo de terra + placa atrás.
 ----------------------------------------------------------------------
@@ -7790,15 +7850,9 @@ local function buildTrainingStump(model, index, base)
 	sound.RollOffMaxDistance = 50
 	sound.Parent = stump
 
-	-- placa azul atrás do toco, virada para a entrada
-	local signCF = base * CFrame.new(STUMP_POS.X, GROUND, STUMP_POS.Z + 6.4)
-	for _, sx in ipairs({ -1, 1 }) do
-		Block(stumpModel, "SignPost", Vector3.new(0.6, 7, 0.6), signCF * CFrame.new(sx * 3.1, 3.5, 0.1), POST_DARK, Enum.Material.WoodPlanks)
-	end
-	local board = Block(stumpModel, "SignBoard", Vector3.new(7.2, 3.8, 0.4), signCF * CFrame.new(0, 5, -0.2), SIGN_IDLE)
-	S.Map.SurfaceText(board, "🪓 Treinamento", SIGN_IDLE)
-	richBoard(board)
-	Block(stumpModel, "SignRoof", Vector3.new(7.8, 0.5, 1), signCF * CFrame.new(0, 7.15, -0.1), RAIL, Enum.Material.SmoothPlastic)
+	-- placa azul-marinho ao lado do toco, virada para a entrada
+	local board = navySign(stumpModel, "SignBoard", base * CFrame.new(STUMP_POS.X - 10, GROUND, STUMP_POS.Z - 3), 7.5, 4.6, 2.6)
+	setBoardText(board, "<b>Treinamento</b>", SIGN_NAVY)
 
 	local upgrade = Instance.new("ProximityPrompt")
 	upgrade.Name = "UpgradePrompt"
@@ -7894,15 +7948,9 @@ local function buildTreadmill(model, index, base)
 		s.Parent = stripes
 	end
 
-	-- placa de melhoria atrás do painel
-	local signCF = t * CFrame.new(0, 0, hz + 1.4)
-	for _, sx in ipairs({ -1, 1 }) do
-		Block(tm, "SignPost", Vector3.new(0.5, 9, 0.5), signCF * CFrame.new(sx * 3.2, 4.5, 0), POST_DARK, Enum.Material.WoodPlanks)
-	end
-	local board = Block(tm, "SignBoard", Vector3.new(7, 3.4, 0.4), signCF * CFrame.new(0, 7.4, -0.2), SIGN_IDLE)
-	S.Map.SurfaceText(board, "⚡ Esteira", SIGN_IDLE)
-	richBoard(board)
-	Block(tm, "SignRoof", Vector3.new(7.6, 0.5, 1), signCF * CFrame.new(0, 9.35, -0.1), ACCENT, Enum.Material.SmoothPlastic)
+	-- placa azul-marinho ao lado da esteira, virada para a entrada
+	local board = navySign(tm, "SignBoard", base * CFrame.new(TREAD_POS.X + 10, GROUND, TREAD_POS.Z - 3), 7.5, 4.6, 2.6)
+	setBoardText(board, "<b>Velocidade</b>", SIGN_NAVY)
 
 	local upgrade = Instance.new("ProximityPrompt")
 	upgrade.Name = "TreadUpgradePrompt"
@@ -8225,8 +8273,13 @@ local function buildNest(model, L, index)
 	prompt.HoldDuration = 0
 	local collect = newPrompt(egg, "CollectPrompt", "Recolher ovo", "Ninho " .. index, Enum.KeyCode.R, 12)
 	collect.HoldDuration = 0.5
-	-- comprar o ninho (só aparece quando está trancado)
-	local unlock = newPrompt(pedestal, "UnlockPrompt", "Comprar ninho", "", Enum.KeyCode.E, 14)
+	-- placa na frente do ninho: Melhorar (liberado) ou Desbloquear (trancado)
+	local sign = navySign(folder, "NestSign", nestCF * CFrame.new(-7.5, 0, -8.2), 6.4, 4.4, 1.6)
+	setBoardText(sign, "<b>Ninho " .. index .. "</b>", SIGN_NAVY)
+	local upgrade = newPrompt(sign, "NestUpgradePrompt", "Melhorar ninho", "Ninho " .. index, Enum.KeyCode.F, 12)
+	upgrade.HoldDuration = 0.3
+	upgrade.Enabled = false
+	local unlock = newPrompt(sign, "UnlockPrompt", "Desbloquear ninho", "", Enum.KeyCode.E, 12)
 	unlock.HoldDuration = 0.4
 	unlock.Enabled = false
 
@@ -8254,25 +8307,11 @@ local function buildNest(model, L, index)
 		prompt = prompt,
 		collectPrompt = collect,
 		unlockPrompt = unlock,
+		sign = sign,
+		upgradePrompt = upgrade,
 		burst = burst,
 		feedZone = feedZone,
 	}
-end
-
--- placa azul "Melhorar ninhos" (XP/s de todos os ninhos), virada para a entrada
-local function buildNestSign(model, L)
-	local Block = S.Map.Block
-	local signCF = L(NEST_SIGN_POS.X, GROUND, NEST_SIGN_POS.Z) * CFrame.Angles(0, math.rad(15), 0)
-	for _, sx in ipairs({ -1, 1 }) do
-		Block(model, "NestSignPost", Vector3.new(0.5, 4.4, 0.5), signCF * CFrame.new(sx * 3, 2.2, 0.2), POST_DARK, Enum.Material.WoodPlanks)
-	end
-	local nestSign = Block(model, "NestSign", Vector3.new(7, 3.8, 0.4), signCF * CFrame.new(0, 4.2, 0), SIGN_IDLE)
-	S.Map.SurfaceText(nestSign, "🥚 Ninho", SIGN_IDLE)
-	richBoard(nestSign)
-	compactBoard(nestSign, 35, 28)
-	local nestUpgrade = newPrompt(nestSign, "NestUpgradePrompt", "Melhorar ninhos", "", Enum.KeyCode.F, 12)
-	nestUpgrade.HoldDuration = 0.3
-	return nestSign, nestUpgrade
 end
 
 ----------------------------------------------------------------------
@@ -8363,7 +8402,8 @@ local function buildPlot(index, position)
 	local function path(x0, x1, z0, z1)
 		floor(model, "Path", Vector3.new(math.abs(x1 - x0), 0.2, math.abs(z1 - z0)), L((x0 + x1) / 2, GROUND + 0.1, (z0 + z1) / 2), BRICK, Enum.Material.Plastic, true)
 	end
-	path(-3.5, 3.5, -e, PEN_MIN_Z) -- entrada -> entre os ninhos -> cercado
+	path(-GATE + 1, GATE - 1, -e - 0.2, -30) -- entrada larga até os ninhos
+	path(-3.5, 3.5, -30, PEN_MIN_Z) -- entre os ninhos -> cercado
 	path(-27, 27, -4.5, -0.5) -- entre as duas fileiras de ninhos
 	path(-48, 48, -42.5, -39) -- travessa da frente
 	path(-48, -44, -39, -27) -- até a esteira
@@ -8380,7 +8420,6 @@ local function buildPlot(index, position)
 	for i = 1, math.min(#NEST_CENTERS, Config.NestSlots or 1) do
 		nests[i] = buildNest(model, L, i)
 	end
-	local nestSign, nestUpgrade = buildNestSign(model, L)
 	local first = nests[1]
 	local egg, bill, prompt, burst, collect = first.egg, first.billboard, first.prompt, first.burst, first.collectPrompt
 
@@ -8393,8 +8432,8 @@ local function buildPlot(index, position)
 	local penOrigin = L(0, GROUND + 0.2, PEN_MIN_Z) -- frente do cercado (os ovos no chão usam esta referência)
 
 	-- decoração: postes de luz, arbustos, canteiros e caixa de correio
-	lampPost(model, L(-7, GROUND, -40))
-	lampPost(model, L(7, GROUND, -40))
+	lampPost(model, L(-10.5, GROUND, -40))
+	lampPost(model, L(10.5, GROUND, -40))
 	-- do lado de fora do portão (no caminho da praça): poste + caixa de correio
 	lampPost(model, L(GATE + 4, 0.15, -FRONT - 2.5))
 	local mailPlate = mailbox(model, L(-GATE - 4, 0.15, -FRONT - 2.5))
@@ -8440,8 +8479,6 @@ local function buildPlot(index, position)
 		petsFolder = petsFolder,
 		incubators = incubators,
 		penUpgrade = penUpgrade,
-		nestSign = nestSign,
-		nestUpgrade = nestUpgrade,
 		nests = nests,
 		penPets = {}, -- [uidString] = { model, root, key, nextMove }
 	}
@@ -8467,12 +8504,6 @@ local function buildPlot(index, position)
 		end
 	end)
 
-	nestUpgrade.Triggered:Connect(function(player)
-		if isOwner(player, "Esse ninho não é seu!") then
-			S.Game.RunAction(player, "UpgradeNest")
-		end
-	end)
-
 	penUpgrade.Triggered:Connect(function(player)
 		if isOwner(player, "Esse cercado não é seu!") then
 			S.Game.RunAction(player, "UpgradePen")
@@ -8493,6 +8524,11 @@ local function buildPlot(index, position)
 		N.collectPrompt.Triggered:Connect(function(player)
 			if isOwner(player, "Esse ninho não é seu!") then
 				S.Game.RunAction(player, "CollectEgg", i)
+			end
+		end)
+		N.upgradePrompt.Triggered:Connect(function(player)
+			if isOwner(player, "Esse ninho não é seu!") then
+				S.Game.RunAction(player, "UpgradeNest", i)
 			end
 		end)
 		N.unlockPrompt.Triggered:Connect(function(player)
@@ -8551,21 +8587,6 @@ local function buildPlot(index, position)
 	return plot
 end
 
-local function setBoardText(board, text, color)
-	if not board then
-		return
-	end
-	for _, gui in ipairs(board:GetChildren()) do
-		if gui:IsA("SurfaceGui") then
-			local lbl = gui:FindFirstChildOfClass("TextLabel")
-			if lbl then
-				lbl.Text = text
-				lbl.BackgroundColor3 = color
-			end
-		end
-	end
-end
-
 ----------------------------------------------------------------------
 -- Placas de melhoria (treino / esteira): agora custam moedas
 ----------------------------------------------------------------------
@@ -8584,47 +8605,43 @@ local function nextCost(fnName, cfg, levelField, data)
 	return nxt.cost or 0
 end
 
-local function costSign(board, promptObj, header, level, maxLevel, cost, coins)
-	level = level or 1
-	if cost == nil or (maxLevel and level >= maxLevel) then
-		setBoardText(board, ('%s\nNv %d\n<font color="#FFE14A">MÁXIMO</font>'):format(header, level), SIGN_MAX)
-		if promptObj then
-			promptObj.ObjectText = "Nível máximo"
-		end
+-- placa no estilo "Melhorar": título, Nível a > b, ganho atual > próximo, preço
+local function navyUpgrade(board, promptObj, title, level, gainNow, gainNext, unit, cost, coins)
+	if cost == nil then
+		setBoardText(board, ('<b>%s</b>\n<font color="#FFE14A">Nível %d · MÁXIMO</font>\n+%s %s'):format(title, level, Format.Short(gainNow), unit), SIGN_NAVY)
+		promptObj.ObjectText = "Nível máximo"
 		return
 	end
-	local price = (cost <= 0) and "GRÁTIS" or ("$" .. Format.Short(cost))
 	local afford = (coins or 0) >= cost
-	setBoardText(board, ('%s\nNv %d > %d\n<font color="%s">%s</font>'):format(header, level, level + 1, afford and "#B6FF7A" or "#FFE14A", price), afford and SIGN_READY or SIGN_PROGRESS)
-	if promptObj then
-		promptObj.ObjectText = price
+	local price = (cost <= 0) and "GRÁTIS" or ("$" .. Format.Short(cost))
+	setBoardText(board, ('<b>%s</b>\n<font color="#7CFF5A">Nível %d &gt; Nível %d</font>\n<font color="#FFB347">+%s &gt; +%s %s</font>\n<font color="%s">💵 %s</font>'):format(title, level, level + 1, Format.Short(gainNow), Format.Short(gainNext), unit, afford and "#B6FF7A" or "#FF6B6B", price), SIGN_NAVY)
+	promptObj.ObjectText = price
+end
+
+local function gainSign(board, promptObj, title, cfg, levelField, gainFn, costFn, unit, data)
+	if not board then
+		return
 	end
+	if not data then
+		setBoardText(board, "<b>" .. title .. "</b>", SIGN_NAVY)
+		promptObj.ObjectText = ""
+		return
+	end
+	local level = data[levelField] or 1
+	local levels = cfg and cfg.levels or {}
+	local cur, nxt = levels[level], levels[level + 1]
+	local ok, gain = gameCall(gainFn, data)
+	gain = ok and tonumber(gain) or (cur and cur.gain or 1)
+	local gainNext = (cur and nxt and cur.gain > 0) and gain * nxt.gain / cur.gain or gain
+	navyUpgrade(board, promptObj, title, level, gain, gainNext, unit, nextCost(costFn, cfg, levelField, data), data.Coins)
 end
 
 local function refreshStump(plot, data)
-	if not plot.stumpBoard then
-		return
-	end
-	if not plot.owner or not data then
-		setBoardText(plot.stumpBoard, "🪓 Treinamento", SIGN_IDLE)
-		plot.stumpPrompt.ObjectText = ""
-		return
-	end
-	local cfg = Config.Training
-	costSign(plot.stumpBoard, plot.stumpPrompt, "🪓 Treinamento", data.TrainLevel, cfg and cfg.levels and #cfg.levels, nextCost("TrainNextCost", cfg, "TrainLevel", data), data.Coins)
+	gainSign(plot.stumpBoard, plot.stumpPrompt, "Treinamento", Config.Training, "TrainLevel", "TrainGain", "TrainNextCost", "Força/golpe", plot.owner and data)
 end
 
 local function refreshTreadmill(plot, data)
-	if not plot.treadBoard then
-		return
-	end
-	if not plot.owner or not data then
-		setBoardText(plot.treadBoard, "⚡ Esteira", SIGN_IDLE)
-		plot.treadPrompt.ObjectText = ""
-		return
-	end
-	local cfg = Config.Treadmill
-	costSign(plot.treadBoard, plot.treadPrompt, "⚡ Esteira", data.TreadLevel, cfg and cfg.levels and #cfg.levels, nextCost("TreadNextCost", cfg, "TreadLevel", data), data.Coins)
+	gainSign(plot.treadBoard, plot.treadPrompt, "Velocidade", Config.Treadmill, "TreadLevel", "TreadGain", "TreadNextCost", "Veloc./passo", plot.owner and data)
 end
 
 ----------------------------------------------------------------------
@@ -8725,31 +8742,6 @@ local function nestInfo(data, i)
 	return type(data.NestEgg) == "table" and data.NestEgg or {}
 end
 
-local function refreshNestSign(plot, info, coins)
-	local sign, up = plot.nestSign, plot.nestUpgrade
-	if not sign then
-		return
-	end
-	local lvl = info and tonumber(info.nestLevel)
-	if not lvl then
-		setBoardText(sign, "🥚 Ninho", SIGN_IDLE)
-		up.ObjectText = ""
-		return
-	end
-	local maxLvl = tonumber(info.nestMaxLevel)
-	local cost = tonumber(info.nestNextCost)
-	local rate = tonumber(info.xpPerSec) or 0
-	if cost == nil or (maxLvl and lvl >= maxLvl) then
-		setBoardText(sign, ('🥚 Ninho Nv %d\n%s XP/s\n<font color="#FFE14A">MÁXIMO</font>'):format(lvl, Format.Short(rate)), SIGN_MAX)
-		up.ObjectText = "Nível máximo"
-		return
-	end
-	local nextRate = tonumber(info.nextXpPerSec) or rate
-	local afford = (coins or 0) >= cost
-	setBoardText(sign, ('Melhorar\nNv %d > %d\n%s > %s XP/s\n<font color="%s">$%s</font>'):format(lvl, lvl + 1, Format.Short(rate), Format.Short(nextRate), afford and "#B6FF7A" or "#FFE14A", Format.Short(cost)), afford and SIGN_READY or SIGN_PROGRESS)
-	up.ObjectText = "$" .. Format.Short(cost)
-end
-
 local function refreshOneNest(plot, data, info)
 	local bill = plot.billboard
 	if not info then
@@ -8819,19 +8811,51 @@ local function setNestLocked(N, locked)
 	end
 end
 
+local function refreshNestBoard(N, data, info, isNext, cost)
+	local coins = data and data.Coins or 0
+	if not data then
+		setBoardText(N.sign, "<b>Ninho " .. N.index .. "</b>", SIGN_NAVY)
+		return
+	end
+	if N.locked then
+		if isNext and cost then
+			setBoardText(N.sign, ('<b>Desbloquear</b>\n🔒\n<font color="%s">💵 $%s</font>'):format(coins >= cost and "#B6FF7A" or "#FF6B6B", Format.Short(cost)), SIGN_NAVY)
+		else
+			setBoardText(N.sign, ("<b>Desbloquear</b>\n🔒\n<font color=\"#C8D2FF\">Libere o ninho %d antes</font>"):format(N.index - 1), SIGN_NAVY)
+		end
+		return
+	end
+	local lvl = tonumber(info and info.nestLevel) or 1
+	local rate = tonumber(info and info.xpPerSec) or 0
+	local nextCostN = tonumber(info and info.nestNextCost)
+	if not nextCostN then
+		setBoardText(N.sign, ('<b>Ninho %d</b>\n<font color="#FFE14A">Nível %d · MÁXIMO</font>\n%s XP/s'):format(N.index, lvl, Format.Short(rate)), SIGN_NAVY)
+		N.upgradePrompt.ObjectText = "Nível máximo"
+		return
+	end
+	local nextRate = tonumber(info.nextXpPerSec) or rate
+	setBoardText(N.sign, ('<b>Melhorar</b>\n<font color="#7CFF5A">Nível %d &gt; Nível %d</font>\n<font color="#FFB347">%s &gt; %s XP/s</font>\n<font color="%s">💵 $%s</font>'):format(lvl, lvl + 1, Format.Short(rate), Format.Short(nextRate), coins >= nextCostN and "#B6FF7A" or "#FF6B6B", Format.Short(nextCostN)), SIGN_NAVY)
+	N.upgradePrompt.ObjectText = "$" .. Format.Short(nextCostN)
+end
+
 local function refreshNest(plot, data)
 	local unlocked = (data and tonumber(data.NestsUnlocked)) or 1
 	local costs = Config.NestSlotCosts or {}
+	local owned = plot.owner and data
 	for i, N in ipairs(plot.nests or {}) do
 		if i <= unlocked then
 			setNestLocked(N, false)
 			N.unlockPrompt.Enabled = false
+			N.upgradePrompt.Enabled = owned and true or false
 			N.prompt.Enabled = true
-			refreshOneNest(N, data, (plot.owner and data) and nestInfo(data, i) or nil)
+			local info = owned and nestInfo(data, i) or nil
+			refreshOneNest(N, data, info)
+			refreshNestBoard(N, owned, info)
 		else
 			setNestLocked(N, true)
 			N.prompt.Enabled = false
 			N.collectPrompt.Enabled = false
+			N.upgradePrompt.Enabled = false
 			local cost = costs[i]
 			local isNext = i == unlocked + 1 and plot.owner ~= nil
 			N.unlockPrompt.Enabled = isNext
@@ -8841,9 +8865,9 @@ local function refreshNest(plot, data)
 			bill.Tier.Text = isNext and (cost and ("Comprar: $" .. Format.Short(cost)) or "") or ("Libere o ninho " .. (i - 1) .. " antes")
 			bill.Bar.Fill.Size = UDim2.fromScale(0, 1)
 			bill.Bar.Text.Text = ""
+			refreshNestBoard(N, owned, nil, isNext, cost)
 		end
 	end
-	refreshNestSign(plot, (plot.owner and data) and nestInfo(data, 1) or nil, data and data.Coins)
 end
 
 ----------------------------------------------------------------------

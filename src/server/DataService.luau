@@ -41,7 +41,8 @@ local function defaultData()
 		TreadLevel = 1, -- nível da Esteira
 		TreadProgress = 0, -- (obsoleto: a esteira agora é comprada com moedas)
 		NestEgg = nil, -- { egg = índice em Config.Eggs, level = 1..25, xp = número } (criado no reconcile)
-		NestLevel = 1, -- nível do ninho (XP/s do ovo), comprado com moedas
+		NestLevel = 1, -- nível do ninho 1 (legado; ver NestLevels)
+		NestLevels = { 1 }, -- nível de cada ninho (XP/s do ovo), comprado com moedas
 		NestsUnlocked = 1, -- quantos ninhos (de Config.NestSlots) estão liberados; ovos em Nests
 		EggInv = {}, -- { { id = "e12", egg = 1, level = 3 }, ... }
 		Incubators = {}, -- [tostring(slot)] = { id, egg, level, startedAt = os.time(), duration }
@@ -230,6 +231,15 @@ local function reconcile(data, template)
 		data.NestLevel = 1
 	end
 	data.NestLevel = math.clamp(math.floor(data.NestLevel), 1, maxNest)
+	-- nível próprio de cada ninho (o 1 herda o NestLevel antigo)
+	local lv = type(data.NestLevels) == "table" and data.NestLevels or {}
+	local levels = {}
+	for i = 1, maxSlots do
+		local v = tonumber(lv[i]) or (i == 1 and data.NestLevel) or 1
+		levels[i] = math.clamp(math.floor(v), 1, maxNest)
+	end
+	data.NestLevels = levels
+	data.NestLevel = levels[1]
 
 	local maxPen = Config.Pen and #Config.Pen.levels or 1
 	if type(data.PenLevel) ~= "number" or data.PenLevel ~= data.PenLevel then

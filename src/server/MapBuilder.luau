@@ -46,6 +46,7 @@ local PLAY_MIN_Z, PLAY_MAX_Z = -61, 368
 local PLOT_IN, PLOT_OUT = 58, 258
 local ROW_GAPS = { 80, 218 }
 local SOUTH_EDGE = 356
+local GATE_ROWS = { 16, 154, 292 } -- z dos portões dos terrenos (Config.PlotPositions)
 
 -- Corredor das zonas
 local GATE_DEPTH = 10 -- faixa do portal entre uma zona e outra
@@ -271,14 +272,17 @@ local function buildGround(map)
 		p.TopSurface = Enum.SurfaceType.Studs
 		return p
 	end
-	path(-7, 7, 48, SOUTH_EDGE) -- avenida sul
+	path(-9, 9, 10, SOUTH_EDGE) -- avenida central larga (praça -> sul)
+	for _, gz in ipairs(GATE_ROWS) do
+		path(-PLOT_IN, PLOT_IN, gz - 8, gz + 8) -- estrada larga de um portão de ninho ao outro
+	end
 	path(PLAY_MIN_X, PLAY_MAX_X, PLAY_MIN_Z, -48) -- entre praça/ninhos e a entrada do corredor
 	path(PLAY_MIN_X, PLAY_MAX_X, SOUTH_EDGE, PLAY_MAX_Z) -- borda sul
 	path(PLAY_MIN_X, -PLOT_OUT, -48, SOUTH_EDGE) -- borda oeste
 	path(PLOT_OUT, PLAY_MAX_X, -48, SOUTH_EDGE) -- borda leste
 	for _, s in ipairs({ -1, 1 }) do
 		-- corredor entre a praça e a coluna de ninhos (passa na frente de todos os portões)
-		path(s * 48, s * PLOT_IN, -48, SOUTH_EDGE)
+		path(s * 44, s * PLOT_IN, -48, SOUTH_EDGE)
 		-- passagens entre um ninho e outro
 		for _, z in ipairs(ROW_GAPS) do
 			path(s * PLOT_IN, s * PLOT_OUT, z, z + 10)
@@ -611,37 +615,54 @@ local function buildPlaza(map)
 	hub.Name = "Hub"
 	hub.Parent = map
 
-	-- piso de pedra quadriculado 96x96 (topo em y = 0.4)
+	-- piso de pedra quadriculado 96x60 (topo em y = 0.4): só a árvore e o placar
 	local T = 12
 	for ix = 0, 7 do
-		for iz = 0, 7 do
+		for iz = 0, 4 do
 			local color = ((ix + iz) % 2 == 0) and STONE or STONE_DARK
 			block(hub, "PlazaTile", Vector3.new(T, 0.6, T), CFrame.new(-48 + ix * T + T / 2, 0.1, -48 + iz * T + T / 2), color, Enum.Material.Slate)
 		end
 	end
-	-- borda (meio-fio) com aberturas para as avenidas e corredores
+	-- borda (meio-fio) com aberturas para o corredor, a avenida e as passagens
 	local CURB = Color3.fromRGB(235, 235, 240)
-	for _, z in ipairs({ -48.5, 48.5 }) do
-		rect(hub, "Curb", -49, -7, z - 0.5, z + 0.5, 0.7, 0.8, CURB, Enum.Material.Slate)
-		rect(hub, "Curb", 7, 49, z - 0.5, z + 0.5, 0.7, 0.8, CURB, Enum.Material.Slate)
+	for _, z in ipairs({ -48.5, 12.5 }) do
+		rect(hub, "Curb", -49, -10, z - 0.5, z + 0.5, 0.7, 0.8, CURB, Enum.Material.Slate)
+		rect(hub, "Curb", 10, 49, z - 0.5, z + 0.5, 0.7, 0.8, CURB, Enum.Material.Slate)
 	end
 	for _, x in ipairs({ -48.5, 48.5 }) do
 		rect(hub, "Curb", x - 0.5, x + 0.5, -49, -30, 0.7, 0.8, CURB, Enum.Material.Slate)
-		rect(hub, "Curb", x - 0.5, x + 0.5, -18, 6, 0.7, 0.8, CURB, Enum.Material.Slate)
-		rect(hub, "Curb", x - 0.5, x + 0.5, 18, 49, 0.7, 0.8, CURB, Enum.Material.Slate)
+		rect(hub, "Curb", x - 0.5, x + 0.5, -18, 13, 0.7, 0.8, CURB, Enum.Material.Slate)
 	end
 
-	holidayTree(hub, Vector3.new(0, 0.4, -6))
+	holidayTree(hub, Vector3.new(0, 0.4, -20))
 
-	for _, p in ipairs({ { -44, -44 }, { 44, -44 }, { -44, 44 }, { 44, 44 }, { -10, -44 }, { 10, -44 } }) do
+	for _, p in ipairs({ { -44, -44 }, { 44, -44 }, { -44, 9 }, { 44, 9 }, { -12, -44 }, { 12, -44 } }) do
 		lamp(hub, Vector3.new(p[1], 0.4, p[2]))
 	end
 
-	-- barracas (frente virada para a avenida central)
-	local _, sellCounter, sellBase = stand(hub, "Venda", Vector3.new(-30, 0.4, -28), Vector3.new(0, 0, -28), Color3.fromRGB(255, 180, 30), "💰 VENDER")
-	local _, shopCounter = stand(hub, "Loja", Vector3.new(30, 0.4, -28), Vector3.new(0, 0, -28), Color3.fromRGB(60, 190, 80), "🛒 LOJA")
-	local _, giftCounter, giftBase = stand(hub, "Presente", Vector3.new(-30, 0.4, 22), Vector3.new(0, 0, 22), Color3.fromRGB(255, 80, 150), "🎁 GRÁTIS!")
-	local _, rebirthCounter = stand(hub, "Renascer", Vector3.new(30, 0.4, 22), Vector3.new(0, 0, 22), Color3.fromRGB(170, 80, 255), "♻️ RENASCER")
+	-- barracas espaçadas nos lotes de grama dos dois lados da avenida central,
+	-- cada uma com um círculo verde na frente e o nome em cima
+	local ROT = CFrame.Angles(0, 0, math.rad(90))
+	local PAD_GREEN = Color3.fromRGB(80, 230, 90)
+	local function shop(name, x, z, color, title, caption)
+		local pos = Vector3.new(x, 0, z)
+		local model, counter, sb = stand(hub, name, pos, Vector3.new(0, 0, z), color, title)
+		-- lote de grama mais claro com meio-fio, embaixo da barraca
+		block(hub, "LotCurb", Vector3.new(28, 0.3, 34), CFrame.new(x, 0.15, z), Color3.fromRGB(150, 110, 75), Enum.Material.Plastic)
+		local lot = block(hub, "Lot", Vector3.new(26, 0.32, 32), CFrame.new(x, 0.17, z), GRASS_B, Enum.Material.Plastic)
+		lot.TopSurface = Enum.SurfaceType.Studs
+		local ring = block(hub, name .. "PadRing", Vector3.new(0.2, 10.6, 10.6), sb * CFrame.new(0, 0.38, -11) * ROT, Color3.fromRGB(40, 150, 50), Enum.Material.SmoothPlastic)
+		ring.Shape = Enum.PartType.Cylinder
+		local pad = block(hub, name .. "Pad", Vector3.new(0.25, 9.4, 9.4), sb * CFrame.new(0, 0.42, -11) * ROT, PAD_GREEN, Enum.Material.Neon, { CanCollide = false, Transparency = 0.2 })
+		pad.Shape = Enum.PartType.Cylinder
+		billboard(pad, caption, PAD_GREEN, UDim2.fromOffset(220, 46), Vector3.new(0, 4, 0))
+		model.Parent = hub
+		return counter, sb, pad
+	end
+	local sellCounter, _, sellPad = shop("Venda", -32, 52, Color3.fromRGB(255, 180, 30), "💰 VENDER", "VENDER FRUTAS")
+	local shopCounter = shop("Loja", 32, 52, Color3.fromRGB(60, 190, 80), "🛒 LOJA", "LOJA DE MACHADOS")
+	local giftCounter, giftBase = shop("Presente", -32, 112, Color3.fromRGB(255, 80, 150), "🎁 GRÁTIS!", "PRESENTE GRÁTIS")
+	local rebirthCounter = shop("Renascer", 32, 112, Color3.fromRGB(170, 80, 255), "♻️ RENASCER", "RENASCER")
 
 	-- caixa de presente grande em cima do balcão de presentes
 	present(hub, giftBase * CFrame.new(0, 5, -2.5), 3, Color3.fromRGB(230, 40, 60), Color3.fromRGB(255, 220, 60))
@@ -652,52 +673,45 @@ local function buildPlaza(map)
 		Rebirth = prompt(rebirthCounter, "RebirthPrompt", "Renascer", "Renascimento"),
 		Gift = prompt(giftCounter, "GiftPrompt", "Pegar presente", "Presente grátis"),
 	}
-	-- tapete de venda na frente da barraca de venda
-	local sellPad = block(hub, "SellPad", Vector3.new(12, 0.3, 9), sellBase * CFrame.new(0, 0.55, -9.5), Color3.fromRGB(255, 210, 80), Enum.Material.Neon, { CanCollide = false, Transparency = 0.25 })
-	local padBorder = block(hub, "SellPadBorder", Vector3.new(13, 0.2, 10), sellBase * CFrame.new(0, 0.45, -9.5), Color3.fromRGB(200, 140, 40), Enum.Material.SmoothPlastic)
-	padBorder.CanQuery = false
+	for _, pr in pairs(prompts) do
+		pr.MaxActivationDistance = 16
+	end
 
-	-- bancos e canteiros de flores
 	local flowerColors = { Color3.fromRGB(255, 90, 120), Color3.fromRGB(255, 220, 70), Color3.fromRGB(255, 255, 255), Color3.fromRGB(160, 110, 255) }
-	for _, p in ipairs({ { -20, 40 }, { 20, 40 }, { -20, -42 }, { 20, -42 } }) do
-		local bed = block(hub, "FlowerBed", Vector3.new(14, 1, 4), CFrame.new(p[1], 0.9, p[2]), WOOD, Enum.Material.WoodPlanks)
-		studBlock(hub, "Soil", Vector3.new(13, 0.3, 3), bed.CFrame * CFrame.new(0, 0.6, 0), GRASS_A)
+	local function flowerBed(x, z, long)
+		local bed = block(hub, "FlowerBed", long and Vector3.new(4, 1, 14) or Vector3.new(14, 1, 4), CFrame.new(x, 0.5, z), WOOD, Enum.Material.WoodPlanks)
 		for k = -2, 2 do
-			deco(hub, "Flower", Vector3.new(1, 1, 1), bed.CFrame * CFrame.new(k * 2.6, 1.2, 0), flowerColors[(k + 3) % #flowerColors + 1], Enum.Material.SmoothPlastic)
+			local off = long and CFrame.new(0, 0.9, k * 2.6) or CFrame.new(k * 2.6, 0.9, 0)
+			deco(hub, "Flower", Vector3.new(1.2, 1.2, 1.2), bed.CFrame * off, flowerColors[(k + 3) % #flowerColors + 1], Enum.Material.SmoothPlastic)
 		end
+	end
+	-- canteiros na beira da avenida, entre as barracas
+	for _, z in ipairs({ 82, 142 }) do
+		for _, x in ipairs({ -12, 12 }) do
+			flowerBed(x, z, true)
+		end
+	end
+	for _, z in ipairs({ -42, -2 }) do
+		flowerBed(-26, z)
+		flowerBed(26, z)
 	end
 
-	-- jardim ao sul da praça (entre as colunas de ninhos)
-	local rng = Random.new(3)
-	for _, x in ipairs({ -28, 28 }) do
-		for _, z in ipairs({ 62, 82 }) do
-			pine(hub, Vector3.new(x + rng:NextNumber(-4, 4), 0, z), rng:NextNumber(1.1, 1.4))
-		end
-	end
-	for _, p in ipairs({ { -14, 70 }, { 14, 70 } }) do
-		local bed = block(hub, "FlowerBed", Vector3.new(6, 1, 14), CFrame.new(p[1], 0.5, p[2]), WOOD, Enum.Material.WoodPlanks)
-		for k = -2, 2 do
-			deco(hub, "Flower", Vector3.new(1.2, 1.2, 1.2), bed.CFrame * CFrame.new(0, 0.9, k * 2.6), flowerColors[(k + 3) % #flowerColors + 1], Enum.Material.SmoothPlastic)
-		end
-	end
-
-	-- avenida sul até as últimas fileiras de ninhos: postes, pinheiros e canteiros
-	for z = 100, 340, 40 do
-		for _, x in ipairs({ -10, 10 }) do
+	-- postes dos dois lados da avenida até as últimas fileiras de ninhos
+	for z = 30, 340, 30 do
+		for _, x in ipairs({ -11.5, 11.5 }) do
 			lamp(hub, Vector3.new(x, 0.15, z))
 		end
 	end
-	for _, z in ipairs({ 112, 152, 192, 232, 272, 312 }) do
-		for _, x in ipairs({ -32, 32 }) do
-			pine(hub, Vector3.new(x + rng:NextNumber(-5, 5), 0, z + rng:NextNumber(-4, 4)), rng:NextNumber(1.1, 1.5))
+	-- pinheiros nos lotes de trás (longe das barracas)
+	local rng = Random.new(3)
+	for _, z in ipairs({ 186, 226, 262, 320, 345 }) do
+		for _, x in ipairs({ -28, 28 }) do
+			pine(hub, Vector3.new(x + rng:NextNumber(-5, 5), 0, z + rng:NextNumber(-3, 3)), rng:NextNumber(1.1, 1.5))
 		end
 	end
-	for _, z in ipairs({ 132, 212 }) do
-		for _, x in ipairs({ -22, 22 }) do
-			local bed = block(hub, "FlowerBed", Vector3.new(6, 1, 14), CFrame.new(x, 0.5, z), WOOD, Enum.Material.WoodPlanks)
-			for k = -2, 2 do
-				deco(hub, "Flower", Vector3.new(1.2, 1.2, 1.2), bed.CFrame * CFrame.new(0, 0.9, k * 2.6), flowerColors[(k + 3) % #flowerColors + 1], Enum.Material.SmoothPlastic)
-			end
+	for _, z in ipairs({ 196, 226 }) do
+		for _, x in ipairs({ -14, 14 }) do
+			flowerBed(x, z, true)
 		end
 	end
 
@@ -1202,7 +1216,7 @@ function MapBuilder.Build()
 	local spawn = Instance.new("SpawnLocation")
 	spawn.Name = "Spawn"
 	spawn.Size = Vector3.new(12, 1, 12)
-	spawn.CFrame = CFrame.new(0, 0.5, 30)
+	spawn.CFrame = CFrame.new(0, 0.5, 2)
 	spawn.Anchored = true
 	spawn.Neutral = true
 	spawn.Duration = 0
