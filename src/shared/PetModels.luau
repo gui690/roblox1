@@ -499,8 +499,73 @@ local function specOf(def)
 	return (def and Creatures.ByKey[def.key]) or legacySpec(def or {})
 end
 
+-- Modelo 3D próprio (importado no Studio): ReplicatedStorage.PetMeshes.<chave do pet>
+-- Pode ser um Model ou uma MeshPart. Ele é centralizado num Root invisível, virado para -Z
+-- e escalado para a altura do pet de blocos (~2.6 * size). Sem modelo, usa o de blocos.
+local function customMesh(def, spec)
+	local folder = game:GetService("ReplicatedStorage"):FindFirstChild("PetMeshes")
+	local src = folder and def and def.key and folder:FindFirstChild(def.key)
+	if not src or not (src:IsA("Model") or src:IsA("BasePart")) then
+		return nil
+	end
+	local model = Instance.new("Model")
+	model.Name = def.name or spec.name or "Pet"
+	local clone = src:Clone()
+	local parts = {}
+	if clone:IsA("BasePart") then
+		table.insert(parts, clone)
+	else
+		for _, d in ipairs(clone:GetDescendants()) do
+			if d:IsA("BasePart") then
+				table.insert(parts, d)
+			end
+		end
+	end
+	if #parts == 0 then
+		clone:Destroy()
+		return nil
+	end
+	-- caixa envolvente
+	local mn, mx = Vector3.new(math.huge, math.huge, math.huge), Vector3.new(-math.huge, -math.huge, -math.huge)
+	for _, p in ipairs(parts) do
+		local cf, sz = p.CFrame, p.Size
+		local ext = Vector3.new(
+			0.5 * (math.abs(cf.XVector.X) * sz.X + math.abs(cf.YVector.X) * sz.Y + math.abs(cf.ZVector.X) * sz.Z),
+			0.5 * (math.abs(cf.XVector.Y) * sz.X + math.abs(cf.YVector.Y) * sz.Y + math.abs(cf.ZVector.Y) * sz.Z),
+			0.5 * (math.abs(cf.XVector.Z) * sz.X + math.abs(cf.YVector.Z) * sz.Y + math.abs(cf.ZVector.Z) * sz.Z)
+		)
+		mn = mn:Min(cf.Position - ext)
+		mx = mx:Max(cf.Position + ext)
+	end
+	local center, height = (mn + mx) / 2, math.max(0.1, mx.Y - mn.Y)
+	local root = Instance.new("Part")
+	root.Name = "Root"
+	root.Size = Vector3.new(1, 1, 1)
+	root.Transparency = 1
+	root.CanCollide, root.CanQuery, root.CanTouch = false, false, false
+	root.Anchored = true
+	root.CFrame = CFrame.new(center)
+	root.Parent = model
+	for _, p in ipairs(parts) do
+		p.Anchored, p.CanCollide, p.Massless = false, false, true
+		p.Parent = model
+	end
+	clone:Destroy()
+	model.PrimaryPart = root
+	local target = 2.6 * (def.size or spec.size or 1)
+	pcall(function()
+		model:ScaleTo(target / height)
+	end)
+	model:SetAttribute("CustomMesh", true)
+	return model, root
+end
+
 local function buildRaw(def)
 	local spec = specOf(def)
+	local cm, croot = customMesh(def, spec)
+	if cm then
+		return cm, croot, spec
+	end
 	local model = Instance.new("Model")
 	model.Name = def.name or spec.name or "Pet"
 	M, S = model, def.size or spec.size or 1
