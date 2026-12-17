@@ -1,6 +1,6 @@
 -- Itens da mochila (Backpack): cada ovo recolhido e cada pet fora do cercado vira uma
 -- Tool que o jogador segura na mão.
---   Ovo na mão: clicar perto de uma chocadeira livre (ou usar o botão dela) coloca o ovo.
+--   Ovo na mão: clicar dentro do próprio cercado coloca o ovo no chão (ele choca ali).
 --   Pet na mão: clicar dentro do próprio cercado solta o pet lá.
 -- A lista de Tools é refeita a partir dos dados (EggInv e Pets sem p = true) a cada Sync.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -75,7 +75,7 @@ local function eggTool(player, entry)
 		model = ok and m or nil
 	end
 	local tool = makeTool(name, model, 2.1)
-	tool.ToolTip = "Clique perto de uma chocadeira para chocar"
+	tool.ToolTip = "Clique dentro do seu cercado para colocar o ovo no chão"
 	tool:SetAttribute("InvTag", "E:" .. entry.id)
 	tool:SetAttribute("EggId", entry.id)
 	tool.Equipped:Connect(function()
@@ -87,11 +87,14 @@ local function eggTool(player, entry)
 		end
 	end)
 	tool.Activated:Connect(function()
-		local slot = S.Plot.NearestIncubator and S.Plot.NearestIncubator(player, 14)
-		if slot then
-			S.Game.RunAction(player, "PlaceEgg", slot, entry.id)
+		local x, z = nil, nil
+		if S.Plot.PenSpot then
+			x, z = S.Plot.PenSpot(player)
+		end
+		if x then
+			S.Game.RunAction(player, "PlaceEgg", 0, entry.id, x, z)
 		else
-			S.Game.Notify(player, "🥚 Leve o ovo até uma chocadeira livre do seu cercado!", Color3.fromRGB(255, 220, 120))
+			S.Game.Notify(player, "🥚 Entre no seu cercado e clique para colocar o ovo no chão!", Color3.fromRGB(255, 220, 120))
 		end
 	end)
 	return tool

@@ -26,6 +26,7 @@ local PlotService = {}
 local S
 
 local plots = {} -- array de { model, owner, egg, ... }
+local refreshGroundEggs -- (definida mais abaixo)
 local playerPlot = {} -- [Player] = plot
 
 local EGG_MIN = Vector3.new(4, 5, 4)
@@ -701,20 +702,12 @@ local function buildPen(model, index, L, fenceRun)
 	pen:SetAttribute("Pen", true)
 	pen:SetAttribute("PlotIndex", index)
 
-	local slots = maxSlots()
-	local rows = math.ceil(slots / #INC_X)
-	local floorMinZ = INC_ROW_Z + (rows - 1) * INC_ROW_STEP + INC_PAD / 2 + 3
+	-- sem chocadeiras: os ovos são colocados direto no chão do cercado
+	local floorMinZ = PEN_MIN_Z + 1
 
-	-- faixa de azulejos das chocadeiras + gramado dos pets
-	local stripDepth = floorMinZ - 1 - PEN_MIN_Z
-	floor(pen, "IncubatorStrip", Vector3.new(PEN_MAX_X - PEN_MIN_X - 2, 0.2, stripDepth), L(0, GROUND + 0.1, PEN_MIN_Z + 0.5 + stripDepth / 2), Color3.fromRGB(165, 170, 184), Enum.Material.Slate)
+	-- gramado dos pets (os ovos chocam aqui também)
 	local floorDepth = PEN_MAX_Z - 1 - floorMinZ
 	local penFloor = floor(pen, "PenFloor", Vector3.new(PEN_MAX_X - PEN_MIN_X - 2, 0.2, floorDepth), L(0, GROUND + 0.1, floorMinZ + floorDepth / 2), PEN_GRASS, Enum.Material.Grass)
-	-- divisória baixa de feno entre as chocadeiras e o gramado (com passagem no meio)
-	for _, sx in ipairs({ -1, 1 }) do
-		local len = (PEN_MAX_X - 1) - PEN_GATE
-		deco(pen, "HayBale", Vector3.new(len, 0.9, 1.1), L(sx * (PEN_GATE + len / 2), GROUND + 0.45, floorMinZ - 0.6), Color3.fromRGB(230, 195, 95), Enum.Material.Fabric)
-	end
 
 	-- cerca do cercado (postes + trilhos brancos), portão na frente
 	fenceRun(pen, PEN_MIN_X, PEN_MAX_Z, PEN_MAX_X, PEN_MAX_Z, PEN_RAIL, 9, 0.8) -- fundo
@@ -745,13 +738,7 @@ local function buildPen(model, index, L, fenceRun)
 	deco(pen, "Water", Vector3.new(5.4, 0.2, 1.6), troughCF * CFrame.new(0, 1.15, 0), Color3.fromRGB(80, 170, 255), Enum.Material.Glass)
 
 	-- chocadeiras (todas as do nível máximo; as trancadas ficam apagadas)
-	local incubators = {}
-	for slot = 1, slots do
-		local row = math.ceil(slot / #INC_X)
-		local x = INC_X[(slot - 1) % #INC_X + 1]
-		local inc = buildIncubator(pen, index, slot, L(x, GROUND + 0.1, INC_ROW_Z + (row - 1) * INC_ROW_STEP))
-		incubators[slot] = inc
-	end
+	local incubators = {} -- (antigo) as chocadeiras não existem mais
 
 	local petsFolder = Instance.new("Folder")
 	petsFolder.Name = "PenPets"
@@ -1140,7 +1127,7 @@ local function buildPlot(index, position)
 
 	for slot, inc in pairs(incubators) do
 		inc.prompt.Triggered:Connect(function(player)
-			if not isOwner(player, "Essa chocadeira não é sua!") then
+			if not isOwner(player, "Esse cercado não é seu!") then
 				return
 			end
 			local data = S.Data.Get(player)
@@ -1522,6 +1509,175 @@ local function incubatorState(data, slot)
 	return left > 0 and "running" or "ready", entry, left
 end
 
+----------------------------------------------------------------------
+-- Ovos chocando no chão do cercado (balançam; o tempo aparece em cima)
+----------------------------------------------------------------------
+local function floorTopCF(plot, x, z)
+	local f = plot.penFloor
+	return f.CFrame * CFrame.new(x, f.Size.Y / 2, z)
+end
+
+-- posição padrão (saves antigos sem x/z): fileira na frente do cercado
+local function defaultSpot(plot, slot)
+	local f = plot.penFloor
+	return -18 + ((slot - 1) % 6) * 7, -f.Size.Z / 2 + 6 + math.floor((slot - 1) / 6) * 7
+end
+
+local function clearGroundEgg(plot, slot)
+	local g = plot.groundEggs and plot.groundEggs[slot]
+	if g and not g.hatching then
+		g.model:Destroy()
+		plot.groundEggs[slot] = nil
+	end
+end
+
+local function buildGroundEgg(plot, slot, entry)
+	local x, z = tonumber(entry.x), tonumber(entry.z)
+	if not x or not z then
+		x, z = defaultSpot(plot, slot)
+	end
+	local base = floorTopCF(plot, x, z)
+	local model = Instance.new("Model")
+	model.Name = "GroundEgg"
+	model:SetAttribute("Slot", slot)
+	local EM = eggModels()
+	local scale = 1.1
+	local visual
+	if EM then
+		local ok, m = pcall(EM.Build, entry.egg, { scale = scale, level = entry.level })
+		if ok and typeof(m) == "Instance" then
+			visual = m
+		end
+	end
+	local anchor = Instance.new("Part")
+	anchor.Name = "Anchor"
+	anchor.Size = Vector3.new(2.4 * scale, 3 * scale, 2.4 * scale)
+	anchor.Transparency = visual and 1 or 0
+	anchor.Color = eggColor(eggDef(entry.egg))
+	anchor.Anchored = true
+	anchor.CanCollide = false
+	anchor.CanQuery = true
+	anchor.CanTouch = false
+	-- gira em volta da base (balanço de ovo)
+	local pivot = base * CFrame.new(0, 0.05, 0)
+	anchor.CFrame = pivot * CFrame.new(0, anchor.Size.Y / 2, 0)
+	anchor.Parent = model
+	if visual then
+		visual:PivotTo(anchor.CFrame)
+		for _, d in ipairs(visual:GetDescendants()) do
+			if d:IsA("BasePart") then
+				d.Anchored = false
+				d.CanCollide = false
+				d.CanQuery = false
+				d.Massless = true
+				local w = Instance.new("WeldConstraint")
+				w.Part0, w.Part1, w.Parent = anchor, d, d
+			end
+		end
+		visual.Parent = model
+	else
+		local mesh = Instance.new("SpecialMesh")
+		mesh.MeshType = Enum.MeshType.Sphere
+		mesh.Parent = anchor
+	end
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "EggTimer"
+	gui.Size = UDim2.fromOffset(110, 34)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, anchor.Size.Y / 2 + 1.6, 0)
+	gui.MaxDistance = 60
+	gui.LightInfluence = 0
+	gui.Parent = anchor
+	label(gui, "Title", UDim2.fromScale(1, 0.45), UDim2.fromScale(0, 0), Color3.new(1, 1, 1), 2)
+	label(gui, "Status", UDim2.fromScale(1, 0.55), UDim2.fromScale(0, 0.45), Color3.fromRGB(255, 230, 90), 2.5)
+	local burst = Instance.new("ParticleEmitter")
+	burst.Name = "Burst"
+	burst.Rate = 0
+	burst.LightEmission = 1
+	burst.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.8), NumberSequenceKeypoint.new(1, 0) })
+	burst.Lifetime = NumberRange.new(0.5, 1)
+	burst.Speed = NumberRange.new(12, 20)
+	burst.SpreadAngle = Vector2.new(180, 180)
+	burst.Parent = anchor
+	local prompt = newPrompt(anchor, "HatchPrompt", "Chocando...", "", Enum.KeyCode.E, 10)
+	prompt.HoldDuration = 0.3
+	prompt.Triggered:Connect(function(player)
+		if plot.owner ~= player then
+			return
+		end
+		local data = S.Data.Get(player)
+		local e = data and incubatorEntry(data, slot)
+		if not e then
+			return
+		end
+		local left = remainingOf(e)
+		if left <= 0 then
+			S.Game.RunAction(player, "HatchSlot", slot)
+		else
+			S.Game.Notify(player, "🥚 Ainda chocando... " .. Format.Time(left), Color3.fromRGB(255, 220, 120))
+		end
+	end)
+	model.PrimaryPart = anchor
+	model.Parent = plot.pen
+	return { model = model, anchor = anchor, pivot = pivot, gui = gui, prompt = prompt, burst = burst, id = entry.id, phase = slot }
+end
+
+-- balanço: devagar enquanto choca, forte quando está pronto
+local function wobble(g, ready)
+	if g.hatching then
+		return
+	end
+	g.phase += 1
+	local amp = ready and 14 or 6
+	local dir = (g.phase % 2 == 0) and 1 or -1
+	local half = g.anchor.Size.Y / 2
+	local target = g.pivot * CFrame.Angles(0, 0, math.rad(amp * dir)) * CFrame.new(0, half, 0)
+	TweenService:Create(g.anchor, TweenInfo.new(ready and 0.25 or 0.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, 0, true), { CFrame = target }):Play()
+end
+
+refreshGroundEggs = function(plot, data)
+	plot.groundEggs = plot.groundEggs or {}
+	local seen = {}
+	if plot.owner and data and type(data.Incubators) == "table" and plot.penFloor then
+		for key, entry in pairs(data.Incubators) do
+			local slot = tonumber(key)
+			if slot and type(entry) == "table" then
+				seen[slot] = true
+				local g = plot.groundEggs[slot]
+				if g and g.id ~= entry.id and not g.hatching then
+					clearGroundEgg(plot, slot)
+					g = nil
+				end
+				if not g then
+					g = buildGroundEgg(plot, slot, entry)
+					plot.groundEggs[slot] = g
+				end
+				if not g.hatching then
+					local left = remainingOf(entry)
+					local def = eggDef(entry.egg)
+					g.gui.Title.Text = ("%s Lv %d"):format((def and def.name) or "Ovo", tonumber(entry.level) or 1)
+					if left <= 0 then
+						g.gui.Status.Text = "PRONTO!"
+						g.gui.Status.TextColor3 = Color3.fromRGB(120, 255, 120)
+						g.prompt.ActionText = "Chocar!"
+						g.prompt.ObjectText = ""
+					else
+						g.gui.Status.Text = Format.Time(left)
+						g.gui.Status.TextColor3 = Color3.fromRGB(255, 230, 90)
+						g.prompt.ActionText = "Chocando..."
+						g.prompt.ObjectText = Format.Time(left)
+					end
+					wobble(g, left <= 0)
+				end
+			end
+		end
+	end
+	for slot in pairs(plot.groundEggs) do
+		if not seen[slot] then
+			clearGroundEgg(plot, slot)
+		end
+	end
+end
+
 local function refreshIncubators(plot, data)
 	if not plot.incubators then
 		return
@@ -1536,6 +1692,7 @@ local function refreshIncubators(plot, data)
 		if plot.penUpgrade then
 			plot.penUpgrade.Enabled = false
 		end
+		pcall(refreshGroundEggs, plot, nil)
 		return
 	end
 	local unlocked = unlockedSlots(data)
@@ -1550,44 +1707,7 @@ local function refreshIncubators(plot, data)
 	if levels and levels[penLevel(data) + 1] then
 		nextSlots = levels[penLevel(data) + 1].slots or unlocked
 	end
-	local eggs = eggInvCount(data)
-	for slot, inc in pairs(plot.incubators) do
-		local prompt = inc.prompt
-		prompt.Enabled = true
-		local state, entry, left = incubatorState(data, slot)
-		inc.gui.Enabled = state ~= "locked"
-		inc.gui.Title.TextColor3 = Color3.new(1, 1, 1)
-		if state == "locked" then
-			if nextCostPen and slot <= nextSlots then
-				setIncubator(inc, "locked", "", "", nil)
-				setBoardText(inc.lockBoard, ('🔒 <font color="#B6FF7A">$%s</font>'):format(Format.Short(nextCostPen)), LOCK_BLUE)
-				prompt.ObjectText = "$" .. Format.Short(nextCostPen)
-			else
-				local need = levelForSlot(slot)
-				local text = need and ("🔒 Nv " .. need) or "🔒"
-				setIncubator(inc, "locked", "", "", nil)
-				setBoardText(inc.lockBoard, text, LOCK_BLUE)
-				prompt.ObjectText = nextCostPen and ("Cercado $" .. Format.Short(nextCostPen)) or ""
-			end
-			prompt.ActionText = "Desbloquear"
-		elseif type(entry) == "table" and (state == "running" or state == "ready") then
-			local def = eggDef(entry.egg)
-			local title = (def and def.name) or "Ovo"
-			if state == "ready" then
-				setIncubator(inc, "ready", "", "PRONTO!", entry)
-				prompt.ActionText = "Chocar!"
-				prompt.ObjectText = title
-			else
-				setIncubator(inc, "busy", "", Format.Time(left or 0), entry)
-				prompt.ActionText = "Chocando..."
-				prompt.ObjectText = Format.Time(left or 0)
-			end
-		else
-			setIncubator(inc, "empty", "", "Vazia", nil)
-			prompt.ActionText = "Colocar ovo"
-			prompt.ObjectText = ("%d ovo%s"):format(eggs, eggs == 1 and "" or "s")
-		end
-	end
+	refreshGroundEggs(plot, data)
 	if plot.penSign then
 		local okCap, capValue = gameCall("PenPetCap", data)
 		local cap = (okCap and tonumber(capValue)) or penPetCap(data)
@@ -1847,6 +1967,21 @@ function PlotService.InPen(player)
 	return math.abs(o.X) <= hx and o.Z >= -hz - 14 and o.Z <= hz + 2 and math.abs(o.Y) < 20
 end
 
+-- ponto do chão do cercado onde o jogador está (x, z relativos ao PenFloor), ou nil fora dele
+function PlotService.PenSpot(player)
+	local plot = playerPlot[player]
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	local f = plot and plot.penFloor
+	if not root or not f or not PlotService.InPen(player) then
+		return nil
+	end
+	-- um pouco à frente do jogador
+	local p = root.Position + root.CFrame.LookVector * 3
+	local o = f.CFrame:PointToObjectSpace(p)
+	local hx, hz = f.Size.X / 2 - 3, f.Size.Z / 2 - 3
+	return math.clamp(o.X, -hx, hx), math.clamp(o.Z, -hz, hz)
+end
+
 -- chocadeira liberada e vazia mais perto do jogador (até maxDist)
 function PlotService.NearestIncubator(player, maxDist)
 	local plot = playerPlot[player]
@@ -1908,8 +2043,37 @@ function PlotService.PlayHatch(player, slot)
 	if not plot then
 		return
 	end
-	local inc = slot and plot.incubators and plot.incubators[tonumber(slot) or 0]
-	task.spawn(shakeAndBurst, player, plot, inc and inc.egg or plot.egg, inc and inc.burst or plot.burst, 40)
+	local g = slot and plot.groundEggs and plot.groundEggs[tonumber(slot) or 0]
+	if g then
+		-- balança forte, explode e some (o pet vai para a mochila)
+		g.hatching = true
+		task.spawn(function()
+			local half = g.anchor.Size.Y / 2
+			for i = 1, 10 do
+				local a = math.rad(((i % 2 == 0) and 1 or -1) * (10 + i * 2))
+				g.anchor.CFrame = g.pivot * CFrame.Angles(0, 0, a) * CFrame.new(0, half, 0)
+				task.wait(0.07)
+			end
+			g.burst:Emit(60)
+			for _, d in ipairs(g.model:GetDescendants()) do
+				if d:IsA("BasePart") and d ~= g.anchor then
+					d.Transparency = 1
+				elseif d:IsA("BillboardGui") or d:IsA("ProximityPrompt") then
+					d.Enabled = false
+				end
+			end
+			task.wait(1)
+			g.model:Destroy()
+			if plot.groundEggs[tonumber(slot)] == g then
+				plot.groundEggs[tonumber(slot)] = nil
+			end
+			if playerPlot[player] == plot then
+				PlotService.Refresh(player)
+			end
+		end)
+		return
+	end
+	task.spawn(shakeAndBurst, player, plot, plot.egg, plot.burst, 40)
 end
 
 -- Ovo recolhido do ninho: ele "pula", solta partículas e volta pequeno (ovo novo)

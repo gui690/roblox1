@@ -1508,7 +1508,7 @@ local function buildEggs()
 	for _ in pairs(incubators) do
 		busySlots += 1
 	end
-	panel.info.Text = ("🥚 %d ovos   🏡 Chocadeiras: %d / %d"):format(#inv, busySlots, penSlots())
+	panel.info.Text = ("🥚 %d ovos   🏡 Chocando: %d / %d"):format(#inv, busySlots, penSlots())
 	if #inv == 0 then
 		label({ Size = UDim2.new(1, -20, 0, 40), Text = "Nenhum ovo! Alimente o ovo do ninho e toque em Recolher 🥚", TextColor3 = GOLD, StrokeThickness = 3, Parent = panel.grid })
 		return
@@ -1544,7 +1544,7 @@ end
 local function createEggs()
 	local panel = makePanel("Eggs", "🥚 Seus Ovos", PINK)
 	panel.info = label({ Size = UDim2.new(0.5, -10, 0, 32), Position = UDim2.fromOffset(4, 7), Text = "", TextXAlignment = Enum.TextXAlignment.Left, StrokeThickness = 3, Parent = panel.body })
-	label({ Size = UDim2.new(0.5, -10, 0, 30), Position = UDim2.new(1, -4, 0, 8), AnchorPoint = Vector2.new(1, 0), Text = "Coloque nas chocadeiras do cercado 🏡", TextColor3 = GOLD, TextXAlignment = Enum.TextXAlignment.Right, StrokeThickness = 2.5, Parent = panel.body })
+	label({ Size = UDim2.new(0.5, -10, 0, 30), Position = UDim2.new(1, -4, 0, 8), AnchorPoint = Vector2.new(1, 0), Text = "Segure o ovo e clique no chão do cercado 🏡", TextColor3 = GOLD, TextXAlignment = Enum.TextXAlignment.Right, StrokeThickness = 2.5, Parent = panel.body })
 	local back = well(panel.body, { Size = UDim2.new(1, 0, 1, -56), Position = UDim2.fromOffset(0, 56) })
 	local grid = scroller(back, {})
 	new("UIGridLayout", { CellSize = UDim2.fromOffset(112, 130), CellPadding = UDim2.fromOffset(10, 10), SortOrder = Enum.SortOrder.LayoutOrder, Parent = grid })
@@ -2859,12 +2859,12 @@ local function refreshPenCard()
 	local slots = penSlots()
 	local cap = penCap()
 	refs.penTitle.Text = ("🏡 Cercado Nível %d"):format(level)
-	refs.penInfo.Text = ("Chocadeiras: %d • Pets: %s"):format(slots, cap and tostring(cap) or "?")
+	refs.penInfo.Text = ("Ovos chocando: %d • Pets: %s"):format(slots, cap and tostring(cap) or "?")
 	local nextLvl = Config.Pen and Config.Pen.levels and Config.Pen.levels[level + 1]
 	local cost = tonumber(data.PenNextCost) or (type(nextLvl) == "table" and nextLvl.cost) or nil
 	local maxed = level >= maxLevel or cost == nil
 	if not maxed and type(nextLvl) == "table" then
-		refs.penNext.Text = ("Próximo: %s chocadeiras • %s pets"):format(tostring(nextLvl.slots or "?"), tostring(nextLvl.pets or "?"))
+		refs.penNext.Text = ("Próximo: %s ovos • %s pets"):format(tostring(nextLvl.slots or "?"), tostring(nextLvl.pets or "?"))
 	else
 		refs.penNext.Text = maxed and "⭐ Nível máximo!" or ""
 	end
@@ -2876,7 +2876,7 @@ local function refreshPenCard()
 			local left = inc.readyAt - os.clock()
 			table.insert(parts, ("%d: %s"):format(slot, left <= 0 and "PRONTO!" or Format.Time(left)))
 		else
-			table.insert(parts, ("%d: vazia"):format(slot))
+			table.insert(parts, ("%d: livre"):format(slot))
 		end
 	end
 	refs.penTimers.Text = #parts > 0 and ("🥚 " .. table.concat(parts, "   ")) or ""
@@ -3044,7 +3044,7 @@ local function refreshBanner()
 	local holdingEgg = player:GetAttribute("HoldingEgg")
 	local holdingPet = player:GetAttribute("HoldingPet")
 	if holdingEgg then
-		text, color = "LEVE O OVO ATÉ UMA CHOCADEIRA E CLIQUE", Color3.fromRGB(255, 220, 120)
+		text, color = "ENTRE NO CERCADO E CLIQUE PARA COLOCAR O OVO", Color3.fromRGB(255, 220, 120)
 		sub = tostring(holdingEgg)
 	elseif holdingPet then
 		text, color = "ENTRE NO CERCADO E CLIQUE PARA SOLTAR", Color3.fromRGB(150, 255, 120)
@@ -3052,7 +3052,7 @@ local function refreshBanner()
 	elseif newEggs and not carrying and anyIncubatorReady() then
 		text, color = "OVO PRONTO NO CERCADO!", Color3.fromRGB(150, 255, 120)
 	elseif newEggs and not carrying and inBase and #eggInv() > 0 and freeIncubators() > 0 then
-		text, color = "PONHA O OVO NA CHOCADEIRA", Color3.fromRGB(255, 220, 120)
+		text, color = "COLOQUE O OVO NO CHÃO DO CERCADO", Color3.fromRGB(255, 220, 120)
 	elseif eggReady then
 		text, color = "OVO PRONTO! VOLTE AO NINHO", Color3.fromRGB(150, 255, 120)
 	elseif carrying then

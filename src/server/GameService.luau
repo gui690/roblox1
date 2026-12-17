@@ -791,7 +791,7 @@ function GameService.EggLeveled(player, data, i)
 		Remotes.Effect:FireClient(player, "EggLevelUp", pos, nest.level)
 	end
 	if nest.level >= Config.EggMaxLevel then
-		GameService.Notify(player, ("🥚 Ovo no nível máximo (%d)! Recolha e coloque numa chocadeira."):format(nest.level), YELLOW)
+		GameService.Notify(player, ("🥚 Ovo no nível máximo (%d)! Recolha e coloque no chão do cercado."):format(nest.level), YELLOW)
 	end
 end
 
@@ -1009,7 +1009,7 @@ function Actions.CollectEgg(player, data, nestIndex)
 		return false, "🍎 Alimente o ovo com frutas antes de recolher!"
 	end
 	if #data.EggInv >= Config.EggInvMax then
-		return false, ("🥚 Inventário de ovos cheio (%d)! Coloque ovos nas chocadeiras."):format(Config.EggInvMax)
+		return false, ("🥚 Inventário de ovos cheio (%d)! Coloque ovos no cercado."):format(Config.EggInvMax)
 	end
 	local id = "e" .. data.NextEggId
 	data.NextEggId += 1
@@ -1031,12 +1031,14 @@ function Actions.CollectEgg(player, data, nestIndex)
 		S.Tools.Sync(player, data)
 		S.Tools.Equip(player, "E:" .. id)
 	end
-	return true, ("🥚 %s Lv %d na mochila! Leve até uma chocadeira do cercado."):format(Config.Eggs[nest.egg].name, nest.level)
+	return true, ("🥚 %s Lv %d na mochila! Entre no cercado e clique para colocar no chão."):format(Config.Eggs[nest.egg].name, nest.level)
 end
 
 -- Coloca um ovo do inventário numa chocadeira. slot nil/0 = primeira livre;
 -- eggId nil/"" = melhor ovo (maior nível).
-function Actions.PlaceEgg(player, data, slot, eggId)
+-- Coloca um ovo no chão do cercado (x, z = posição no piso do cercado, relativa ao centro).
+-- slot = vaga de choco (o cercado deixa chocar PenSlots ovos ao mesmo tempo).
+function Actions.PlaceEgg(player, data, slot, eggId, x, z)
 	slot = tonumber(slot)
 	if not slot or slot < 1 then
 		slot = nil
@@ -1047,17 +1049,17 @@ function Actions.PlaceEgg(player, data, slot, eggId)
 			end
 		end
 		if not slot then
-			return false, "🥚 Todas as chocadeiras estão ocupadas! Melhore o cercado para ter mais."
+			return false, ("🥚 Já tem %d ovo(s) chocando no cercado! Melhore o cercado para chocar mais."):format(GameService.PenSlots(data))
 		end
 	end
 	slot = math.floor(slot)
 	local state = GameService.IncubatorState(data, slot)
 	if state == "locked" then
 		local cost = GameService.PenNextCost(data)
-		return false, cost and ("🔒 Chocadeira trancada! Melhore o cercado por $%s."):format(Format.Short(cost)) or "🔒 Chocadeira trancada!"
+		return false, cost and ("🔒 Melhore o cercado por $%s para chocar mais ovos."):format(Format.Short(cost)) or "🔒 Vaga trancada!"
 	end
 	if state ~= "empty" then
-		return false, "🥚 Essa chocadeira já tem um ovo."
+		return false, "🥚 Essa vaga já tem um ovo."
 	end
 	local entry, index
 	local held = GameService.HeldEggId(player)
@@ -1080,6 +1082,8 @@ function Actions.PlaceEgg(player, data, slot, eggId)
 		level = entry.level,
 		startedAt = os.time(),
 		duration = duration,
+		x = tonumber(x) and math.clamp(tonumber(x), -200, 200) or nil,
+		z = tonumber(z) and math.clamp(tonumber(z), -200, 200) or nil,
 	}
 	return true, ("🥚 %s Lv %d chocando! Pronto em %s."):format(Config.Eggs[entry.egg].name, entry.level, Format.Time(duration))
 end
@@ -1118,7 +1122,7 @@ function Actions.UpgradePen(player, data)
 	data.PenLevel += 1
 	fireLevelUp(player, "Pen", "PenFloor", data.PenLevel)
 	local def = GameService.PenDef(data)
-	return true, ("🏡 Cercado nível %d! %d chocadeiras e %d pets farmando."):format(data.PenLevel, def.slots, def.pets)
+	return true, ("🏡 Cercado nível %d! %d ovos chocando juntos e %d pets."):format(data.PenLevel, def.slots, def.pets)
 end
 
 -- Compra o próximo ninho do terreno (em ordem: 2, 3, 4)
