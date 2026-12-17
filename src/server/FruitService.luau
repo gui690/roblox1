@@ -108,9 +108,15 @@ function FruitService.TryPickup(player, fruit)
 	return true
 end
 
-function FruitService.Spawn(player, zoneIndex, position)
-	local zone = Config.Zones[zoneIndex]
+-- índice em Config.FruitSizes (a árvore sorteia ao nascer e mostra a fruta do tamanho certo)
+function FruitService.RollSize()
 	local size = rollSize()
+	return table.find(Config.FruitSizes, size) or 1
+end
+
+function FruitService.Spawn(player, zoneIndex, position, sizeIndex)
+	local zone = Config.Zones[zoneIndex]
+	local size = (sizeIndex and Config.FruitSizes[sizeIndex]) or rollSize()
 	local value = zone.fruitValue * size.mult
 	local s = 1.8 * size.scale
 

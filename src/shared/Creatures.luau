@@ -60,10 +60,10 @@ Creatures.Zones = {
 }
 
 Creatures.Eggs = {
-	{ key = "ovo_floresta", name = "Ovo da Floresta", style = "leaf", colors = { base = rgb(120, 200, 90), spot = rgb(60, 135, 50), glow = rgb(170, 255, 120) } },
-	{ key = "ovo_neve", name = "Ovo Nevado", style = "ice", colors = { base = rgb(232, 244, 255), spot = rgb(140, 200, 255), glow = rgb(170, 230, 255) } },
+	{ key = "ovo_floresta", name = "Ovo da Floresta", style = "leaf", colors = { base = rgb(248, 240, 205), spot = rgb(95, 175, 60), glow = rgb(130, 220, 80) } },
+	{ key = "ovo_neve", name = "Ovo Nevado", style = "ice", colors = { base = rgb(175, 220, 255), spot = rgb(110, 185, 255), glow = rgb(190, 240, 255) } },
 	{ key = "ovo_vulcao", name = "Ovo Vulcânico", style = "lava", colors = { base = rgb(58, 42, 42), spot = rgb(255, 110, 30), glow = rgb(255, 140, 40) } },
-	{ key = "ovo_cosmico", name = "Ovo Cósmico", style = "cosmic", colors = { base = rgb(62, 42, 135), spot = rgb(255, 230, 120), glow = rgb(150, 120, 255) } },
+	{ key = "ovo_cosmico", name = "Ovo Cósmico", style = "cosmic", colors = { base = rgb(55, 30, 110), spot = rgb(80, 225, 255), glow = rgb(150, 90, 255) } },
 }
 
 -- índice por chave: ByKey[key] = criatura (+ .zone)

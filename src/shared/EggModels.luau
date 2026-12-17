@@ -32,53 +32,123 @@ local function C(x, y, z, rx, ry, rz)
 	return CFrame.new(x * S, y * S, z * S) * CFrame.Angles(math.rad(rx or 0), math.rad(ry or 0), math.rad(rz or 0))
 end
 
--- largura do ovo na altura y (-1.5..1.5): mais largo embaixo
-local function widthAt(y)
-	local t = (y + 1.5) / 3 -- 0..1
-	local k = t < 0.42 and (1 - ((0.42 - t) / 0.42) ^ 2) or (1 - ((t - 0.42) / 0.58) ^ 2)
-	return 2.2 * math.sqrt(math.max(k, 0.04))
+-- ovo liso = duas elipsoides (embaixo mais larga, em cima mais fina)
+local LOW_Y, LOW_R, LOW_H = -0.3, 1.1, 1.2
+local TOP_Y, TOP_R, TOP_H = 0.35, 0.95, 1.1
+local function radiusAt(y)
+	local function ell(cy, r, h)
+		local t = (y - cy) / h
+		return (math.abs(t) < 1) and r * math.sqrt(1 - t * t) or 0
+	end
+	return math.max(ell(LOW_Y, LOW_R, LOW_H), ell(TOP_Y, TOP_R, TOP_H), 0.05)
 end
 
--- ponto na superfície (ângulo em graus, altura y), com rotação voltada para fora
+-- ponto na superfície (ângulo em graus, altura y); -Z local aponta para fora
+-- (inclinado conforme a curva do ovo)
 local function surf(angle, y, out)
-	local r = widthAt(y) / 2 + (out or 0)
+	local r = radiusAt(y) + (out or 0)
+	local slope = (radiusAt(y + 0.05) - radiusAt(y - 0.05)) / 0.1
 	local a = math.rad(angle)
-	return C(math.sin(a) * r, y, -math.cos(a) * r, 0, -angle, 0)
+	return CFrame.new(math.sin(a) * r * S, y * S, -math.cos(a) * r * S) * CFrame.Angles(0, -a, 0) * CFrame.Angles(math.atan(-slope), 0, 0)
+end
+
+local DISC = CFrame.Angles(0, math.rad(90), 0) -- cilindro com o eixo apontando para fora
+
+local function ellipsoid(name, cy, r, h, color, mat)
+	local p = P(name, r * 2, h * 2, r * 2, C(0, cy, 0), color, mat)
+	local mesh = Instance.new("SpecialMesh")
+	mesh.MeshType = Enum.MeshType.Sphere
+	mesh.Parent = p
+	return p
+end
+
+-- mancha redonda lisa colada no ovo
+local function spot(angle, y, d, color, mat)
+	local p = P("Spot", 0.1, d, d, surf(angle, y, -0.02) * DISC, color, mat)
+	p.Shape = Enum.PartType.Cylinder
+	return p
+end
+
+-- cristal pontudo (cunha dupla) inclinado para fora
+local function crystal(x, y, z, h, w, tiltX, tiltZ, color, mat)
+	local cf = C(x, y, z, tiltX, 0, tiltZ)
+	local a = P("Crystal", w, h * 0.7, w, cf * CFrame.new(0, h * 0.35 * S, 0), color, mat)
+	local tip = Instance.new("WedgePart")
+	tip.Name = "CrystalTip"
+	tip.Size = Vector3.new(w * S, h * 0.3 * S, w * S)
+	tip.CFrame = cf * CFrame.new(0, h * 0.85 * S, 0)
+	tip.Color, tip.Material = color, mat or Enum.Material.SmoothPlastic
+	tip.Anchored, tip.CanCollide, tip.CanQuery, tip.CanTouch, tip.CastShadow, tip.Massless = true, false, false, false, false, true
+	tip.Parent = M
+	return a
+end
+
+-- estrela neon de 8 pontas (dois quadrados girados)
+local function star(angle, y, size, color)
+	local cf = surf(angle, y, 0)
+	P("Star", size, size, 0.08, cf, color, NEON)
+	P("Star", size, size, 0.08, cf * CFrame.Angles(0, 0, math.rad(45)), color, NEON)
 end
 
 local DECOR = {
 	leaf = function(col)
-		for i, v in ipairs({ { 20, 0.2 }, { 140, -0.5 }, { 250, 0.4 }, { 320, -0.7 }, { 80, 0.8 } }) do
-			P("Spot", 0.55, 0.45, 0.1, surf(v[1], v[2], 0.02) * C(0, 0, 0, 0, 0, 45), col.spot)
+		for _, v in ipairs({ { 0, 0.1, 0.75 }, { 70, -0.7, 0.6 }, { 130, 0.6, 0.55 }, { 200, -0.2, 0.8 }, { 270, 0.5, 0.6 }, { 320, -0.8, 0.55 }, { 30, 1.05, 0.45 }, { 160, -1.05, 0.5 }, { 240, 1.1, 0.4 }, { 100, 0.05, 0.45 } }) do
+			spot(v[1], v[2], v[3], col.spot)
 		end
-		P("Stem", 0.15, 0.45, 0.15, C(0, 1.65, 0), Color3.fromRGB(110, 80, 50))
-		P("Leaf", 0.55, 0.12, 0.3, C(0.25, 1.8, 0, 0, 0, 25), col.glow)
-		P("Leaf2", 0.45, 0.12, 0.28, C(-0.22, 1.72, 0.05, 0, 0, -30), col.spot)
+		-- tufo de folhas em volta da base
+		for i = 0, 9 do
+			local a = math.rad(i * 36 + 10)
+			P("Grass", 0.35, 0.9 + (i % 3) * 0.2, 0.12, C(math.sin(a) * 0.95, -1.2, -math.cos(a) * 0.95, 0, -i * 36 - 10, 0) * CFrame.Angles(math.rad(-35), 0, 0), (i % 2 == 0) and col.glow or col.spot)
+		end
 	end,
 	ice = function(col)
-		P("Snow", 1.2, 0.25, 1.2, C(0, 1.3, 0), WHITE)
-		P("Snow2", 0.7, 0.2, 0.7, C(0, 1.48, 0), WHITE)
-		for i, v in ipairs({ { 0, -0.3 }, { 120, 0.3 }, { 240, -0.6 }, { 300, 0.5 } }) do
-			P("Crystal", 0.25, 0.55, 0.25, surf(v[1], v[2], 0.05) * C(0, 0, -0.05, -30, 0, 0), col.spot, Enum.Material.Glass).Transparency = 0.2
+		-- cristais em volta da base e alguns subindo pela lateral
+		for i, v in ipairs({ { 0, 1.0 }, { 55, 0.7 }, { 110, 1.1 }, { 170, 0.8 }, { 230, 1.2 }, { 290, 0.75 } }) do
+			local a = math.rad(v[1])
+			crystal(math.sin(a) * 1.0, -1.45, -math.cos(a) * 1.0, v[2], 0.35, -math.cos(a) * 30, -math.sin(a) * 30, (i % 2 == 0) and col.glow or col.spot, Enum.Material.Glass).Transparency = 0.1
 		end
-		P("Shard", 0.25, 0.7, 0.25, C(0.2, 1.75, 0, 0, 0, -15), col.glow, NEON)
+		for _, v in ipairs({ { 80, -0.4 }, { 200, 0.1 }, { 320, -0.6 } }) do
+			local cf = surf(v[1], v[2], -0.05)
+			P("Shard", 0.3, 0.75, 0.3, cf * CFrame.new(0, 0, -0.15 * S) * CFrame.Angles(math.rad(-50), 0, 0), col.glow, NEON).Transparency = 0.15
+		end
+		P("Frost", 0.9, 0.05, 0.9, C(0, 1.43, 0), Color3.fromRGB(255, 255, 255))
 	end,
 	lava = function(col)
-		for i, v in ipairs({ { 0, 0, 30 }, { 72, -0.4, -40 }, { 144, 0.5, 10 }, { 216, -0.2, 60 }, { 288, 0.3, -20 } }) do
-			P("Crack", 0.12, 0.9, 0.08, surf(v[1], v[2], 0.01) * C(0, 0, 0, 0, 0, v[3]), col.spot, NEON)
+		-- rachaduras em "favo" brilhante: anéis com falhas + ligações verticais
+		local rows = { -0.95, -0.25, 0.45, 1.05 }
+		for ri, y in ipairs(rows) do
+			local n = (ri == #rows) and 4 or 6
+			local off = (ri % 2 == 0) and 30 or 0
+			local r = radiusAt(y)
+			local seg = 2 * math.pi * r / n * 0.75
+			for k = 0, n - 1 do
+				P("Crack", seg, 0.09, 0.08, surf(k * 360 / n + off, y, 0), col.spot, NEON)
+			end
+			if ri < #rows then
+				local y2 = (y + rows[ri + 1]) / 2
+				for k = 0, n - 1 do
+					P("Crack", 0.09, (rows[ri + 1] - y) * 0.95, 0.08, surf(k * 360 / n + off + 360 / n / 2, y2, 0), col.spot, NEON)
+				end
+			end
 		end
-		for i, v in ipairs({ { 50, -0.9 }, { 200, 0.7 }, { 300, -1.0 } }) do
-			P("Rock", 0.45, 0.35, 0.3, surf(v[1], v[2], 0.05), col.base:Lerp(Color3.new(0, 0, 0), 0.3))
+		-- pedras escuras na base
+		for i = 0, 6 do
+			local a = math.rad(i * 51)
+			P("Rock", 0.5, 0.35, 0.45, C(math.sin(a) * 1.05, -1.38, -math.cos(a) * 1.05, 0, i * 40, 0), col.base:Lerp(Color3.new(0, 0, 0), 0.35))
 		end
-		P("Glow", 0.5, 0.3, 0.5, C(0, 1.42, 0, 0, 45, 0), col.spot, NEON)
 	end,
 	cosmic = function(col)
-		for i, v in ipairs({ { 10, 0.4 }, { 95, -0.3 }, { 170, 0.7 }, { 230, -0.8 }, { 300, 0.1 }, { 60, -1.0 } }) do
-			P("Star", 0.22, 0.22, 0.08, surf(v[1], v[2], 0.02) * C(0, 0, 0, 0, 0, 45), col.spot, NEON)
+		for _, v in ipairs({ { 10, 0.5, 0.5 }, { 95, -0.3, 0.45 }, { 170, 0.8, 0.35 }, { 230, -0.7, 0.5 }, { 300, 0.15, 0.42 }, { 55, -1.0, 0.35 }, { 135, 0.05, 0.3 } }) do
+			star(v[1], v[2], v[3], col.spot)
 		end
-		for i = 0, 9 do
-			local a = math.rad(i * 36)
-			P("Ring", 0.55, 0.1, 0.2, C(math.cos(a) * 1.55, -0.15 + math.sin(a) * 0.25, math.sin(a) * 1.55, 0, -i * 36 + 90, 0), col.glow, NEON)
+		-- cristais roxos na base e gemas flutuando
+		for i = 0, 5 do
+			local a = math.rad(i * 60 + 20)
+			crystal(math.sin(a) * 1.0, -1.45, -math.cos(a) * 1.0, 0.6 + (i % 2) * 0.35, 0.3, -math.cos(a) * 35, -math.sin(a) * 35, col.glow, NEON)
+		end
+		for _, a in ipairs({ 60, 250 }) do
+			local r = math.rad(a)
+			P("Gem", 0.25, 0.45, 0.25, C(math.sin(r) * 1.7, 0.6, -math.cos(r) * 1.7, 0, 45, 0), col.spot, NEON)
 		end
 	end,
 }
@@ -94,16 +164,10 @@ function EggModels.Build(zoneIndex, opts)
 	M, S = model, opts.scale or 1
 	local root = customRoot or P("Root", 1.7, 2.6, 1.7, C(0, 0, 0), col.base)
 	for _ = 1, custom and 0 or 1 do
-	-- fatias (silhueta oval em blocos, cantos chanfrados)
-	local n = 7
-	for i = 1, n do
-		local y = -1.5 + (i - 0.5) * 3 / n
-		local w = widthAt(y)
-		local h = 3 / n + 0.02
-		P("Slice", w, h, w * 0.8, C(0, y, 0), col.base)
-		P("SliceX", w * 0.8, h, w, C(0, y, 0), col.base)
-	end
-	P("Band", widthAt(-0.15) + 0.04, 0.18, widthAt(-0.15) * 0.8 + 0.04, C(0, -0.15, 0), col.spot)
+	-- corpo liso (Root invisível fica no centro)
+	root.Transparency = 1
+	ellipsoid("Shell", LOW_Y, LOW_R, LOW_H, col.base)
+	ellipsoid("ShellTop", TOP_Y, TOP_R, TOP_H, col.base)
 	local decor = DECOR[egg.style]
 	if decor then
 		decor(col)

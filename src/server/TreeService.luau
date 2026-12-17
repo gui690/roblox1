@@ -34,6 +34,45 @@ local function block(parent, name, size, cf, color, material)
 	return p
 end
 
+-- sorteia o tamanho da próxima fruta e ajusta a fruta pendurada na árvore
+local function rollTreeFruit(tree)
+	local index = (S and S.Fruit and S.Fruit.RollSize) and S.Fruit.RollSize() or 1
+	tree:SetAttribute("FruitSize", index)
+	local size = Config.FruitSizes[index] or Config.FruitSizes[1]
+	local zoneIndex = tree:GetAttribute("Zone") or 1
+	local s = 1 + (zoneIndex - 1) * 0.08
+	local pivot = tree.WorldPivot
+	local hangY = tree:GetAttribute("FruitHang") or 10
+	local d = 2 * s * size.scale
+	local stemPart
+	for _, p in ipairs(tree:GetDescendants()) do
+		if p:IsA("BasePart") and p:GetAttribute("FruitStem") then
+			stemPart = p
+		end
+	end
+	if not stemPart then
+		return
+	end
+	local top = CFrame.new(stemPart.Position.X, (pivot * CFrame.new(0, hangY, 0)).Position.Y, stemPart.Position.Z) * (pivot - pivot.Position)
+	for _, p in ipairs(tree:GetDescendants()) do
+		if p:IsA("BasePart") then
+			if p:GetAttribute("FruitStem") then
+				local len = (0.8 + 0.3 * size.scale) * s
+				p.Size = Vector3.new(0.3 * s * math.min(size.scale, 1.6), len, 0.3 * s * math.min(size.scale, 1.6))
+				p.CFrame = top * CFrame.new(0, -len / 2, 0)
+			elseif p:GetAttribute("FruitBall") then
+				local len = (0.8 + 0.3 * size.scale) * s
+				p.Size = Vector3.new(d, d, d)
+				p.CFrame = top * CFrame.new(0, -len - d / 2 + 0.2 * s, 0)
+			elseif p:GetAttribute("FruitLeaf") then
+				local len = (0.8 + 0.3 * size.scale) * s
+				p.Size = Vector3.new(0.9, 0.15, 0.5) * s * math.min(size.scale, 2)
+				p.CFrame = top * CFrame.new(0.35 * s * size.scale, -len * 0.4, 0) * CFrame.Angles(0, 0, math.rad(25))
+			end
+		end
+	end
+end
+
 local function buildTree(zoneIndex, position, rng)
 	local zone = Config.Zones[zoneIndex]
 	nextId += 1
@@ -133,26 +172,21 @@ local function buildTree(zoneIndex, position, rng)
 		block(model, "Leaves", Vector3.new(1.8, 1.4, 1.8) * s, base * CFrame.new(math.cos(a) * r, layerY[5] + 1.6 * s, math.sin(a) * r), shine, Enum.Material.Plastic)
 	end
 
-	-- frutas penduradas embaixo da copa (com cabinho) e algumas na lateral
+	-- UMA fruta pendurada (é a que cai); o tamanho mostra o que vai cair
 	local fruitMat = zone.fruitNeon and Enum.Material.Neon or Enum.Material.SmoothPlastic
-	local stemColor = Color3.fromRGB(90, 60, 35)
-	for k = 1, 5 do
-		local a = math.rad(k * 72 + rng:NextNumber(-12, 12))
-		local r = rng:NextNumber(5.4, 6.4) * s
-		local hangY = layerY[2] -- base da segunda camada
-		local stem = block(model, "DecoFruit", Vector3.new(0.25, 1, 0.25) * s, base * CFrame.new(math.cos(a) * r, hangY - 0.5 * s, math.sin(a) * r), stemColor, Enum.Material.Wood)
-		stem.CanCollide = false
-		local fruit = block(model, "DecoFruit", Vector3.new(1.7, 1.7, 1.7) * s, base * CFrame.new(math.cos(a) * r, hangY - 1.7 * s, math.sin(a) * r), zone.fruitColor, fruitMat)
-		fruit.Shape = Enum.PartType.Ball
-		fruit.CanCollide = false
-	end
-	for k = 1, 3 do
-		local a = math.rad(k * 120 + 30 + rng:NextNumber(-15, 15))
-		local r = 8.9 * s
-		local fruit = block(model, "DecoFruit", Vector3.new(1.5, 1.5, 1.5) * s, base * CFrame.new(math.cos(a) * r, layerY[3] + rng:NextNumber(0.5, 3) * s, math.sin(a) * r), zone.fruitColor, fruitMat)
-		fruit.Shape = Enum.PartType.Ball
-		fruit.CanCollide = false
-	end
+	local fa = math.rad(rng:NextInteger(0, 3) * 90 + 45)
+	local hang = base * CFrame.new(math.cos(fa) * 5.6 * s, layerY[2], math.sin(fa) * 5.6 * s)
+	local stem = block(model, "DecoFruit", Vector3.new(0.3, 1, 0.3) * s, hang, Color3.fromRGB(90, 60, 35), Enum.Material.Wood)
+	stem:SetAttribute("FruitStem", true)
+	stem.CanCollide = false
+	local fruit = block(model, "DecoFruit", Vector3.new(2, 2, 2) * s, hang, zone.fruitColor, fruitMat)
+	fruit.Shape = Enum.PartType.Ball
+	fruit.CanCollide = false
+	fruit:SetAttribute("FruitBall", true)
+	local leaf = block(model, "DecoFruit", Vector3.new(0.9, 0.15, 0.5) * s, hang, Color3.fromRGB(70, 170, 60), Enum.Material.SmoothPlastic)
+	leaf:SetAttribute("FruitLeaf", true)
+	leaf.CanCollide = false
+	model:SetAttribute("FruitHang", hang.Position.Y - base.Position.Y)
 
 	model.PrimaryPart = trunk
 	model.WorldPivot = base
@@ -163,7 +197,7 @@ local function buildTree(zoneIndex, position, rng)
 	local custom = CustomMeshes.Get("TreeMeshes", { TREE_MESH_NAMES[zoneIndex] or "", "arvore_z" .. zoneIndex }, canopyTop, false)
 	if custom then
 		for _, d in ipairs(model:GetDescendants()) do
-			if d:IsA("BasePart") then
+			if d:IsA("BasePart") and not (d:GetAttribute("FruitBall") or d:GetAttribute("FruitStem") or d:GetAttribute("FruitLeaf")) then
 				d.Transparency = 1
 				if d ~= trunk then
 					d.CanCollide = false
@@ -382,7 +416,7 @@ local function fell(tree, player)
 
 	-- a fruta cai do topo da árvore
 	local top = pivot.Position + Vector3.new(0, tree:GetAttribute("BaseY") + 3, 0)
-	local fruit = S.Fruit.Spawn(player, zoneIndex, top)
+	local fruit = S.Fruit.Spawn(player, zoneIndex, top, tree:GetAttribute("FruitSize"))
 
 	-- cai para longe de quem cortou
 	local away
@@ -469,6 +503,7 @@ local function fell(tree, player)
 		end)
 	end
 	tree:PivotTo(pivot)
+	rollTreeFruit(tree) -- nova fruta (pode vir de outro tamanho)
 	tree:SetAttribute("HP", tree:GetAttribute("MaxHP"))
 	setTreeTransparency(tree, 0)
 	trunk.HPGui.Enabled = true
@@ -566,6 +601,7 @@ function TreeService.Init(services)
 				-- grade 3x3 proporcional ao tamanho da zona (88x100 -> ±25.5 x ±31)
 				local offset = Vector3.new(gx * zone.size.X * 0.29 + rng:NextNumber(-3, 3), 0.4, gz * zone.size.Z * 0.31 + rng:NextNumber(-3, 3))
 				local tree = buildTree(zoneIndex, zone.center + offset, rng)
+				rollTreeFruit(tree)
 				-- vida balanceada pela Força (Config.ZoneTreeHP), se existir
 				local hpOverride = Config.ZoneTreeHP and Config.ZoneTreeHP[zoneIndex]
 				if tree and hpOverride then
