@@ -13,7 +13,7 @@
 --   ==== portal 2 ====
 --   Zona 1 - Floresta Verde   (z ≈ -160 .. -60)
 --   ==== portal 1 ====
---   ninhos | PRAÇA | ninhos   (praça 96x96 no centro, ninhos 128x128 em x = ±122,
+--   ninhos | PRAÇA | ninhos   (praça 96x96 no centro, ninhos 128x200 em x = ±158,
 --   ninhos | jardim | ninhos   três fileiras: z = 16, 154, 292)
 -- O corredor tem paredes de penhasco em degraus dos dois lados; tudo é lido de
 -- Config.Zones (center/size), então mudar o Config move o corredor junto.
@@ -39,11 +39,11 @@ local SNOW = Color3.fromRGB(250, 252, 255)
 
 -- Área da praça/ninhos (os caminhos de borda terminam aqui). O corredor das
 -- zonas sai da borda norte (z = PLAY_MIN_Z) e segue para o norte.
-local PLAY_MIN_X, PLAY_MAX_X = -198, 198
+local PLAY_MIN_X, PLAY_MAX_X = -270, 270
 local PLAY_MIN_Z, PLAY_MAX_Z = -61, 368
 -- colunas de ninhos: x de ±58 a ±150 (corredor da praça em ±48..±58), fileiras
 -- separadas por passagens em z 46..56 e 148..158; borda sul em z = 250
-local PLOT_IN, PLOT_OUT = 58, 186
+local PLOT_IN, PLOT_OUT = 58, 258
 local ROW_GAPS = { 80, 218 }
 local SOUTH_EDGE = 356
 
@@ -254,8 +254,8 @@ local function buildGround(map)
 	studBlock(ground, "BaseGround", Vector3.new(1000, 2, 1300), CFrame.new(0, -1.05, -130), GRASS_A)
 
 	-- quadrados alternando dois tons de verde na área da praça/ninhos
-	local x0, z0 = -208, -80
-	for ix = 0, 12 do
+	local x0, z0 = -272, -80
+	for ix = 0, 16 do
 		for iz = 0, 14 do
 			local color = ((ix + iz) % 2 == 0) and GRASS_A or GRASS_B
 			studBlock(ground, "Tile", Vector3.new(TILE, 1, TILE), CFrame.new(x0 + ix * TILE + TILE / 2, -0.5, z0 + iz * TILE + TILE / 2), color)
@@ -404,8 +404,8 @@ local function buildScenery(map)
 
 	-- anéis em volta da praça/ninhos: o lado norte fica aberto para o corredor
 	local rings = {
-		{ minX = -250, maxX = 250, minZ = -120, maxZ = 424, step = 44, size = { 55, 75 }, levels = { 3, 5 }, gap = 140 },
-		{ minX = -325, maxX = 325, minZ = -185, maxZ = 500, step = 60, size = { 80, 110 }, levels = { 5, 7 }, gap = 200 },
+		{ minX = -322, maxX = 322, minZ = -120, maxZ = 424, step = 44, size = { 55, 75 }, levels = { 3, 5 }, gap = 140 },
+		{ minX = -400, maxX = 400, minZ = -185, maxZ = 500, step = 60, size = { 80, 110 }, levels = { 5, 7 }, gap = 200 },
 	}
 	for _, ring in ipairs(rings) do
 		for _, spot in ipairs(ringSpots(ring.minX, ring.maxX, ring.minZ, ring.maxZ, ring.step)) do
@@ -441,7 +441,7 @@ local function buildScenery(map)
 	-- pinheiros e pedras entre o caminho de borda e as montanhas
 	for z = PLAY_MIN_Z + 6, PLAY_MAX_Z, 26 do
 		for _, s in ipairs({ -1, 1 }) do
-			local x = s * rng:NextNumber(207, 211)
+			local x = s * rng:NextNumber(279, 283)
 			if rng:NextNumber() < 0.75 then
 				pine(folder, Vector3.new(x, 0, z + rng:NextNumber(-5, 5)), rng:NextNumber(1, 1.5))
 			else
@@ -449,7 +449,7 @@ local function buildScenery(map)
 			end
 		end
 	end
-	for x = -190, 190, 25 do
+	for x = -265, 265, 25 do
 		for _, z in ipairs({ PLAY_MIN_Z - 5, PLAY_MAX_Z + 9 }) do
 			-- não planta nada na entrada do corredor
 			if z < 0 and math.abs(x) < wallOuter + 4 then

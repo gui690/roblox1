@@ -428,14 +428,22 @@ Config.Pen = {
 -- lado da praça (x = ±122, três fileiras indo para o sul), com a entrada virada para ela.
 -- Cada ninho tem 128x128 studs (ninho do ovo, treino, esteira e cercado dos pets).
 Config.PlotPositions = {
-	Vector3.new(-122, 0, 16),
-	Vector3.new(122, 0, 16),
-	Vector3.new(-122, 0, 154),
-	Vector3.new(122, 0, 154),
-	Vector3.new(-122, 0, 292),
-	Vector3.new(122, 0, 292),
+	Vector3.new(-158, 0, 16),
+	Vector3.new(158, 0, 16),
+	Vector3.new(-158, 0, 154),
+	Vector3.new(158, 0, 154),
+	Vector3.new(-158, 0, 292),
+	Vector3.new(158, 0, 292),
 }
-Config.PlotSize = 128
+Config.PlotSize = 128 -- largura do terreno
+Config.PlotDepth = 200 -- profundidade (sobra terreno atrás do cercado para ele crescer)
+
+-- Comprimento do cercado (para o fundo do terreno) em cada nível do cercado
+Config.PenLengthBase = 30
+Config.PenLengthPerLevel = 10
+function Config.PenLength(level)
+	return Config.PenLengthBase + (math.max(1, level or 1) - 1) * Config.PenLengthPerLevel
+end
 
 -- Ninhos do terreno: 4 ovos alimentados ao mesmo tempo. O 1º é grátis; os outros
 -- são comprados em ordem (cada um bem mais caro que o anterior).

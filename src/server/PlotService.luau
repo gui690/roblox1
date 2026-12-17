@@ -5,7 +5,7 @@
 --   FUNDO:  cercado grande dos pets (gramado onde eles passeiam) com as chocadeiras na frente dele;
 --           placa do cercado com prompt para expandir (moedas).
 --
--- Layout local (Config.PlotSize = 128; frente fixa em z = -46, espaço extra nos lados/fundo; -Z local = entrada virada para a praça):
+-- Layout local (128 de largura x Config.PlotDepth de fundo; frente fixa em z = -46; o cercado cresce para trás; -Z local = entrada virada para a praça):
 --   entrada em z = -45.5; caminho principal x -3.5..3.5
 --   ninho do ovo em (0, -27)  (pedestal; placa Melhorar em (14, -27); botão Recolher em (-14, -27))
 --   Esteira em (-31, -30), Tronco de Treino em (31, -30)
@@ -44,7 +44,8 @@ local NEST_CENTERS = { Vector3.new(-16, 0, -17), Vector3.new(16, 0, -17), Vector
 local NEST_SQUARE = 22
 local NEST_SIGN_POS = Vector3.new(14, 0, -36)
 local PEN_MIN_X, PEN_MAX_X = -62, 62
-local PEN_MIN_Z, PEN_MAX_Z = 28, 80
+local PEN_MIN_Z = 28 -- frente do cercado (o fundo cresce com o nível: Config.PenLength)
+local PEN_MAX_Z = PEN_MIN_Z + (Config.PenLength and Config.PenLength(1) or 52)
 local PEN_GATE = 4 -- metade da largura do portão do cercado
 local INC_ROW_Z = PEN_MIN_Z + 6 -- primeira fileira de chocadeiras
 local INC_ROW_STEP = 9
@@ -705,16 +706,44 @@ local function buildPen(model, index, L, fenceRun)
 	-- sem chocadeiras: os ovos são colocados direto no chão do cercado
 	local floorMinZ = PEN_MIN_Z + 1
 
-	-- gramado dos pets (os ovos chocam aqui também)
-	local floorDepth = PEN_MAX_Z - 1 - floorMinZ
-	local penFloor = floor(pen, "PenFloor", Vector3.new(PEN_MAX_X - PEN_MIN_X - 2, 0.2, floorDepth), L(0, GROUND + 0.1, floorMinZ + floorDepth / 2), PEN_GRASS, Enum.Material.Grass)
-
-	-- cerca do cercado (postes + trilhos brancos), portão na frente
-	fenceRun(pen, PEN_MIN_X, PEN_MAX_Z, PEN_MAX_X, PEN_MAX_Z, PEN_RAIL, 9, 0.8) -- fundo
-	fenceRun(pen, PEN_MIN_X, PEN_MIN_Z, PEN_MIN_X, PEN_MAX_Z, PEN_RAIL, 9, 0.8)
-	fenceRun(pen, PEN_MAX_X, PEN_MIN_Z, PEN_MAX_X, PEN_MAX_Z, PEN_RAIL, 9, 0.8)
-	fenceRun(pen, PEN_MIN_X, PEN_MIN_Z, -PEN_GATE, PEN_MIN_Z, PEN_RAIL, 9, 0.8)
+	-- gramado dos pets (os ovos chocam aqui também); fundo, laterais, casinha e
+	-- bebedouro ficam em "PenBack" e são refeitos quando o cercado cresce
+	local penFloor = floor(pen, "PenFloor", Vector3.new(PEN_MAX_X - PEN_MIN_X - 2, 0.2, 10), L(0, GROUND + 0.1, floorMinZ + 5), PEN_GRASS, Enum.Material.Grass)
+	fenceRun(pen, PEN_MIN_X, PEN_MIN_Z, -PEN_GATE, PEN_MIN_Z, PEN_RAIL, 9, 0.8) -- frente (portão no meio)
 	fenceRun(pen, PEN_GATE, PEN_MIN_Z, PEN_MAX_X, PEN_MIN_Z, PEN_RAIL, 9, 0.8)
+	local back
+	local function resize(length)
+		local maxZ = PEN_MIN_Z + length
+		if back then
+			back:Destroy()
+		end
+		back = Instance.new("Model")
+		back.Name = "PenBack"
+		local depth = maxZ - 1 - floorMinZ
+		penFloor.Size = Vector3.new(PEN_MAX_X - PEN_MIN_X - 2, 0.2, depth)
+		penFloor.CFrame = L(0, GROUND + 0.1, floorMinZ + depth / 2)
+		fenceRun(back, PEN_MIN_X, maxZ, PEN_MAX_X, maxZ, PEN_RAIL, 9, 0.8) -- fundo
+		fenceRun(back, PEN_MIN_X, PEN_MIN_Z, PEN_MIN_X, maxZ, PEN_RAIL, 9, 0.8)
+		fenceRun(back, PEN_MAX_X, PEN_MIN_Z, PEN_MAX_X, maxZ, PEN_RAIL, 9, 0.8)
+		local houseCF = L(PEN_MIN_X + 5, GROUND, maxZ - 4.5)
+		Block(back, "PetHouse", Vector3.new(6, 4, 5), houseCF * CFrame.new(0, 2, 0), Color3.fromRGB(230, 90, 70), Enum.Material.WoodPlanks)
+		deco(back, "PetHouseRoof", Vector3.new(7, 1, 6), houseCF * CFrame.new(0, 4.5, 0), Color3.fromRGB(120, 70, 45), Enum.Material.WoodPlanks)
+		deco(back, "PetHouseDoor", Vector3.new(2.4, 2.6, 0.2), houseCF * CFrame.new(0, 1.3, -2.55), Color3.fromRGB(40, 30, 30), Enum.Material.SmoothPlastic)
+		local troughCF = L(PEN_MAX_X - 5, GROUND, maxZ - 3)
+		Block(back, "Trough", Vector3.new(6, 1.2, 2.2), troughCF * CFrame.new(0, 0.6, 0), POST, Enum.Material.WoodPlanks)
+		deco(back, "Water", Vector3.new(5.4, 0.2, 1.6), troughCF * CFrame.new(0, 1.15, 0), Color3.fromRGB(80, 170, 255), Enum.Material.Glass)
+		back.Parent = pen
+	end
+	resize(PEN_MAX_Z - PEN_MIN_Z)
+
+	-- área reservada para o cercado crescer: placa no fundo do terreno
+	local maxLen = Config.PenLength and Config.PenLength(Config.Pen and #Config.Pen.levels or 10) or 120
+	local zoneSign = Block(pen, "ExpansionSign", Vector3.new(16, 3, 0.4), L(0, GROUND + 3.4, PEN_MIN_Z + maxLen + 2), Color3.fromRGB(250, 245, 230), Enum.Material.SmoothPlastic, { CanCollide = false })
+	for _, sx in ipairs({ -1, 1 }) do
+		Block(pen, "ExpansionPost", Vector3.new(0.5, 3.6, 0.5), L(sx * 7, GROUND + 1.8, PEN_MIN_Z + maxLen + 2.3), POST_DARK, Enum.Material.WoodPlanks)
+	end
+	S.Map.SurfaceText(zoneSign, "🚧 Área de expansão do cercado", Color3.fromRGB(110, 75, 45))
+	compactBoard(zoneSign, 60, 30)
 
 	-- arco do portão com a placa do cercado
 	for _, sx in ipairs({ -1, 1 }) do
@@ -728,15 +757,6 @@ local function buildPen(model, index, L, fenceRun)
 	penUpgrade.HoldDuration = 0.3
 	deco(pen, "PenSignTrim", Vector3.new(PEN_GATE * 2 + 6.6, 0.45, 0.9), L(0, GROUND + 11.3, PEN_MIN_Z), PEN_RAIL, Enum.Material.SmoothPlastic)
 
-	-- casinha dos pets e bebedouro (fora da área onde eles andam)
-	local houseCF = L(PEN_MIN_X + 5, GROUND, PEN_MAX_Z - 4.5)
-	Block(pen, "PetHouse", Vector3.new(6, 4, 5), houseCF * CFrame.new(0, 2, 0), Color3.fromRGB(230, 90, 70), Enum.Material.WoodPlanks)
-	deco(pen, "PetHouseRoof", Vector3.new(7, 1, 6), houseCF * CFrame.new(0, 4.5, 0), Color3.fromRGB(120, 70, 45), Enum.Material.WoodPlanks)
-	deco(pen, "PetHouseDoor", Vector3.new(2.4, 2.6, 0.2), houseCF * CFrame.new(0, 1.3, -2.55), Color3.fromRGB(40, 30, 30), Enum.Material.SmoothPlastic)
-	local troughCF = L(PEN_MAX_X - 5, GROUND, PEN_MAX_Z - 3)
-	Block(pen, "Trough", Vector3.new(6, 1.2, 2.2), troughCF * CFrame.new(0, 0.6, 0), POST, Enum.Material.WoodPlanks)
-	deco(pen, "Water", Vector3.new(5.4, 0.2, 1.6), troughCF * CFrame.new(0, 1.15, 0), Color3.fromRGB(80, 170, 255), Enum.Material.Glass)
-
 	-- chocadeiras (todas as do nível máximo; as trancadas ficam apagadas)
 	local incubators = {} -- (antigo) as chocadeiras não existem mais
 
@@ -746,7 +766,7 @@ local function buildPen(model, index, L, fenceRun)
 
 	pen.PrimaryPart = penFloor
 	pen.Parent = model
-	return pen, penFloor, incubators, penSign, petsFolder, penUpgrade
+	return pen, penFloor, incubators, penSign, petsFolder, penUpgrade, resize
 end
 
 ----------------------------------------------------------------------
@@ -904,8 +924,9 @@ local function buildPlot(index, position)
 		end
 	end
 	local size = Config.PlotSize or 92
+	local depth = Config.PlotDepth or size
 	-- o conteúdo usa a frente em z = -46; o espaço extra vai para os lados e o fundo
-	local depthShift = (size - 92) / 2
+	local depthShift = depth / 2 - 46
 	local base = CFrame.lookAt(position, position + toward.Unit) * CFrame.new(0, 0, -depthShift)
 	local half = size / 2
 	local FRONT = 46
@@ -914,13 +935,13 @@ local function buildPlot(index, position)
 	end
 
 	-- grama verde viva com studs clássicos
-	local pad = Block(model, "Pad", Vector3.new(size, 0.6, size), L(0, 0.3, depthShift), GRASS, Enum.Material.Plastic)
+	local pad = Block(model, "Pad", Vector3.new(size, 0.6, depth), L(0, 0.3, depthShift), GRASS, Enum.Material.Plastic)
 	pad.TopSurface = Enum.SurfaceType.Studs
 
 	-- meio-fio claro por baixo da cerca (com abertura no portão)
 	local e = half - 0.5 -- lados
 	local ef = FRONT - 0.5 -- frente
-	local eb = size - FRONT - 0.5 -- fundo
+	local eb = depth - FRONT - 0.5 -- fundo
 	local function curb(x0, z0, x1, z1)
 		local w, d = math.abs(x1 - x0) + 1.4, math.abs(z1 - z0) + 1.4
 		floor(model, "Curb", Vector3.new(w, 0.3, d), L((x0 + x1) / 2, GROUND + 0.1, (z0 + z1) / 2), CURB, Enum.Material.SmoothPlastic)
@@ -1001,7 +1022,8 @@ local function buildPlot(index, position)
 	local treadmill, treadBoard, treadPrompt, stripes = buildTreadmill(model, index, base)
 
 	-- cercado dos pets + chocadeiras
-	local pen, penFloor, incubators, penSign, petsFolder, penUpgrade = buildPen(model, index, L, fenceRun)
+	local pen, penFloor, incubators, penSign, petsFolder, penUpgrade, penResize = buildPen(model, index, L, fenceRun)
+	local penOrigin = L(0, GROUND + 0.2, PEN_MIN_Z) -- frente do cercado (os ovos no chão usam esta referência)
 
 	-- decoração: postes de luz, arbustos, canteiros e caixa de correio
 	lampPost(model, L(-7, GROUND, -40))
@@ -1044,6 +1066,9 @@ local function buildPlot(index, position)
 		mailPlate = mailPlate,
 		pen = pen,
 		penFloor = penFloor,
+		penResize = penResize,
+		penLength = PEN_MAX_Z - PEN_MIN_Z,
+		penOrigin = penOrigin,
 		penSign = penSign,
 		petsFolder = petsFolder,
 		incubators = incubators,
@@ -1513,14 +1538,12 @@ end
 -- Ovos chocando no chão do cercado (balançam; o tempo aparece em cima)
 ----------------------------------------------------------------------
 local function floorTopCF(plot, x, z)
-	local f = plot.penFloor
-	return f.CFrame * CFrame.new(x, f.Size.Y / 2, z)
+	return plot.penOrigin * CFrame.new(x, 0, z)
 end
 
 -- posição padrão (saves antigos sem x/z): fileira na frente do cercado
 local function defaultSpot(plot, slot)
-	local f = plot.penFloor
-	return -18 + ((slot - 1) % 6) * 7, -f.Size.Z / 2 + 6 + math.floor((slot - 1) / 6) * 7
+	return -18 + ((slot - 1) % 6) * 7, 6 + math.floor((slot - 1) / 6) * 7
 end
 
 local function clearGroundEgg(plot, slot)
@@ -1681,6 +1704,14 @@ end
 local function refreshIncubators(plot, data)
 	if not plot.incubators then
 		return
+	end
+	-- o cercado cresce para trás conforme o nível
+	if plot.penResize and Config.PenLength then
+		local want = Config.PenLength((plot.owner and data) and penLevel(data) or 1)
+		if plot.penLength ~= want then
+			plot.penLength = want
+			plot.penResize(want)
+		end
 	end
 	if not plot.owner or not data then
 		for slot, inc in pairs(plot.incubators) do
@@ -1977,9 +2008,9 @@ function PlotService.PenSpot(player)
 	end
 	-- um pouco à frente do jogador
 	local p = root.Position + root.CFrame.LookVector * 3
-	local o = f.CFrame:PointToObjectSpace(p)
-	local hx, hz = f.Size.X / 2 - 3, f.Size.Z / 2 - 3
-	return math.clamp(o.X, -hx, hx), math.clamp(o.Z, -hz, hz)
+	local o = plot.penOrigin:PointToObjectSpace(p)
+	local hx = f.Size.X / 2 - 3
+	return math.clamp(o.X, -hx, hx), math.clamp(o.Z, 4, (plot.penLength or 30) - 3)
 end
 
 -- chocadeira liberada e vazia mais perto do jogador (até maxDist)
