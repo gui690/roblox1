@@ -1546,6 +1546,7 @@ local BLACK = Color3.fromRGB(25, 22, 30)
 local WHITE = Color3.fromRGB(255, 255, 255)
 local NEON = Enum.Material.Neon
 local SMOOTH = Enum.Material.SmoothPlastic
+local roundOff -- definida abaixo
 local LEGACY_RARITY = { ["Comum"] = 1, ["Incomum"] = 2, ["Raro"] = 3, ["Épico"] = 4, ["Lendário"] = 5, ["Mítico"] = 6, ["Secreto"] = 7, ["Supremo"] = 8, ["Celestial"] = 9 }
 
 -- contexto de construção (uma construção por vez, sem yields)
@@ -2114,6 +2115,30 @@ local function customMesh(def, spec)
 	return model, root
 end
 
+-- Arredonda as peças grandes: cada caixa vira 3 caixas cruzadas (arestas chanfradas),
+-- deixando as criaturas menos quadradas. Detalhes pequenos/neon/olhos ficam como estão.
+local NO_ROUND = { Eye = true, Shine = true, Nose = true, Mouth = true, StarDot = true, Crack = true }
+local K = 0.8
+roundOff = function(model, root)
+	for _, p in ipairs(model:GetChildren()) do
+		if p.ClassName == "Part" and p.Shape == Enum.PartType.Block and p.Material ~= NEON and p.Transparency < 0.5 and not NO_ROUND[p.Name] then
+			local sz = p.Size
+			if math.min(sz.X, sz.Y, sz.Z) >= 0.28 and math.max(sz.X, sz.Y, sz.Z) >= 0.45 then
+				local name = (p == root) and "Body" or p.Name
+				p.Size = Vector3.new(sz.X * K, sz.Y, sz.Z * K)
+				local a = p:Clone()
+				a.Name = name
+				a.Size = Vector3.new(sz.X, sz.Y * K, sz.Z * K)
+				a.Parent = model
+				local b = p:Clone()
+				b.Name = name
+				b.Size = Vector3.new(sz.X * K, sz.Y * K, sz.Z)
+				b.Parent = model
+			end
+		end
+	end
+end
+
 local function buildRaw(def)
 	local spec = specOf(def)
 	local cm, croot = customMesh(def, spec)
@@ -2132,6 +2157,7 @@ local function buildRaw(def)
 		root = P("Root", 1.5, 1.5, 1.5, CFrame.new(), spec.c or WHITE)
 		M = nil
 	end
+	roundOff(model, root)
 	model.PrimaryPart = root
 	return model, root, spec
 end
