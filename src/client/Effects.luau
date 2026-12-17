@@ -1,6 +1,7 @@
 --!nocheck
 -- Efeitos visuais locais: números de dano, crescimento do ovo, força, velocidade, nível,
--- árvores (golpe/queda), ovo (alimentar/subir de nível) e moedas.
+-- árvores (golpe/queda), ovo (alimentar/subir de nível), moedas, fusão, fuga do chefe,
+-- recompensa diária e teletransporte.
 local TweenService = game:GetService("TweenService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -178,6 +179,13 @@ local function ring(position, color)
 	end)
 end
 
+-- posição do personagem local (efeitos sem posição)
+local function localRootPosition()
+	local character = Players.LocalPlayer.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	return root and root.Position or nil
+end
+
 local function playCoin()
 	play("Coin", "rbxasset://sounds/electronicpingshort.wav", 0.4)
 end
@@ -304,6 +312,92 @@ function Effects.Handle(kind, position, amount, ui)
 	elseif kind == "Coins" then
 		ui.CoinPopup(amount)
 		playCoin()
+	elseif kind == "Fuse" then
+		-- fusão 3 -> 1 pet dourado
+		local pos = position or localRootPosition()
+		local gold = Color3.fromRGB(255, 205, 50)
+		if pos then
+			floatingText(pos + Vector3.new(0, 3, 0), "⭐ FUSÃO DOURADA! ⭐", gold, {
+				pop = 3.2,
+				hold = 0.15,
+				size = 360,
+				rise = 7,
+				life = 2.4,
+				bounce = true,
+				stroke = 4.5,
+				spread = 0.3,
+			})
+			burst(pos + Vector3.new(0, 1, 0), gold, 50)
+			burst(pos + Vector3.new(0, 3, 0), Color3.new(1, 1, 1), 20)
+			ring(pos - Vector3.new(0, 2.5, 0), gold)
+			TreeFx.Confetti(pos, 50)
+		end
+		if ui and ui.ScreenFlash then
+			ui.ScreenFlash(gold)
+		end
+		AnimationController.HitFeedback(0.8)
+		play("Fuse", "rbxasset://sounds/electronicpingshort.wav", 0.6, 0.7)
+		task.delay(0.12, play, "Fuse2", "rbxasset://sounds/electronicpingshort.wav", 0.55, 1)
+		task.delay(0.24, play, "Fuse3", "rbxasset://sounds/electronicpingshort.wav", 0.55, 1.35)
+	elseif kind == "Escape" then
+		-- entregou a fruta fugindo do chefe: bônus x2
+		local pos = position or localRootPosition()
+		local green = Color3.fromRGB(120, 255, 140)
+		if pos then
+			floatingText(pos + Vector3.new(0, 3, 0), "😎 ESCAPOU! x2", green, {
+				pop = 3,
+				hold = 0.12,
+				size = 320,
+				rise = 6,
+				life = 2,
+				bounce = true,
+				stroke = 4,
+				spread = 0.3,
+			})
+			burst(pos + Vector3.new(0, 1, 0), green, 36)
+			burst(pos + Vector3.new(0, 2, 0), Color3.fromRGB(255, 220, 70), 24)
+			TreeFx.Confetti(pos, 40)
+		end
+		AnimationController.HitFeedback(0.6)
+		play("Escape", "rbxasset://sounds/electronicpingshort.wav", 0.55, 0.9)
+		task.delay(0.15, play, "Escape2", "rbxasset://sounds/electronicpingshort.wav", 0.5, 1.25)
+	elseif kind == "Daily" then
+		-- recompensa diária resgatada
+		local pos = position or localRootPosition()
+		local pink = Color3.fromRGB(255, 120, 200)
+		if pos then
+			floatingText(pos + Vector3.new(0, 3, 0), "🎁 Recompensa diária!", pink, {
+				pop = 2.8,
+				hold = 0.12,
+				size = 320,
+				rise = 6,
+				life = 2,
+				bounce = true,
+				stroke = 4,
+				spread = 0.3,
+			})
+			burst(pos + Vector3.new(0, 1, 0), pink, 30)
+			TreeFx.Confetti(pos, 45)
+		end
+		if type(amount) == "number" and amount > 0 and ui and ui.CoinPopup then
+			ui.CoinPopup(amount)
+		end
+		playCoin()
+		task.delay(0.12, play, "Daily2", "rbxasset://sounds/electronicpingshort.wav", 0.5, 1.2)
+	elseif kind == "Teleport" then
+		-- chegada do teletransporte
+		local pos = position or localRootPosition()
+		local cyan = Color3.fromRGB(120, 200, 255)
+		if pos then
+			ring(pos - Vector3.new(0, 2.5, 0), cyan)
+			burst(pos, Color3.fromRGB(170, 110, 255), 30)
+			burst(pos + Vector3.new(0, 2, 0), cyan, 20)
+		end
+		if ui and ui.ScreenFlash then
+			ui.ScreenFlash(cyan)
+		end
+		play("Teleport", "rbxasset://sounds/electronicpingshort.wav", 0.5, 0.5)
+		task.delay(0.08, play, "Teleport2", "rbxasset://sounds/electronicpingshort.wav", 0.4, 0.8)
 	end
 end
 

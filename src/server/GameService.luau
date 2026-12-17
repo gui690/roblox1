@@ -45,10 +45,22 @@ local function isEquipped(data, uid)
 	return false
 end
 
--- Moedas por segundo de UM pet (com o bônus de renascimento)
-function GameService.PetCPS(data, pet)
+-- Multiplicador do pet dourado (x3 renda e poder)
+local function goldenMult(pet)
+	return (pet and pet.golden) and (Config.GoldenMult or 3) or 1
+end
+GameService.GoldenMult = goldenMult
+
+-- Renda base de UM pet (sem renascimento), com o bônus dourado
+local function petBaseCPS(pet)
 	local def = pet and Config.Pets[pet.k]
-	return def and def.cps * GameService.Mult(data) or 0
+	return def and def.cps * goldenMult(pet) or 0
+end
+GameService.PetBaseCPS = petBaseCPS
+
+-- Moedas por segundo de UM pet (com o bônus de renascimento e dourado)
+function GameService.PetCPS(data, pet)
+	return petBaseCPS(pet) * GameService.Mult(data)
 end
 
 ----------------------------------------------------------------------
@@ -82,7 +94,7 @@ function GameService.PetsInPen(data)
 		end
 	end
 	table.sort(list, function(a, b)
-		local ca, cb = Config.Pets[a.k].cps, Config.Pets[b.k].cps
+		local ca, cb = petBaseCPS(a), petBaseCPS(b)
 		if ca ~= cb then
 			return ca > cb
 		end
@@ -99,14 +111,11 @@ end
 function GameService.CPS(data)
 	local total = 0
 	for _, uid in ipairs(GameService.PetsInPen(data)) do
-		local def = Config.Pets[(petByUid(data, uid) or {}).k]
-		if def then
-			total += def.cps
-		end
+		total += petBaseCPS(petByUid(data, uid))
 	end
 	local follower = petByUid(data, data.Following)
-	if follower and Config.Pets[follower.k] then
-		total += Config.Pets[follower.k].cps
+	if follower then
+		total += petBaseCPS(follower)
 	end
 	return total * GameService.Mult(data)
 end
@@ -117,7 +126,7 @@ function GameService.PetPower(data)
 		local pet = petByUid(data, uid)
 		local def = pet and Config.Pets[pet.k]
 		if def then
-			total += Config.Rarities[def.rarity].power
+			total += Config.Rarities[def.rarity].power * goldenMult(pet)
 		end
 	end
 	return total
@@ -447,6 +456,15 @@ local function updateEquippedAttribute(player, data)
 	player:SetAttribute("FollowingKey", follower and follower.k or "")
 end
 
+-- [i] = true/false para cada zona (lista de teleporte do cliente)
+local function zoneUnlockedList(data)
+	local list = {}
+	for i in ipairs(Config.Zones) do
+		list[i] = GameService.ZoneUnlocked(data, i)
+	end
+	return list
+end
+
 function GameService.Sync(player)
 	local data = S.Data.Get(player)
 	if not data then
@@ -507,6 +525,12 @@ function GameService.Sync(player)
 		ZoneSpeed = Config.ZoneSpeed,
 		NextZone = GameService.NextZone(data),
 		BossScareSeen = data.BossScareSeen,
+		OfflinePending = data.OfflinePending,
+		Daily = GameService.DailyInfo(data),
+		TotalCoins = data.TotalCoins,
+		ZoneUnlocked = zoneUnlockedList(data),
+		TeleportCooldown = Config.TeleportCooldown,
+		GoldenMult = Config.GoldenMult,
 		ServerTime = os.time(),
 	})
 end
@@ -517,6 +541,9 @@ function GameService.AddCoins(player, amount)
 		return
 	end
 	data.Coins += amount
+	if amount > 0 then
+		data.TotalCoins = (data.TotalCoins or 0) + amount
+	end
 	player:SetAttribute("Coins", data.Coins)
 	local stats = player:FindFirstChild("leaderstats")
 	if stats then
@@ -641,6 +668,13 @@ local function nestPosition(player)
 	return nil
 end
 
+local function rootPosition(player)
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	return root and root.Position or nil
+end
+GameService.RootPosition = rootPosition
+
 function GameService.Feed(player)
 	local data = S.Data.Get(player)
 	if not data then
@@ -650,19 +684,32 @@ function GameService.Feed(player)
 		GameService.Notify(player, "Corte uma árvore e traga a fruta até o ninho!", YELLOW)
 		return
 	end
+	local escaped = player:GetAttribute("ChasedThisCarry") == true
 	local info = S.Fruit.Consume(player)
 	if not info then
 		return
 	end
+	player:SetAttribute("ChasedThisCarry", nil)
 	local nest = data.NestEgg
 	local oldTier = Config.EggTierFor(nest.points)
 	local gained = Config.EggPointsFor(nest.egg, info.zone, info.value) * GameService.Mult(data)
+	if escaped then
+		gained *= Config.EscapeEggMult or 2
+	end
 	nest.points += gained
 	local newTier = Config.EggTierFor(nest.points)
 	local pos = nestPosition(player)
 	if pos then
 		Remotes.Effect:FireClient(player, "Growth", pos, gained)
 		Remotes.Effect:FireClient(player, "EggFeed", pos, newTier)
+	end
+	-- 😎 trouxe a fruta fugindo do chefe: bônus de moedas e pontos x2
+	if escaped then
+		local coins = (info.value or 0) * (Config.EscapeCoinMult or 2) * GameService.Mult(data)
+		GameService.AddCoins(player, coins)
+		Remotes.Effect:FireClient(player, "Escape", pos or rootPosition(player), coins)
+		Remotes.Effect:FireClient(player, "Coins", nil, coins)
+		GameService.Notify(player, ("😎 Escapou do chefe! Bônus x2! +$%s"):format(Format.Short(coins)), Color3.fromRGB(255, 200, 60))
 	end
 	if newTier > oldTier then
 		local tierDef = Config.EggTiers[newTier]
@@ -1009,7 +1056,7 @@ function Actions.EquipBest(player, data)
 		if ra ~= rb then
 			return ra > rb
 		end
-		return da.cps > db.cps
+		return petBaseCPS(a) > petBaseCPS(b)
 	end)
 	data.Equipped = {}
 	for i = 1, math.min(Config.MaxEquipped, #list) do
@@ -1031,8 +1078,9 @@ function Actions.DeletePet(player, data, uid)
 		data.Following = nil
 	end
 	table.remove(data.Pets, index)
-	local refund = Config.Pets[pet.k].cps * Config.DeletePetRefund * GameService.Mult(data)
+	local refund = petBaseCPS(pet) * Config.DeletePetRefund * GameService.Mult(data)
 	data.Coins += refund
+	data.TotalCoins = (data.TotalCoins or 0) + refund
 	return true, "Pet liberado! +$" .. Format.Short(refund)
 end
 
@@ -1044,6 +1092,7 @@ function Actions.ClaimGift(player, data)
 	data.LastGift = os.time()
 	local reward = math.floor(100 * GameService.Mult(data) + GameService.CPS(data) * 120 * (1 + math.random()))
 	data.Coins += reward
+	data.TotalCoins = (data.TotalCoins or 0) + reward
 	Remotes.Effect:FireClient(player, "Coins", nil, reward)
 	return true, "🎁 Presente: +$" .. Format.Short(reward) .. "!"
 end
@@ -1067,6 +1116,229 @@ function Actions.Rebirth(player, data)
 	GameService.GiveAxe(player)
 	S.Plot.TeleportHome(player)
 	return true, ("♻️ Renasceu! Bônus agora x%s (Força, Velocidade, treino e esteira zerados; pets, ovos e cercado mantidos)"):format(tostring(GameService.Mult(data)))
+end
+
+
+----------------------------------------------------------------------
+-- EXTRAS: teleporte, ganho offline, fusão dourada, recompensa diária
+----------------------------------------------------------------------
+local lastTeleport = {} -- [Player] = os.clock()
+Players.PlayerRemoving:Connect(function(player)
+	lastTeleport[player] = nil
+end)
+
+-- Ponto de chegada dentro do portão da zona (lado da praça), olhando para dentro (-Z)
+function GameService.ZoneArrival(zoneIndex)
+	local zone = Config.Zones[zoneIndex]
+	if not zone then
+		return nil
+	end
+	local south = zone.center.Z + zone.size.Z / 2
+	local pos = Vector3.new(zone.center.X, zone.center.Y + 4, south - 8)
+	return CFrame.lookAt(pos, pos + Vector3.new(0, 0, -1))
+end
+
+-- zoneIndex 0 = base do jogador; 1..N = zonas liberadas
+function Actions.Teleport(player, data, zoneIndex)
+	zoneIndex = tonumber(zoneIndex)
+	if not zoneIndex then
+		return false
+	end
+	zoneIndex = math.floor(zoneIndex)
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not character or not character.PrimaryPart or not humanoid or humanoid.Health <= 0 then
+		return false
+	end
+	if player:GetAttribute("Carrying") or S.Fruit.IsCarrying(player) then
+		return false, "🍎 Entregue a fruta primeiro!"
+	end
+	local now = os.clock()
+	local wait = (lastTeleport[player] or -math.huge) + (Config.TeleportCooldown or 3) - now
+	if wait > 0 then
+		return false, ("🌀 Aguarde %.1fs para teleportar de novo."):format(wait)
+	end
+	if zoneIndex == 0 then
+		lastTeleport[player] = now
+		S.Plot.TeleportHome(player)
+		Remotes.Effect:FireClient(player, "Teleport", rootPosition(player), 0)
+		return true, "🏡 De volta à sua base!"
+	end
+	local zone = Config.Zones[zoneIndex]
+	if not zone then
+		return false
+	end
+	if not GameService.ZoneUnlocked(data, zoneIndex) then
+		local missing = GameService.ZoneMissing(data, zoneIndex)
+		return false, ("🔒 %s precisa de %s!"):format(zone.name, missing or "mais Força e Velocidade")
+	end
+	lastTeleport[player] = now
+	local cf = GameService.ZoneArrival(zoneIndex)
+	character:PivotTo(cf)
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if root then
+		root.AssemblyLinearVelocity = Vector3.zero
+	end
+	Remotes.Effect:FireClient(player, "Teleport", cf.Position, zoneIndex)
+	return true, "🌀 Teleportado para " .. zone.name .. "!"
+end
+
+-- Calcula o ganho offline ao entrar (chamado pelo Main logo depois do Load)
+function GameService.ComputeOffline(player, data)
+	data = data or S.Data.Get(player)
+	if not data or type(data.LastSeen) ~= "number" then
+		return nil
+	end
+	local secs = math.clamp(os.time() - data.LastSeen, 0, Config.OfflineMaxSeconds or 28800)
+	local reward = math.floor(secs * GameService.CPS(data) * (Config.OfflineRate or 0.3))
+	if reward > 0 then
+		local pending = data.OfflinePending
+		if type(pending) == "table" then
+			pending.coins += reward
+			pending.secs = math.min((pending.secs or 0) + secs, Config.OfflineMaxSeconds or 28800)
+		else
+			data.OfflinePending = { coins = reward, secs = secs }
+		end
+	end
+	data.LastSeen = os.time()
+	return data.OfflinePending
+end
+
+function Actions.ClaimOffline(player, data)
+	local pending = data.OfflinePending
+	if type(pending) ~= "table" or (pending.coins or 0) <= 0 then
+		data.OfflinePending = nil
+		return false
+	end
+	data.OfflinePending = nil
+	GameService.AddCoins(player, pending.coins)
+	Remotes.Effect:FireClient(player, "Coins", nil, pending.coins)
+	return true, ("💤 Seus pets ganharam $%s enquanto você estava fora!"):format(Format.Short(pending.coins))
+end
+
+-- Funde 3 pets iguais (não dourados) em 1 pet dourado da mesma espécie
+function Actions.FusePets(player, data, petKey)
+	if type(petKey) ~= "string" or not Config.Pets[petKey] then
+		return false
+	end
+	local need = Config.FuseCount or 3
+	local candidates = {}
+	for _, pet in ipairs(data.Pets) do
+		if pet.k == petKey and not pet.golden then
+			table.insert(candidates, pet)
+		end
+	end
+	if #candidates < need then
+		return false, ("⭐ Precisa de %d %s (não dourados) para fundir."):format(need, Config.Pets[petKey].name)
+	end
+	-- prefere gastar os que não estão seguindo nem equipados
+	local function weight(pet)
+		local w = 0
+		if pet.u == data.Following then
+			w += 2
+		end
+		if isEquipped(data, pet.u) then
+			w += 1
+		end
+		return w
+	end
+	table.sort(candidates, function(a, b)
+		local wa, wb = weight(a), weight(b)
+		if wa ~= wb then
+			return wa < wb
+		end
+		return a.u < b.u
+	end)
+	local consumed = {}
+	for i = 1, need do
+		consumed[candidates[i].u] = true
+	end
+	local wasFollowed = data.Following ~= nil and consumed[data.Following] == true
+	local wasEquipped = false
+	for i = #data.Equipped, 1, -1 do
+		if consumed[data.Equipped[i]] then
+			table.remove(data.Equipped, i)
+			wasEquipped = true
+		end
+	end
+	for i = #data.Pets, 1, -1 do
+		if consumed[data.Pets[i].u] then
+			table.remove(data.Pets, i)
+		end
+	end
+	local uid = data.NextUid
+	data.NextUid += 1
+	table.insert(data.Pets, { u = uid, k = petKey, golden = true })
+	if wasFollowed then
+		data.Following = uid
+	end
+	if wasEquipped and #data.Equipped < Config.MaxEquipped then
+		table.insert(data.Equipped, uid)
+	end
+	Remotes.Effect:FireClient(player, "Fuse", rootPosition(player), 0)
+	return true, ("⭐ Fusão! Você ganhou um %s DOURADO (x%d renda e poder)!"):format(Config.Pets[petKey].name, Config.GoldenMult or 3)
+end
+
+-- Número do dia UTC
+local function dayNumber(t)
+	return math.floor((t or os.time()) / 86400)
+end
+
+-- Estado da recompensa diária: dia (1..7) de hoje, se pode resgatar, segundos até o próximo
+function GameService.DailyInfo(data)
+	local today = dayNumber()
+	local last = data.DailyLast or 0
+	local canClaim = today > last
+	local day = data.DailyDay or 1
+	if canClaim then
+		-- perdeu mais de 1 dia: volta ao dia 1
+		if last > 0 and today - last > 1 then
+			day = 1
+		end
+	else
+		-- já resgatou hoje: "day" é o dia resgatado
+		day = (day - 2) % #Config.Daily + 1
+	end
+	local nextIn = canClaim and 0 or math.max(0, (today + 1) * 86400 - os.time())
+	return {
+		day = day,
+		canClaim = canClaim,
+		nextIn = nextIn,
+		rewards = Config.Daily,
+	}
+end
+
+function Actions.ClaimDaily(player, data)
+	local info = GameService.DailyInfo(data)
+	if not info.canClaim then
+		return false, "🎁 Próxima recompensa diária em " .. Format.Time(info.nextIn)
+	end
+	local day = info.day
+	local reward = Config.Daily[day] or Config.Daily[1]
+	data.DailyLast = dayNumber()
+	data.DailyDay = day % #Config.Daily + 1
+	local parts = {}
+	local coins = reward.coins or 0
+	if reward.eggTier then
+		local tier = math.clamp(reward.eggTier, 1, #Config.EggTiers)
+		local eggIndex = Config.Eggs[data.Egg] and data.Egg or 1
+		if #data.EggInv < (Config.EggInvMax or 50) then
+			local id = "e" .. data.NextEggId
+			data.NextEggId += 1
+			table.insert(data.EggInv, { id = id, egg = eggIndex, tier = tier, luck = 0 })
+			table.insert(parts, ("🥚 %s %s"):format(Config.Eggs[eggIndex].name, Config.EggTiers[tier].name))
+		else
+			-- inventário de ovos cheio: vira moedas
+			coins += math.floor(coins * 0.5)
+		end
+	end
+	if coins > 0 then
+		GameService.AddCoins(player, coins)
+		table.insert(parts, 1, "$" .. Format.Short(coins))
+		Remotes.Effect:FireClient(player, "Coins", nil, coins)
+	end
+	Remotes.Effect:FireClient(player, "Daily", rootPosition(player), day)
+	return true, ("🎁 Dia %d resgatado! %s"):format(day, table.concat(parts, " + "))
 end
 
 local function validArg(v)

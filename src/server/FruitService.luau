@@ -100,6 +100,8 @@ function FruitService.TryPickup(player, fruit)
 	fruit.Parent = character
 	carrying[player] = fruit
 	setCarryAttribute(player, fruit)
+	-- nova carga: ainda não foi perseguido (o BossService marca true ao perseguir)
+	player:SetAttribute("ChasedThisCarry", nil)
 	if S and S.Boss and S.Boss.OnPickup then
 		task.spawn(S.Boss.OnPickup, player, fruit)
 	end
@@ -222,10 +224,13 @@ function FruitService.Spawn(player, zoneIndex, position)
 end
 
 -- Remove a fruta que o jogador carrega e devolve as informações dela.
+-- (info.chased = um chefe perseguiu o jogador durante esta carga)
 function FruitService.Consume(player)
 	local fruit = carrying[player]
+	local chased = player:GetAttribute("ChasedThisCarry") == true
 	carrying[player] = nil
 	setCarryAttribute(player, nil)
+	player:SetAttribute("ChasedThisCarry", nil)
 	if not fruit or not fruit.Parent then
 		return nil
 	end
@@ -234,6 +239,7 @@ function FruitService.Consume(player)
 		zone = fruit:GetAttribute("Zone"),
 		size = fruit:GetAttribute("SizeName"),
 		name = fruit:GetAttribute("FruitName"),
+		chased = chased,
 	}
 	fruit:Destroy()
 	return info
@@ -243,6 +249,7 @@ function FruitService.Drop(player)
 	local fruit = carrying[player]
 	carrying[player] = nil
 	setCarryAttribute(player, nil)
+	player:SetAttribute("ChasedThisCarry", nil)
 	if fruit then
 		fruit:Destroy()
 	end

@@ -290,7 +290,8 @@ function Widgets.petViewport(def, props)
 		LightDirection = Vector3.new(-1, -1, 1),
 		Parent = props.Parent,
 	})
-	local model = PetModels.Build(def)
+	-- props.golden: pet dourado (fusão); PetModels.Build ignora opts em versões antigas
+	local model = PetModels.Build(def, props.golden and { golden = true } or nil)
 	model.Parent = vf
 	local camera = new("Camera", { FieldOfView = 40, Parent = vf })
 	local s = def.size or 1

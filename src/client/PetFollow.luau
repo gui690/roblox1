@@ -69,26 +69,54 @@ local function followKey(player)
 	return nil
 end
 
+local function isGoldenPet(pet)
+	return type(pet) == "table" and (pet.golden == true or pet.g == true or pet.gold == true)
+end
+
+-- O pet seguido é dourado (fusão)? Atributo "FollowingGolden" do servidor; senão procura
+-- o uid de "Following" nos pets do snapshot local.
+local function followGolden(player)
+	local attr = player:GetAttribute("FollowingGolden")
+	if type(attr) == "boolean" then
+		return attr
+	end
+	if player == Players.LocalPlayer and localData and type(localData.Pets) == "table" then
+		local following = player:GetAttribute("Following")
+		if following == nil then
+			following = localData.Following
+		end
+		if following ~= nil and following ~= "" then
+			for _, pet in ipairs(localData.Pets) do
+				if tostring(pet.u) == tostring(following) then
+					return isGoldenPet(pet)
+				end
+			end
+		end
+	end
+	return false
+end
+
 local function rebuild(player)
 	local key = followKey(player) or ""
+	local golden = key ~= "" and followGolden(player) or false
 	local entry = followers[player]
-	if entry and entry.key == key then
+	if entry and entry.key == key and entry.golden == golden then
 		return
 	end
 	clearPlayer(player)
-	entry = { key = key, pets = {} }
+	entry = { key = key, golden = golden, pets = {} }
 	followers[player] = entry
 	local def = key ~= "" and Config.Pets[key] or nil
 	if def then
 		-- só entra no workspace depois de posicionado (senão aparece na origem do mapa
 		-- enquanto o personagem do dono ainda não carregou)
-		local model = PetModels.Build(def)
+		local model = PetModels.Build(def, { golden = golden })
 		table.insert(entry.pets, { model = model, def = def, cf = nil, phase = math.random() * 6 })
 	end
 end
 
 local function watch(player)
-	for _, attr in ipairs({ "Following", "FollowingPet", "FollowingKey", "EquippedPets" }) do
+	for _, attr in ipairs({ "Following", "FollowingPet", "FollowingKey", "FollowingGolden", "EquippedPets" }) do
 		player:GetAttributeChangedSignal(attr):Connect(function()
 			rebuild(player)
 		end)

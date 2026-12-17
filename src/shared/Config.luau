@@ -438,4 +438,27 @@ Config.BossLunge = 6 -- studs que o boss avança na investida (correr no preparo
 Config.BossRamp = 0.15 -- +15% no máximo
 Config.BossRampTime = 8 -- segundos de perseguição contínua até o máximo
 
+-- EXTRAS
+Config.TeleportCooldown = 3 -- segundos entre teleportes
+Config.OfflineMaxSeconds = 8 * 3600 -- ganho offline conta no máximo 8h
+Config.OfflineRate = 0.3 -- 30% da renda por segundo enquanto offline
+Config.GoldenMult = 3 -- pet dourado: x3 renda e x3 poder
+Config.FuseCount = 3 -- 3 pets iguais (não dourados) -> 1 dourado
+Config.EscapeCoinMult = 2 -- fugir do chefe: moedas = valor da fruta * 2
+Config.EscapeEggMult = 2 -- e pontos do ovo x2
+Config.LeaderboardRefresh = 60 -- segundos entre atualizações do painel
+Config.LeaderboardSave = 120 -- segundos entre envios de cada jogador ao OrderedDataStore
+Config.LeaderboardSize = 10
+-- Recompensa diária (sequência de 7 dias; perder mais de 1 dia volta ao dia 1)
+-- eggTier = ovo grátis desse tier (3 = Raro) no inventário de ovos
+Config.Daily = {
+	{ coins = 250 },
+	{ coins = 600 },
+	{ coins = 1200 },
+	{ coins = 2500 },
+	{ coins = 5000 },
+	{ coins = 10000 },
+	{ coins = 20000, eggTier = 3 },
+}
+
 return Config

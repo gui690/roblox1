@@ -1020,8 +1020,22 @@ local function penCap()
 	return type(lvl) == "table" and lvl.pets or nil
 end
 
+-- Pet dourado (fusão de 3 iguais): o snapshot marca golden (ou g/gold)
+local function isGoldenPet(pet)
+	return type(pet) == "table" and (pet.golden == true or pet.g == true or pet.gold == true)
+end
+
+local function goldenMult()
+	return type(Config.GoldenMult) == "number" and Config.GoldenMult or 3
+end
+
+local GOLDEN_BORDER = Color3.fromRGB(255, 190, 30)
+
 local function petCard(parent, def, order, opts)
 	local rarity = Config.Rarities[def.rarity]
+	local golden = opts.golden == true
+	local strokeColor = golden and GOLDEN_BORDER or rarity.color:Lerp(DARK, 0.25)
+	local bottom = golden and Color3.fromRGB(255, 215, 90) or rarity.color:Lerp(Color3.new(1, 1, 1), 0.45)
 	local card = new("TextButton", {
 		Text = "",
 		AutoButtonColor = true,
@@ -1030,14 +1044,19 @@ local function petCard(parent, def, order, opts)
 		Parent = parent,
 	}, {
 		corner(16),
-		new("UIStroke", { Thickness = 4.5, Color = rarity.color:Lerp(DARK, 0.25), LineJoinMode = Enum.LineJoinMode.Round, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }),
-		Widgets.gradient(Color3.fromRGB(255, 255, 255), rarity.color:Lerp(Color3.new(1, 1, 1), 0.45)),
+		new("UIStroke", { Thickness = golden and 5.5 or 4.5, Color = strokeColor, LineJoinMode = Enum.LineJoinMode.Round, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }),
+		Widgets.gradient(golden and Color3.fromRGB(255, 250, 215) or Color3.fromRGB(255, 255, 255), bottom),
 	})
-	local vf = Widgets.petViewport(def, { Size = UDim2.new(1, -10, 0, 82), Position = UDim2.fromOffset(5, 4), Parent = card })
+	local vf = Widgets.petViewport(def, { Size = UDim2.new(1, -10, 0, 82), Position = UDim2.fromOffset(5, 4), Parent = card, golden = golden })
 	if opts.hidden then
 		vf.ImageColor3 = Color3.new(0, 0, 0)
 	end
-	label({ Size = UDim2.new(1, -8, 0, 22), Position = UDim2.fromOffset(4, 86), Text = opts.hidden and "???" or def.name, StrokeThickness = 2.5, Parent = card })
+	local nameText = opts.hidden and "???" or ((golden and "⭐ " or "") .. def.name)
+	label({ Size = UDim2.new(1, -8, 0, 22), Position = UDim2.fromOffset(4, 86), Text = nameText, TextColor3 = golden and Color3.fromRGB(255, 225, 90) or Color3.new(1, 1, 1), StrokeThickness = 2.5, Parent = card })
+	if golden then
+		-- estrela dourada no canto direito
+		label({ Size = UDim2.fromOffset(30, 30), Position = UDim2.new(1, -4, 0, 2), AnchorPoint = Vector2.new(1, 0), Text = "⭐", StrokeThickness = 0, Parent = card })
+	end
 	label({ Size = UDim2.new(1, -8, 0, 18), Position = UDim2.fromOffset(4, 108), Text = opts.subtitle or "", TextColor3 = rarity.color:Lerp(Color3.new(1, 1, 1), 0.2), StrokeThickness = 2, Parent = card })
 	if opts.badge then
 		label({ Size = UDim2.fromOffset(30, 30), Position = UDim2.fromOffset(4, 2), Text = opts.badge, StrokeThickness = 0, Parent = card })
@@ -1091,6 +1110,43 @@ local function buildPets()
 		end
 		return a.u < b.u
 	end)
+	-- quantos NÃO dourados de cada espécie (3 iguais = fusão)
+	local plainCount = {}
+	for _, p in ipairs(pets) do
+		if not isGoldenPet(p) then
+			plainCount[p.k] = (plainCount[p.k] or 0) + 1
+		end
+	end
+	local fuseShown = {}
+	local anyFuse = false
+	-- botão "Fundir (3→⭐)": só no primeiro cartão comum de cada espécie com 3 ou mais
+	local function addFuse(card, pet, bottomOffset)
+		if isGoldenPet(pet) or fuseShown[pet.k] or (plainCount[pet.k] or 0) < 3 then
+			return
+		end
+		fuseShown[pet.k] = true
+		anyFuse = true
+		local fuse = button({
+			Name = "Fuse",
+			Text = "Fundir (3→⭐)",
+			Color = GOLD,
+			Radius = 10,
+			BorderThickness = 2.5,
+			StrokeThickness = 2.5,
+			Size = UDim2.new(1, -12, 0, 30),
+			Position = UDim2.new(0.5, 0, 1, -bottomOffset),
+			AnchorPoint = Vector2.new(0.5, 1),
+			ZIndex = 3,
+			Parent = card,
+		})
+		fuse.MouseButton1Click:Connect(function()
+			if deleteMode then
+				action("DeletePet", pet.u)
+			else
+				action("FusePets", pet.k)
+			end
+		end)
+	end
 	if #list == 0 then
 		local text = newMode and "Nenhum pet ainda! Alimente o ovo, recolha e choque no cercado 🥚" or "Nenhum pet ainda! Alimente o ovo no seu ninho 🥚"
 		label({ Size = UDim2.new(1, -20, 0, 40), Text = text, TextColor3 = GOLD, StrokeThickness = 3, Parent = panel.grid })
@@ -1099,20 +1155,23 @@ local function buildPets()
 	for i, pet in ipairs(list) do
 		local def = Config.Pets[pet.k]
 		if def then
-			local income = "$" .. Format.Short(def.cps * mult) .. "/s"
+			local golden = isGoldenPet(pet)
+			local income = "$" .. Format.Short(def.cps * mult * (golden and goldenMult() or 1)) .. "/s"
 			if newMode then
 				local following = isFollowing(pet.u)
 				local farming = inPen[tostring(pet.u)] == true
 				local subtitle = "Fora do cercado"
 				if following then
-					subtitle = "⭐ +" .. income -- quem segue também rende
+					subtitle = "👣 +" .. income -- quem segue também rende
 				elseif farming then
 					subtitle = "🏡 +" .. income
 				end
 				local card = petCard(panel.grid, def, i, {
 					subtitle = subtitle,
-					badge = following and "⭐" or (farming and "🏡" or nil),
+					badge = following and "👣" or (farming and "🏡" or nil),
+					golden = golden,
 				})
+				addFuse(card, pet, 39)
 				card.MouseButton1Click:Connect(function()
 					if deleteMode then
 						action("DeletePet", pet.u)
@@ -1145,7 +1204,9 @@ local function buildPets()
 				local card = petCard(panel.grid, def, i, {
 					subtitle = income,
 					badge = equipped and "✅" or nil,
+					golden = golden,
 				})
+				addFuse(card, pet, 5)
 				card.MouseButton1Click:Connect(function()
 					if deleteMode then
 						action("DeletePet", pet.u)
@@ -1159,7 +1220,8 @@ local function buildPets()
 		end
 	end
 	-- células mais altas no modo novo (botão "Seguir" embaixo)
-	panel.layout.CellSize = UDim2.fromOffset(112, newMode and 164 or 130)
+	-- (+34 quando algum cartão tem o botão "Fundir")
+	panel.layout.CellSize = UDim2.fromOffset(112, (newMode and 164 or 130) + (anyFuse and 34 or 0))
 end
 
 local function createPets()
@@ -1341,6 +1403,330 @@ local function createRebirth()
 		action("Rebirth")
 	end)
 	panel.build = buildRebirth
+end
+
+----------------------------------------------------------------------
+-- Teleporte (base + zonas liberadas)
+----------------------------------------------------------------------
+local TELEPORT_COLOR = Color3.fromRGB(70, 200, 230)
+local lastTeleport = 0
+
+local function teleportTo(zoneIndex)
+	if player:GetAttribute("Carrying") then
+		UI.Toast("Entregue a fruta primeiro!", Color3.fromRGB(255, 140, 120))
+		return
+	end
+	local wait = 3 - (os.clock() - lastTeleport)
+	if wait > 0 then
+		UI.Toast(("Aguarde %ds para teleportar de novo."):format(math.ceil(wait)), Color3.fromRGB(255, 200, 120))
+		return
+	end
+	lastTeleport = os.clock()
+	action("Teleport", zoneIndex)
+	UI.Close()
+end
+
+local function teleportRow(list, order, emoji, swatchColor, title, subtitle, subtitleColor, unlocked, onGo)
+	local row = new("Frame", {
+		Size = UDim2.new(1, -14, 0, 72),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		LayoutOrder = order,
+		Parent = list,
+	}, { corner(16), border(3.5), Widgets.gradient(Color3.new(1, 1, 1), unlocked and Color3.fromRGB(215, 240, 255) or Color3.fromRGB(210, 212, 222)) })
+	local icon = new("Frame", {
+		Size = UDim2.fromOffset(54, 54),
+		Position = UDim2.fromOffset(9, 9),
+		BackgroundColor3 = swatchColor or Color3.new(1, 1, 1),
+		Parent = row,
+	}, { corner(12), border(3) })
+	label({ Size = UDim2.fromScale(0.85, 0.85), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), Text = emoji, StrokeThickness = 0, Parent = icon })
+	label({ Size = UDim2.new(1, -210, 0, 30), Position = UDim2.fromOffset(74, 8), Text = title, TextXAlignment = Enum.TextXAlignment.Left, StrokeThickness = 3, Parent = row })
+	label({ Size = UDim2.new(1, -210, 0, 22), Position = UDim2.fromOffset(74, 41), Text = subtitle or "", TextColor3 = subtitleColor or GOLD, TextXAlignment = Enum.TextXAlignment.Left, StrokeThickness = 2.5, Parent = row })
+	if unlocked then
+		local b = button({ Text = "Ir!", Icon = "✔", Color = GREEN, Size = UDim2.fromOffset(122, 50), Position = UDim2.new(1, -10, 0.5, 0), AnchorPoint = Vector2.new(1, 0.5), Parent = row })
+		b.MouseButton1Click:Connect(onGo)
+	else
+		Widgets.pill({ Text = "🔒", Color = GRAY, Size = UDim2.fromOffset(122, 46), Position = UDim2.new(1, -10, 0.5, 0), AnchorPoint = Vector2.new(1, 0.5), StrokeThickness = 0, Parent = row })
+	end
+	return row
+end
+
+local function buildTeleport()
+	local panel = panels.Teleport
+	local list = panel.list
+	clear(list)
+	teleportRow(list, 0, "🏡", Color3.fromRGB(255, 200, 120), "Base", "Seu ninho e cercado", Color3.fromRGB(200, 240, 255), true, function()
+		teleportTo(0)
+	end)
+	local strength, speed = getStrength(), getSpeed()
+	panel.zoneCount = unlockedCount(strength, speed)
+	for i, zone in ipairs(Config.Zones) do
+		local unlocked = zoneUnlocked(i, strength, speed)
+		local subtitle, color
+		if unlocked then
+			subtitle, color = ("%s Liberada"):format(zone.fruit or "✔"), Color3.fromRGB(150, 255, 140)
+		else
+			local req = zoneStrength(i) or 0
+			local sreq = zoneSpeed(i)
+			subtitle = ("💪 %s %s"):format(Format.Short(req), strength >= req and "✔" or "🔒")
+			if sreq then
+				subtitle ..= ("   ⚡ %s %s"):format(Format.Short(sreq), speed >= sreq and "✔" or "🔒")
+			end
+			color = Color3.fromRGB(255, 190, 160)
+		end
+		teleportRow(list, i, unlocked and "🌲" or "🔒", zone.ground, zone.name or ("Zona " .. i), subtitle, color, unlocked, function()
+			teleportTo(i)
+		end)
+	end
+end
+
+local function createTeleport()
+	local panel = makePanel("Teleport", "🌀 Teleporte", TELEPORT_COLOR)
+	panel.frame.Size = UDim2.fromOffset(480, 470)
+	local back = well(panel.body, {})
+	local list = scroller(back, {})
+	new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Center, Parent = list })
+	new("UIPadding", { PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8), Parent = list })
+	panel.list = list
+	panel.build = buildTeleport
+end
+
+----------------------------------------------------------------------
+-- Recompensa diária (7 dias seguidos)
+----------------------------------------------------------------------
+local dailyNextAt = nil -- os.clock() em que o próximo resgate libera
+local dailyAutoShown = false
+
+local function dailyInfo()
+	return (data and type(data.Daily) == "table") and data.Daily or nil
+end
+
+local function dailyRewards()
+	local d = dailyInfo()
+	if d and type(d.rewards) == "table" then
+		return d.rewards
+	end
+	return type(Config.Daily) == "table" and Config.Daily or {}
+end
+
+local function dailyCanClaim()
+	local d = dailyInfo()
+	if not d then
+		return false
+	end
+	if d.canClaim == true then
+		return true
+	end
+	return dailyNextAt ~= nil and os.clock() >= dailyNextAt
+end
+
+-- Dia do PRÓXIMO resgate (1..7)
+local function dailyDay()
+	local d = dailyInfo()
+	local n = math.max(1, #dailyRewards())
+	local day = d and tonumber(d.day) or 1
+	return math.clamp(math.floor(day), 1, n)
+end
+
+local function hms(secs)
+	secs = math.max(0, math.floor(secs or 0))
+	return ("%02d:%02d:%02d"):format(math.floor(secs / 3600), math.floor(secs % 3600 / 60), secs % 60)
+end
+
+-- texto e emoji de uma recompensa (moedas e/ou ovo)
+local function dailyRewardText(r)
+	if type(r) == "number" then
+		return "$" .. Format.Short(r), "💵"
+	end
+	if type(r) ~= "table" then
+		return "?", "🎁"
+	end
+	local parts = {}
+	local icon = "💵"
+	if type(r.coins) == "number" and r.coins > 0 then
+		table.insert(parts, "$" .. Format.Short(r.coins))
+	end
+	local eggTier = r.eggTier or r.tier
+	if eggTier ~= nil or r.egg ~= nil then
+		icon = "🥚"
+		local name = (type(eggTier) == "number" and tierName(eggTier)) or (type(eggTier) == "string" and eggTier) or "Raro"
+		table.insert(parts, "Ovo " .. name)
+	end
+	if #parts == 0 then
+		return (type(r.text) == "string" and r.text) or "🎁", "🎁"
+	end
+	return table.concat(parts, "\n+ "), icon
+end
+
+local function buildDaily()
+	local panel = panels.Daily
+	local row = panel.row
+	clear(row)
+	local rewards = dailyRewards()
+	local day = dailyDay()
+	local can = dailyCanClaim()
+	for i, r in ipairs(rewards) do
+		local past = i < day
+		local today = i == day
+		local top, bottom = Color3.fromRGB(255, 255, 255), Color3.fromRGB(200, 210, 235)
+		if past then
+			top, bottom = Color3.fromRGB(215, 245, 210), Color3.fromRGB(120, 200, 110)
+		elseif today then
+			top, bottom = Color3.fromRGB(255, 250, 205), Color3.fromRGB(255, 200, 60)
+		end
+		local card = new("Frame", {
+			Name = "Day" .. i,
+			Size = UDim2.fromOffset(84, 172),
+			BackgroundColor3 = Color3.new(1, 1, 1),
+			LayoutOrder = i,
+			Parent = row,
+		}, {
+			corner(14),
+			new("UIStroke", { Thickness = today and 5 or 3, Color = today and GOLDEN_BORDER or DARK, LineJoinMode = Enum.LineJoinMode.Round, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }),
+			Widgets.gradient(top, bottom),
+		})
+		local dim = not past and not today
+		local text, icon = dailyRewardText(r)
+		label({ Size = UDim2.new(1, -8, 0, 26), Position = UDim2.fromOffset(4, 6), Text = "Dia " .. i, StrokeThickness = 2.5, TextTransparency = dim and 0.35 or 0, Parent = card })
+		label({ Size = UDim2.fromOffset(56, 56), Position = UDim2.new(0.5, 0, 0, 36), AnchorPoint = Vector2.new(0.5, 0), Text = icon, StrokeThickness = 0, TextTransparency = dim and 0.4 or 0, Parent = card })
+		label({ Size = UDim2.new(1, -8, 0, 40), Position = UDim2.fromOffset(4, 96), Text = text, TextColor3 = i == 7 and Color3.fromRGB(255, 225, 90) or MONEY_GREEN, StrokeThickness = 2.5, TextTransparency = dim and 0.35 or 0, Parent = card })
+		if past then
+			label({ Size = UDim2.new(1, -8, 0, 28), Position = UDim2.new(0, 4, 1, -32), Text = "✔", TextColor3 = Color3.fromRGB(150, 255, 140), StrokeThickness = 2.5, Parent = card })
+			new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.75, ZIndex = 0, Parent = card }, { corner(14) })
+		elseif today then
+			label({ Size = UDim2.new(1, -8, 0, 26), Position = UDim2.new(0, 4, 1, -30), Text = can and "HOJE!" or "Próximo", TextColor3 = GOLD, StrokeThickness = 2.5, Parent = card })
+			if can then
+				local pulse = new("UIScale", { Parent = card })
+				TweenService:Create(pulse, TweenInfo.new(0.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.06 }):Play()
+			end
+		end
+	end
+	panel.claim.Visible = can
+	panel.wait.Visible = not can
+	if not can then
+		local d = dailyInfo()
+		if d then
+			panel.wait.Label.Text = "Volte em " .. hms(dailyNextAt and (dailyNextAt - os.clock()) or 0)
+		else
+			panel.wait.Label.Text = "Carregando..."
+		end
+	end
+end
+
+local function createDaily()
+	local panel = makePanel("Daily", "📅 Recompensa diária", PINK)
+	panel.frame.Size = UDim2.fromOffset(680, 380)
+	label({ Size = UDim2.new(1, 0, 0, 24), Text = "Entre todo dia! Se pular um dia, volta para o Dia 1.", TextColor3 = Color3.fromRGB(200, 225, 255), StrokeThickness = 2.5, Parent = panel.body })
+	local row = new("Frame", {
+		Name = "Days",
+		Size = UDim2.new(1, 0, 0, 180),
+		Position = UDim2.fromOffset(0, 30),
+		BackgroundTransparency = 1,
+		Parent = panel.body,
+	}, { new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }) })
+	panel.row = row
+	local claim = button({ Name = "Claim", Text = "Resgatar", Icon = "🎁", Color = GREEN, Size = UDim2.fromOffset(260, 58), Position = UDim2.new(0.5, 0, 1, -4), AnchorPoint = Vector2.new(0.5, 1), Parent = panel.body })
+	claim.MouseButton1Click:Connect(function()
+		if dailyCanClaim() then
+			action("ClaimDaily")
+		end
+	end)
+	panel.claim = claim
+	panel.wait = Widgets.pill({ Text = "Volte amanhã!", Color = GRAY, Size = UDim2.fromOffset(300, 52), Position = UDim2.new(0.5, 0, 1, -6), AnchorPoint = Vector2.new(0.5, 1), Parent = panel.body })
+	panel.wait.Visible = false
+	panel.build = buildDaily
+end
+
+----------------------------------------------------------------------
+-- Ganhos offline ("Enquanto você estava fora...")
+----------------------------------------------------------------------
+local offlineShown = false
+
+local function durationText(secs)
+	secs = math.max(0, math.floor(tonumber(secs) or 0))
+	local h = math.floor(secs / 3600)
+	local m = math.floor(secs % 3600 / 60)
+	if h > 0 then
+		return ("%dh %dmin"):format(h, m)
+	end
+	return ("%dmin"):format(math.max(1, m))
+end
+
+local function showOfflinePopup(pending)
+	local coins = tonumber(pending.coins) or 0
+	local overlay = new("Frame", {
+		Name = "OfflinePopup",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Color3.new(0, 0, 0),
+		BackgroundTransparency = 1,
+		ZIndex = 40,
+		Parent = gui,
+	})
+	TweenService:Create(overlay, TweenInfo.new(0.3), { BackgroundTransparency = 0.45 }):Play()
+	local card = new("Frame", {
+		Size = UDim2.fromOffset(480, 300),
+		Position = UDim2.fromScale(0.5, 0.5),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		ZIndex = 41,
+		Parent = overlay,
+	}, {
+		corner(22),
+		border(5),
+		new("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(70, 60, 130), Color3.fromRGB(35, 30, 75)), Rotation = 90 }),
+	})
+	local pop = new("UIScale", { Scale = 0.6, Parent = card })
+	TweenService:Create(pop, TweenInfo.new(0.35, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+	label({ Size = UDim2.fromOffset(84, 84), Position = UDim2.new(0.5, 0, 0, -46), AnchorPoint = Vector2.new(0.5, 0), Text = "💤", Rotation = -10, StrokeThickness = 0, ZIndex = 43, Parent = card })
+	label({ Size = UDim2.new(1, -30, 0, 40), Position = UDim2.fromOffset(15, 38), Text = "Bem-vindo de volta!", TextColor3 = GOLD, StrokeThickness = 3.5, ZIndex = 42, Parent = card })
+	label({ Size = UDim2.new(1, -40, 0, 26), Position = UDim2.fromOffset(20, 86), Text = "Enquanto você estava fora...", StrokeThickness = 2.5, ZIndex = 42, Parent = card })
+	label({ Size = UDim2.new(1, -40, 0, 26), Position = UDim2.fromOffset(20, 112), Text = "seus pets ganharam", StrokeThickness = 2.5, ZIndex = 42, Parent = card })
+	local amount = label({ Size = UDim2.new(1, -40, 0, 54), Position = UDim2.fromOffset(20, 140), Text = "$" .. Format.Short(coins), TextColor3 = MONEY_GREEN, StrokeThickness = 4, ZIndex = 42, Parent = card })
+	local amountScale = new("UIScale", { Parent = amount })
+	TweenService:Create(amountScale, TweenInfo.new(0.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.08 }):Play()
+	label({ Size = UDim2.new(1, -40, 0, 22), Position = UDim2.fromOffset(20, 194), Text = ("(%s fora)"):format(durationText(pending.secs)), TextColor3 = Color3.fromRGB(200, 210, 255), StrokeThickness = 2, ZIndex = 42, Parent = card })
+	local collect = button({ Name = "Collect", Text = "Coletar!", Icon = "💰", Color = GREEN, Size = UDim2.fromOffset(240, 58), Position = UDim2.new(0.5, 0, 1, -14), AnchorPoint = Vector2.new(0.5, 1), ZIndex = 44, Parent = card })
+	local done = false
+	collect.MouseButton1Click:Connect(function()
+		if done then
+			return
+		end
+		done = true
+		-- chamada direta (não depende do "busy" das outras ações)
+		task.spawn(function()
+			pcall(function()
+				Remotes.Action:InvokeServer("ClaimOffline")
+			end)
+		end)
+		UI.CoinPopup(coins)
+		TweenService:Create(pop, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.In), { Scale = 0 }):Play()
+		local t = TweenService:Create(overlay, TweenInfo.new(0.25), { BackgroundTransparency = 1 })
+		t:Play()
+		t.Completed:Connect(function()
+			overlay:Destroy()
+		end)
+	end)
+end
+
+-- Clarão rápido na tela (fusão, teletransporte...)
+function UI.ScreenFlash(color)
+	if not gui then
+		return
+	end
+	local flash = new("Frame", {
+		Name = "Flash",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = color or Color3.new(1, 1, 1),
+		BackgroundTransparency = 0.35,
+		BorderSizePixel = 0,
+		ZIndex = 80,
+		Parent = gui,
+	})
+	local t = TweenService:Create(flash, TweenInfo.new(0.45, Enum.EasingStyle.Quad), { BackgroundTransparency = 1 })
+	t:Play()
+	t.Completed:Connect(function()
+		flash:Destroy()
+	end)
 end
 
 ----------------------------------------------------------------------

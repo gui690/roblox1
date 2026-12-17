@@ -701,6 +701,29 @@ Config.BossLunge = 6 -- studs que o boss avança na investida (correr no preparo
 Config.BossRamp = 0.15 -- +15% no máximo
 Config.BossRampTime = 8 -- segundos de perseguição contínua até o máximo
 
+-- EXTRAS
+Config.TeleportCooldown = 3 -- segundos entre teleportes
+Config.OfflineMaxSeconds = 8 * 3600 -- ganho offline conta no máximo 8h
+Config.OfflineRate = 0.3 -- 30% da renda por segundo enquanto offline
+Config.GoldenMult = 3 -- pet dourado: x3 renda e x3 poder
+Config.FuseCount = 3 -- 3 pets iguais (não dourados) -> 1 dourado
+Config.EscapeCoinMult = 2 -- fugir do chefe: moedas = valor da fruta * 2
+Config.EscapeEggMult = 2 -- e pontos do ovo x2
+Config.LeaderboardRefresh = 60 -- segundos entre atualizações do painel
+Config.LeaderboardSave = 120 -- segundos entre envios de cada jogador ao OrderedDataStore
+Config.LeaderboardSize = 10
+-- Recompensa diária (sequência de 7 dias; perder mais de 1 dia volta ao dia 1)
+-- eggTier = ovo grátis desse tier (3 = Raro) no inventário de ovos
+Config.Daily = {
+	{ coins = 250 },
+	{ coins = 600 },
+	{ coins = 1200 },
+	{ coins = 2500 },
+	{ coins = 5000 },
+	{ coins = 10000 },
+	{ coins = 20000, eggTier = 3 },
+}
+
 return Config
 ]]></string>
         </Properties>
@@ -1874,6 +1897,10 @@ local function updateBoss(boss, dt, t)
 		if player:GetAttribute("ChasedBy") ~= boss.def.name then
 			player:SetAttribute("ChasedBy", boss.def.name)
 		end
+		-- foi perseguido carregando a fruta (bônus "escapou do chefe" ao entregar)
+		if player:GetAttribute("ChasedThisCarry") ~= true then
+			player:SetAttribute("ChasedThisCarry", true)
+		end
 	end
 
 	local speedNow = 0
@@ -2036,6 +2063,7 @@ function BossService.OnPickup(player, fruit)
 	if chosen then
 		chosen.aggro[player] = true
 		player:SetAttribute("ChasedBy", chosen.def.name)
+		player:SetAttribute("ChasedThisCarry", true)
 	end
 end
 
@@ -2138,6 +2166,11 @@ local function defaultData()
 		Following = nil, -- uid do pet que acompanha o jogador
 		NextEggId = 1,
 		BossScareSeen = false, -- já viu o "jumpscare" do boss?
+		LastSeen = nil, -- os.time() do último salvamento (ganho offline)
+		OfflinePending = nil, -- { coins, secs } esperando o jogador coletar
+		TotalCoins = nil, -- moedas ganhas na vida toda (placar); criado no reconcile
+		DailyDay = 1, -- dia da sequência diária a resgatar (1..7)
+		DailyLast = 0, -- número do dia UTC (os.time() // 86400) do último resgate
 	}
 end
 
@@ -2179,6 +2212,7 @@ local function reconcile(data, template)
 	for _, pet in ipairs(data.Pets) do
 		if type(pet) == "table" and Config.Pets[pet.k] and type(pet.u) == "number" and not uids[pet.u] then
 			uids[pet.u] = true
+			pet.golden = pet.golden == true or nil
 			maxUid = math.max(maxUid, pet.u)
 			table.insert(valid, pet)
 		end
@@ -2318,6 +2352,31 @@ local function reconcile(data, template)
 	if type(data.BossScareSeen) ~= "boolean" then
 		data.BossScareSeen = false
 	end
+
+	-- EXTRAS: placar, ganho offline e recompensa diária
+	local function finite(v)
+		return type(v) == "number" and v == v and v >= 0 and v ~= math.huge
+	end
+	if not finite(data.TotalCoins) then
+		data.TotalCoins = finite(data.Coins) and data.Coins or 0
+	end
+	if data.LastSeen ~= nil and not finite(data.LastSeen) then
+		data.LastSeen = nil
+	end
+	if type(data.OfflinePending) ~= "table" or not finite(data.OfflinePending.coins) or data.OfflinePending.coins <= 0 then
+		data.OfflinePending = nil
+	else
+		data.OfflinePending.secs = finite(data.OfflinePending.secs) and data.OfflinePending.secs or 0
+	end
+	local dailyMax = Config.Daily and #Config.Daily or 7
+	if type(data.DailyDay) ~= "number" or data.DailyDay ~= data.DailyDay then
+		data.DailyDay = 1
+	end
+	data.DailyDay = math.clamp(math.floor(data.DailyDay), 1, dailyMax)
+	if not finite(data.DailyLast) then
+		data.DailyLast = 0
+	end
+	data.DailyLast = math.floor(data.DailyLast)
 	return data
 end
 
@@ -2361,7 +2420,11 @@ end
 
 function DataService.Save(player)
 	local data = profiles[player]
-	if not data or not canSave[player] or not store then
+	if not data then
+		return false
+	end
+	data.LastSeen = os.time()
+	if not canSave[player] or not store then
 		return false
 	end
 	local success, err = pcall(function()
@@ -2494,6 +2557,8 @@ function FruitService.TryPickup(player, fruit)
 	fruit.Parent = character
 	carrying[player] = fruit
 	setCarryAttribute(player, fruit)
+	-- nova carga: ainda não foi perseguido (o BossService marca true ao perseguir)
+	player:SetAttribute("ChasedThisCarry", nil)
 	if S and S.Boss and S.Boss.OnPickup then
 		task.spawn(S.Boss.OnPickup, player, fruit)
 	end
@@ -2616,10 +2681,13 @@ function FruitService.Spawn(player, zoneIndex, position)
 end
 
 -- Remove a fruta que o jogador carrega e devolve as informações dela.
+-- (info.chased = um chefe perseguiu o jogador durante esta carga)
 function FruitService.Consume(player)
 	local fruit = carrying[player]
+	local chased = player:GetAttribute("ChasedThisCarry") == true
 	carrying[player] = nil
 	setCarryAttribute(player, nil)
+	player:SetAttribute("ChasedThisCarry", nil)
 	if not fruit or not fruit.Parent then
 		return nil
 	end
@@ -2628,6 +2696,7 @@ function FruitService.Consume(player)
 		zone = fruit:GetAttribute("Zone"),
 		size = fruit:GetAttribute("SizeName"),
 		name = fruit:GetAttribute("FruitName"),
+		chased = chased,
 	}
 	fruit:Destroy()
 	return info
@@ -2637,6 +2706,7 @@ function FruitService.Drop(player)
 	local fruit = carrying[player]
 	carrying[player] = nil
 	setCarryAttribute(player, nil)
+	player:SetAttribute("ChasedThisCarry", nil)
 	if fruit then
 		fruit:Destroy()
 	end
@@ -2769,10 +2839,22 @@ local function isEquipped(data, uid)
 	return false
 end
 
--- Moedas por segundo de UM pet (com o bônus de renascimento)
-function GameService.PetCPS(data, pet)
+-- Multiplicador do pet dourado (x3 renda e poder)
+local function goldenMult(pet)
+	return (pet and pet.golden) and (Config.GoldenMult or 3) or 1
+end
+GameService.GoldenMult = goldenMult
+
+-- Renda base de UM pet (sem renascimento), com o bônus dourado
+local function petBaseCPS(pet)
 	local def = pet and Config.Pets[pet.k]
-	return def and def.cps * GameService.Mult(data) or 0
+	return def and def.cps * goldenMult(pet) or 0
+end
+GameService.PetBaseCPS = petBaseCPS
+
+-- Moedas por segundo de UM pet (com o bônus de renascimento e dourado)
+function GameService.PetCPS(data, pet)
+	return petBaseCPS(pet) * GameService.Mult(data)
 end
 
 ----------------------------------------------------------------------
@@ -2806,7 +2888,7 @@ function GameService.PetsInPen(data)
 		end
 	end
 	table.sort(list, function(a, b)
-		local ca, cb = Config.Pets[a.k].cps, Config.Pets[b.k].cps
+		local ca, cb = petBaseCPS(a), petBaseCPS(b)
 		if ca ~= cb then
 			return ca > cb
 		end
@@ -2823,14 +2905,11 @@ end
 function GameService.CPS(data)
 	local total = 0
 	for _, uid in ipairs(GameService.PetsInPen(data)) do
-		local def = Config.Pets[(petByUid(data, uid) or {}).k]
-		if def then
-			total += def.cps
-		end
+		total += petBaseCPS(petByUid(data, uid))
 	end
 	local follower = petByUid(data, data.Following)
-	if follower and Config.Pets[follower.k] then
-		total += Config.Pets[follower.k].cps
+	if follower then
+		total += petBaseCPS(follower)
 	end
 	return total * GameService.Mult(data)
 end
@@ -2841,7 +2920,7 @@ function GameService.PetPower(data)
 		local pet = petByUid(data, uid)
 		local def = pet and Config.Pets[pet.k]
 		if def then
-			total += Config.Rarities[def.rarity].power
+			total += Config.Rarities[def.rarity].power * goldenMult(pet)
 		end
 	end
 	return total
@@ -3171,6 +3250,15 @@ local function updateEquippedAttribute(player, data)
 	player:SetAttribute("FollowingKey", follower and follower.k or "")
 end
 
+-- [i] = true/false para cada zona (lista de teleporte do cliente)
+local function zoneUnlockedList(data)
+	local list = {}
+	for i in ipairs(Config.Zones) do
+		list[i] = GameService.ZoneUnlocked(data, i)
+	end
+	return list
+end
+
 function GameService.Sync(player)
 	local data = S.Data.Get(player)
 	if not data then
@@ -3231,6 +3319,12 @@ function GameService.Sync(player)
 		ZoneSpeed = Config.ZoneSpeed,
 		NextZone = GameService.NextZone(data),
 		BossScareSeen = data.BossScareSeen,
+		OfflinePending = data.OfflinePending,
+		Daily = GameService.DailyInfo(data),
+		TotalCoins = data.TotalCoins,
+		ZoneUnlocked = zoneUnlockedList(data),
+		TeleportCooldown = Config.TeleportCooldown,
+		GoldenMult = Config.GoldenMult,
 		ServerTime = os.time(),
 	})
 end
@@ -3241,6 +3335,9 @@ function GameService.AddCoins(player, amount)
 		return
 	end
 	data.Coins += amount
+	if amount > 0 then
+		data.TotalCoins = (data.TotalCoins or 0) + amount
+	end
 	player:SetAttribute("Coins", data.Coins)
 	local stats = player:FindFirstChild("leaderstats")
 	if stats then
@@ -3365,6 +3462,13 @@ local function nestPosition(player)
 	return nil
 end
 
+local function rootPosition(player)
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	return root and root.Position or nil
+end
+GameService.RootPosition = rootPosition
+
 function GameService.Feed(player)
 	local data = S.Data.Get(player)
 	if not data then
@@ -3374,19 +3478,32 @@ function GameService.Feed(player)
 		GameService.Notify(player, "Corte uma árvore e traga a fruta até o ninho!", YELLOW)
 		return
 	end
+	local escaped = player:GetAttribute("ChasedThisCarry") == true
 	local info = S.Fruit.Consume(player)
 	if not info then
 		return
 	end
+	player:SetAttribute("ChasedThisCarry", nil)
 	local nest = data.NestEgg
 	local oldTier = Config.EggTierFor(nest.points)
 	local gained = Config.EggPointsFor(nest.egg, info.zone, info.value) * GameService.Mult(data)
+	if escaped then
+		gained *= Config.EscapeEggMult or 2
+	end
 	nest.points += gained
 	local newTier = Config.EggTierFor(nest.points)
 	local pos = nestPosition(player)
 	if pos then
 		Remotes.Effect:FireClient(player, "Growth", pos, gained)
 		Remotes.Effect:FireClient(player, "EggFeed", pos, newTier)
+	end
+	-- 😎 trouxe a fruta fugindo do chefe: bônus de moedas e pontos x2
+	if escaped then
+		local coins = (info.value or 0) * (Config.EscapeCoinMult or 2) * GameService.Mult(data)
+		GameService.AddCoins(player, coins)
+		Remotes.Effect:FireClient(player, "Escape", pos or rootPosition(player), coins)
+		Remotes.Effect:FireClient(player, "Coins", nil, coins)
+		GameService.Notify(player, ("😎 Escapou do chefe! Bônus x2! +$%s"):format(Format.Short(coins)), Color3.fromRGB(255, 200, 60))
 	end
 	if newTier > oldTier then
 		local tierDef = Config.EggTiers[newTier]
@@ -3733,7 +3850,7 @@ function Actions.EquipBest(player, data)
 		if ra ~= rb then
 			return ra > rb
 		end
-		return da.cps > db.cps
+		return petBaseCPS(a) > petBaseCPS(b)
 	end)
 	data.Equipped = {}
 	for i = 1, math.min(Config.MaxEquipped, #list) do
@@ -3755,8 +3872,9 @@ function Actions.DeletePet(player, data, uid)
 		data.Following = nil
 	end
 	table.remove(data.Pets, index)
-	local refund = Config.Pets[pet.k].cps * Config.DeletePetRefund * GameService.Mult(data)
+	local refund = petBaseCPS(pet) * Config.DeletePetRefund * GameService.Mult(data)
 	data.Coins += refund
+	data.TotalCoins = (data.TotalCoins or 0) + refund
 	return true, "Pet liberado! +$" .. Format.Short(refund)
 end
 
@@ -3768,6 +3886,7 @@ function Actions.ClaimGift(player, data)
 	data.LastGift = os.time()
 	local reward = math.floor(100 * GameService.Mult(data) + GameService.CPS(data) * 120 * (1 + math.random()))
 	data.Coins += reward
+	data.TotalCoins = (data.TotalCoins or 0) + reward
 	Remotes.Effect:FireClient(player, "Coins", nil, reward)
 	return true, "🎁 Presente: +$" .. Format.Short(reward) .. "!"
 end
@@ -3791,6 +3910,229 @@ function Actions.Rebirth(player, data)
 	GameService.GiveAxe(player)
 	S.Plot.TeleportHome(player)
 	return true, ("♻️ Renasceu! Bônus agora x%s (Força, Velocidade, treino e esteira zerados; pets, ovos e cercado mantidos)"):format(tostring(GameService.Mult(data)))
+end
+
+
+----------------------------------------------------------------------
+-- EXTRAS: teleporte, ganho offline, fusão dourada, recompensa diária
+----------------------------------------------------------------------
+local lastTeleport = {} -- [Player] = os.clock()
+Players.PlayerRemoving:Connect(function(player)
+	lastTeleport[player] = nil
+end)
+
+-- Ponto de chegada dentro do portão da zona (lado da praça), olhando para dentro (-Z)
+function GameService.ZoneArrival(zoneIndex)
+	local zone = Config.Zones[zoneIndex]
+	if not zone then
+		return nil
+	end
+	local south = zone.center.Z + zone.size.Z / 2
+	local pos = Vector3.new(zone.center.X, zone.center.Y + 4, south - 8)
+	return CFrame.lookAt(pos, pos + Vector3.new(0, 0, -1))
+end
+
+-- zoneIndex 0 = base do jogador; 1..N = zonas liberadas
+function Actions.Teleport(player, data, zoneIndex)
+	zoneIndex = tonumber(zoneIndex)
+	if not zoneIndex then
+		return false
+	end
+	zoneIndex = math.floor(zoneIndex)
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not character or not character.PrimaryPart or not humanoid or humanoid.Health <= 0 then
+		return false
+	end
+	if player:GetAttribute("Carrying") or S.Fruit.IsCarrying(player) then
+		return false, "🍎 Entregue a fruta primeiro!"
+	end
+	local now = os.clock()
+	local wait = (lastTeleport[player] or -math.huge) + (Config.TeleportCooldown or 3) - now
+	if wait > 0 then
+		return false, ("🌀 Aguarde %.1fs para teleportar de novo."):format(wait)
+	end
+	if zoneIndex == 0 then
+		lastTeleport[player] = now
+		S.Plot.TeleportHome(player)
+		Remotes.Effect:FireClient(player, "Teleport", rootPosition(player), 0)
+		return true, "🏡 De volta à sua base!"
+	end
+	local zone = Config.Zones[zoneIndex]
+	if not zone then
+		return false
+	end
+	if not GameService.ZoneUnlocked(data, zoneIndex) then
+		local missing = GameService.ZoneMissing(data, zoneIndex)
+		return false, ("🔒 %s precisa de %s!"):format(zone.name, missing or "mais Força e Velocidade")
+	end
+	lastTeleport[player] = now
+	local cf = GameService.ZoneArrival(zoneIndex)
+	character:PivotTo(cf)
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if root then
+		root.AssemblyLinearVelocity = Vector3.zero
+	end
+	Remotes.Effect:FireClient(player, "Teleport", cf.Position, zoneIndex)
+	return true, "🌀 Teleportado para " .. zone.name .. "!"
+end
+
+-- Calcula o ganho offline ao entrar (chamado pelo Main logo depois do Load)
+function GameService.ComputeOffline(player, data)
+	data = data or S.Data.Get(player)
+	if not data or type(data.LastSeen) ~= "number" then
+		return nil
+	end
+	local secs = math.clamp(os.time() - data.LastSeen, 0, Config.OfflineMaxSeconds or 28800)
+	local reward = math.floor(secs * GameService.CPS(data) * (Config.OfflineRate or 0.3))
+	if reward > 0 then
+		local pending = data.OfflinePending
+		if type(pending) == "table" then
+			pending.coins += reward
+			pending.secs = math.min((pending.secs or 0) + secs, Config.OfflineMaxSeconds or 28800)
+		else
+			data.OfflinePending = { coins = reward, secs = secs }
+		end
+	end
+	data.LastSeen = os.time()
+	return data.OfflinePending
+end
+
+function Actions.ClaimOffline(player, data)
+	local pending = data.OfflinePending
+	if type(pending) ~= "table" or (pending.coins or 0) <= 0 then
+		data.OfflinePending = nil
+		return false
+	end
+	data.OfflinePending = nil
+	GameService.AddCoins(player, pending.coins)
+	Remotes.Effect:FireClient(player, "Coins", nil, pending.coins)
+	return true, ("💤 Seus pets ganharam $%s enquanto você estava fora!"):format(Format.Short(pending.coins))
+end
+
+-- Funde 3 pets iguais (não dourados) em 1 pet dourado da mesma espécie
+function Actions.FusePets(player, data, petKey)
+	if type(petKey) ~= "string" or not Config.Pets[petKey] then
+		return false
+	end
+	local need = Config.FuseCount or 3
+	local candidates = {}
+	for _, pet in ipairs(data.Pets) do
+		if pet.k == petKey and not pet.golden then
+			table.insert(candidates, pet)
+		end
+	end
+	if #candidates < need then
+		return false, ("⭐ Precisa de %d %s (não dourados) para fundir."):format(need, Config.Pets[petKey].name)
+	end
+	-- prefere gastar os que não estão seguindo nem equipados
+	local function weight(pet)
+		local w = 0
+		if pet.u == data.Following then
+			w += 2
+		end
+		if isEquipped(data, pet.u) then
+			w += 1
+		end
+		return w
+	end
+	table.sort(candidates, function(a, b)
+		local wa, wb = weight(a), weight(b)
+		if wa ~= wb then
+			return wa < wb
+		end
+		return a.u < b.u
+	end)
+	local consumed = {}
+	for i = 1, need do
+		consumed[candidates[i].u] = true
+	end
+	local wasFollowed = data.Following ~= nil and consumed[data.Following] == true
+	local wasEquipped = false
+	for i = #data.Equipped, 1, -1 do
+		if consumed[data.Equipped[i]] then
+			table.remove(data.Equipped, i)
+			wasEquipped = true
+		end
+	end
+	for i = #data.Pets, 1, -1 do
+		if consumed[data.Pets[i].u] then
+			table.remove(data.Pets, i)
+		end
+	end
+	local uid = data.NextUid
+	data.NextUid += 1
+	table.insert(data.Pets, { u = uid, k = petKey, golden = true })
+	if wasFollowed then
+		data.Following = uid
+	end
+	if wasEquipped and #data.Equipped < Config.MaxEquipped then
+		table.insert(data.Equipped, uid)
+	end
+	Remotes.Effect:FireClient(player, "Fuse", rootPosition(player), 0)
+	return true, ("⭐ Fusão! Você ganhou um %s DOURADO (x%d renda e poder)!"):format(Config.Pets[petKey].name, Config.GoldenMult or 3)
+end
+
+-- Número do dia UTC
+local function dayNumber(t)
+	return math.floor((t or os.time()) / 86400)
+end
+
+-- Estado da recompensa diária: dia (1..7) de hoje, se pode resgatar, segundos até o próximo
+function GameService.DailyInfo(data)
+	local today = dayNumber()
+	local last = data.DailyLast or 0
+	local canClaim = today > last
+	local day = data.DailyDay or 1
+	if canClaim then
+		-- perdeu mais de 1 dia: volta ao dia 1
+		if last > 0 and today - last > 1 then
+			day = 1
+		end
+	else
+		-- já resgatou hoje: "day" é o dia resgatado
+		day = (day - 2) % #Config.Daily + 1
+	end
+	local nextIn = canClaim and 0 or math.max(0, (today + 1) * 86400 - os.time())
+	return {
+		day = day,
+		canClaim = canClaim,
+		nextIn = nextIn,
+		rewards = Config.Daily,
+	}
+end
+
+function Actions.ClaimDaily(player, data)
+	local info = GameService.DailyInfo(data)
+	if not info.canClaim then
+		return false, "🎁 Próxima recompensa diária em " .. Format.Time(info.nextIn)
+	end
+	local day = info.day
+	local reward = Config.Daily[day] or Config.Daily[1]
+	data.DailyLast = dayNumber()
+	data.DailyDay = day % #Config.Daily + 1
+	local parts = {}
+	local coins = reward.coins or 0
+	if reward.eggTier then
+		local tier = math.clamp(reward.eggTier, 1, #Config.EggTiers)
+		local eggIndex = Config.Eggs[data.Egg] and data.Egg or 1
+		if #data.EggInv < (Config.EggInvMax or 50) then
+			local id = "e" .. data.NextEggId
+			data.NextEggId += 1
+			table.insert(data.EggInv, { id = id, egg = eggIndex, tier = tier, luck = 0 })
+			table.insert(parts, ("🥚 %s %s"):format(Config.Eggs[eggIndex].name, Config.EggTiers[tier].name))
+		else
+			-- inventário de ovos cheio: vira moedas
+			coins += math.floor(coins * 0.5)
+		end
+	end
+	if coins > 0 then
+		GameService.AddCoins(player, coins)
+		table.insert(parts, 1, "$" .. Format.Short(coins))
+		Remotes.Effect:FireClient(player, "Coins", nil, coins)
+	end
+	Remotes.Effect:FireClient(player, "Daily", rootPosition(player), day)
+	return true, ("🎁 Dia %d resgatado! %s"):format(day, table.concat(parts, " + "))
 end
 
 local function validArg(v)
@@ -6684,7 +7026,7 @@ local function addPenPet(plot, pet, cpsText)
 	if not def then
 		return
 	end
-	local ok, model = pcall(PetModels.Build, def)
+	local ok, model = pcall(PetModels.Build, def, { golden = pet.golden })
 	if not ok or not model or not model.PrimaryPart then
 		return
 	end
@@ -8650,7 +8992,8 @@ return BossClient
             <string name="Name">Effects</string>
             <string name="Source"><![CDATA[--!nocheck
 -- Efeitos visuais locais: números de dano, crescimento do ovo, força, velocidade, nível,
--- árvores (golpe/queda), ovo (alimentar/subir de nível) e moedas.
+-- árvores (golpe/queda), ovo (alimentar/subir de nível), moedas, fusão, fuga do chefe,
+-- recompensa diária e teletransporte.
 local TweenService = game:GetService("TweenService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -8828,6 +9171,13 @@ local function ring(position, color)
 	end)
 end
 
+-- posição do personagem local (efeitos sem posição)
+local function localRootPosition()
+	local character = Players.LocalPlayer.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	return root and root.Position or nil
+end
+
 local function playCoin()
 	play("Coin", "rbxasset://sounds/electronicpingshort.wav", 0.4)
 end
@@ -8954,6 +9304,92 @@ function Effects.Handle(kind, position, amount, ui)
 	elseif kind == "Coins" then
 		ui.CoinPopup(amount)
 		playCoin()
+	elseif kind == "Fuse" then
+		-- fusão 3 -> 1 pet dourado
+		local pos = position or localRootPosition()
+		local gold = Color3.fromRGB(255, 205, 50)
+		if pos then
+			floatingText(pos + Vector3.new(0, 3, 0), "⭐ FUSÃO DOURADA! ⭐", gold, {
+				pop = 3.2,
+				hold = 0.15,
+				size = 360,
+				rise = 7,
+				life = 2.4,
+				bounce = true,
+				stroke = 4.5,
+				spread = 0.3,
+			})
+			burst(pos + Vector3.new(0, 1, 0), gold, 50)
+			burst(pos + Vector3.new(0, 3, 0), Color3.new(1, 1, 1), 20)
+			ring(pos - Vector3.new(0, 2.5, 0), gold)
+			TreeFx.Confetti(pos, 50)
+		end
+		if ui and ui.ScreenFlash then
+			ui.ScreenFlash(gold)
+		end
+		AnimationController.HitFeedback(0.8)
+		play("Fuse", "rbxasset://sounds/electronicpingshort.wav", 0.6, 0.7)
+		task.delay(0.12, play, "Fuse2", "rbxasset://sounds/electronicpingshort.wav", 0.55, 1)
+		task.delay(0.24, play, "Fuse3", "rbxasset://sounds/electronicpingshort.wav", 0.55, 1.35)
+	elseif kind == "Escape" then
+		-- entregou a fruta fugindo do chefe: bônus x2
+		local pos = position or localRootPosition()
+		local green = Color3.fromRGB(120, 255, 140)
+		if pos then
+			floatingText(pos + Vector3.new(0, 3, 0), "😎 ESCAPOU! x2", green, {
+				pop = 3,
+				hold = 0.12,
+				size = 320,
+				rise = 6,
+				life = 2,
+				bounce = true,
+				stroke = 4,
+				spread = 0.3,
+			})
+			burst(pos + Vector3.new(0, 1, 0), green, 36)
+			burst(pos + Vector3.new(0, 2, 0), Color3.fromRGB(255, 220, 70), 24)
+			TreeFx.Confetti(pos, 40)
+		end
+		AnimationController.HitFeedback(0.6)
+		play("Escape", "rbxasset://sounds/electronicpingshort.wav", 0.55, 0.9)
+		task.delay(0.15, play, "Escape2", "rbxasset://sounds/electronicpingshort.wav", 0.5, 1.25)
+	elseif kind == "Daily" then
+		-- recompensa diária resgatada
+		local pos = position or localRootPosition()
+		local pink = Color3.fromRGB(255, 120, 200)
+		if pos then
+			floatingText(pos + Vector3.new(0, 3, 0), "🎁 Recompensa diária!", pink, {
+				pop = 2.8,
+				hold = 0.12,
+				size = 320,
+				rise = 6,
+				life = 2,
+				bounce = true,
+				stroke = 4,
+				spread = 0.3,
+			})
+			burst(pos + Vector3.new(0, 1, 0), pink, 30)
+			TreeFx.Confetti(pos, 45)
+		end
+		if type(amount) == "number" and amount > 0 and ui and ui.CoinPopup then
+			ui.CoinPopup(amount)
+		end
+		playCoin()
+		task.delay(0.12, play, "Daily2", "rbxasset://sounds/electronicpingshort.wav", 0.5, 1.2)
+	elseif kind == "Teleport" then
+		-- chegada do teletransporte
+		local pos = position or localRootPosition()
+		local cyan = Color3.fromRGB(120, 200, 255)
+		if pos then
+			ring(pos - Vector3.new(0, 2.5, 0), cyan)
+			burst(pos, Color3.fromRGB(170, 110, 255), 30)
+			burst(pos + Vector3.new(0, 2, 0), cyan, 20)
+		end
+		if ui and ui.ScreenFlash then
+			ui.ScreenFlash(cyan)
+		end
+		play("Teleport", "rbxasset://sounds/electronicpingshort.wav", 0.5, 0.5)
+		task.delay(0.08, play, "Teleport2", "rbxasset://sounds/electronicpingshort.wav", 0.4, 0.8)
 	end
 end
 
@@ -9566,26 +10002,54 @@ local function followKey(player)
 	return nil
 end
 
+local function isGoldenPet(pet)
+	return type(pet) == "table" and (pet.golden == true or pet.g == true or pet.gold == true)
+end
+
+-- O pet seguido é dourado (fusão)? Atributo "FollowingGolden" do servidor; senão procura
+-- o uid de "Following" nos pets do snapshot local.
+local function followGolden(player)
+	local attr = player:GetAttribute("FollowingGolden")
+	if type(attr) == "boolean" then
+		return attr
+	end
+	if player == Players.LocalPlayer and localData and type(localData.Pets) == "table" then
+		local following = player:GetAttribute("Following")
+		if following == nil then
+			following = localData.Following
+		end
+		if following ~= nil and following ~= "" then
+			for _, pet in ipairs(localData.Pets) do
+				if tostring(pet.u) == tostring(following) then
+					return isGoldenPet(pet)
+				end
+			end
+		end
+	end
+	return false
+end
+
 local function rebuild(player)
 	local key = followKey(player) or ""
+	local golden = key ~= "" and followGolden(player) or false
 	local entry = followers[player]
-	if entry and entry.key == key then
+	if entry and entry.key == key and entry.golden == golden then
 		return
 	end
 	clearPlayer(player)
-	entry = { key = key, pets = {} }
+	entry = { key = key, golden = golden, pets = {} }
 	followers[player] = entry
 	local def = key ~= "" and Config.Pets[key] or nil
 	if def then
 		-- só entra no workspace depois de posicionado (senão aparece na origem do mapa
 		-- enquanto o personagem do dono ainda não carregou)
-		local model = PetModels.Build(def)
+		local model = PetModels.Build(def, { golden = golden })
 		table.insert(entry.pets, { model = model, def = def, cf = nil, phase = math.random() * 6 })
 	end
 end
 
 local function watch(player)
-	for _, attr in ipairs({ "Following", "FollowingPet", "FollowingKey", "EquippedPets" }) do
+	for _, attr in ipairs({ "Following", "FollowingPet", "FollowingKey", "FollowingGolden", "EquippedPets" }) do
 		player:GetAttributeChangedSignal(attr):Connect(function()
 			rebuild(player)
 		end)
@@ -11402,8 +11866,22 @@ local function penCap()
 	return type(lvl) == "table" and lvl.pets or nil
 end
 
+-- Pet dourado (fusão de 3 iguais): o snapshot marca golden (ou g/gold)
+local function isGoldenPet(pet)
+	return type(pet) == "table" and (pet.golden == true or pet.g == true or pet.gold == true)
+end
+
+local function goldenMult()
+	return type(Config.GoldenMult) == "number" and Config.GoldenMult or 3
+end
+
+local GOLDEN_BORDER = Color3.fromRGB(255, 190, 30)
+
 local function petCard(parent, def, order, opts)
 	local rarity = Config.Rarities[def.rarity]
+	local golden = opts.golden == true
+	local strokeColor = golden and GOLDEN_BORDER or rarity.color:Lerp(DARK, 0.25)
+	local bottom = golden and Color3.fromRGB(255, 215, 90) or rarity.color:Lerp(Color3.new(1, 1, 1), 0.45)
 	local card = new("TextButton", {
 		Text = "",
 		AutoButtonColor = true,
@@ -11412,14 +11890,19 @@ local function petCard(parent, def, order, opts)
 		Parent = parent,
 	}, {
 		corner(16),
-		new("UIStroke", { Thickness = 4.5, Color = rarity.color:Lerp(DARK, 0.25), LineJoinMode = Enum.LineJoinMode.Round, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }),
-		Widgets.gradient(Color3.fromRGB(255, 255, 255), rarity.color:Lerp(Color3.new(1, 1, 1), 0.45)),
+		new("UIStroke", { Thickness = golden and 5.5 or 4.5, Color = strokeColor, LineJoinMode = Enum.LineJoinMode.Round, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }),
+		Widgets.gradient(golden and Color3.fromRGB(255, 250, 215) or Color3.fromRGB(255, 255, 255), bottom),
 	})
-	local vf = Widgets.petViewport(def, { Size = UDim2.new(1, -10, 0, 82), Position = UDim2.fromOffset(5, 4), Parent = card })
+	local vf = Widgets.petViewport(def, { Size = UDim2.new(1, -10, 0, 82), Position = UDim2.fromOffset(5, 4), Parent = card, golden = golden })
 	if opts.hidden then
 		vf.ImageColor3 = Color3.new(0, 0, 0)
 	end
-	label({ Size = UDim2.new(1, -8, 0, 22), Position = UDim2.fromOffset(4, 86), Text = opts.hidden and "???" or def.name, StrokeThickness = 2.5, Parent = card })
+	local nameText = opts.hidden and "???" or ((golden and "⭐ " or "") .. def.name)
+	label({ Size = UDim2.new(1, -8, 0, 22), Position = UDim2.fromOffset(4, 86), Text = nameText, TextColor3 = golden and Color3.fromRGB(255, 225, 90) or Color3.new(1, 1, 1), StrokeThickness = 2.5, Parent = card })
+	if golden then
+		-- estrela dourada no canto direito
+		label({ Size = UDim2.fromOffset(30, 30), Position = UDim2.new(1, -4, 0, 2), AnchorPoint = Vector2.new(1, 0), Text = "⭐", StrokeThickness = 0, Parent = card })
+	end
 	label({ Size = UDim2.new(1, -8, 0, 18), Position = UDim2.fromOffset(4, 108), Text = opts.subtitle or "", TextColor3 = rarity.color:Lerp(Color3.new(1, 1, 1), 0.2), StrokeThickness = 2, Parent = card })
 	if opts.badge then
 		label({ Size = UDim2.fromOffset(30, 30), Position = UDim2.fromOffset(4, 2), Text = opts.badge, StrokeThickness = 0, Parent = card })
@@ -11473,6 +11956,43 @@ local function buildPets()
 		end
 		return a.u < b.u
 	end)
+	-- quantos NÃO dourados de cada espécie (3 iguais = fusão)
+	local plainCount = {}
+	for _, p in ipairs(pets) do
+		if not isGoldenPet(p) then
+			plainCount[p.k] = (plainCount[p.k] or 0) + 1
+		end
+	end
+	local fuseShown = {}
+	local anyFuse = false
+	-- botão "Fundir (3→⭐)": só no primeiro cartão comum de cada espécie com 3 ou mais
+	local function addFuse(card, pet, bottomOffset)
+		if isGoldenPet(pet) or fuseShown[pet.k] or (plainCount[pet.k] or 0) < 3 then
+			return
+		end
+		fuseShown[pet.k] = true
+		anyFuse = true
+		local fuse = button({
+			Name = "Fuse",
+			Text = "Fundir (3→⭐)",
+			Color = GOLD,
+			Radius = 10,
+			BorderThickness = 2.5,
+			StrokeThickness = 2.5,
+			Size = UDim2.new(1, -12, 0, 30),
+			Position = UDim2.new(0.5, 0, 1, -bottomOffset),
+			AnchorPoint = Vector2.new(0.5, 1),
+			ZIndex = 3,
+			Parent = card,
+		})
+		fuse.MouseButton1Click:Connect(function()
+			if deleteMode then
+				action("DeletePet", pet.u)
+			else
+				action("FusePets", pet.k)
+			end
+		end)
+	end
 	if #list == 0 then
 		local text = newMode and "Nenhum pet ainda! Alimente o ovo, recolha e choque no cercado 🥚" or "Nenhum pet ainda! Alimente o ovo no seu ninho 🥚"
 		label({ Size = UDim2.new(1, -20, 0, 40), Text = text, TextColor3 = GOLD, StrokeThickness = 3, Parent = panel.grid })
@@ -11481,20 +12001,23 @@ local function buildPets()
 	for i, pet in ipairs(list) do
 		local def = Config.Pets[pet.k]
 		if def then
-			local income = "$" .. Format.Short(def.cps * mult) .. "/s"
+			local golden = isGoldenPet(pet)
+			local income = "$" .. Format.Short(def.cps * mult * (golden and goldenMult() or 1)) .. "/s"
 			if newMode then
 				local following = isFollowing(pet.u)
 				local farming = inPen[tostring(pet.u)] == true
 				local subtitle = "Fora do cercado"
 				if following then
-					subtitle = "⭐ +" .. income -- quem segue também rende
+					subtitle = "👣 +" .. income -- quem segue também rende
 				elseif farming then
 					subtitle = "🏡 +" .. income
 				end
 				local card = petCard(panel.grid, def, i, {
 					subtitle = subtitle,
-					badge = following and "⭐" or (farming and "🏡" or nil),
+					badge = following and "👣" or (farming and "🏡" or nil),
+					golden = golden,
 				})
+				addFuse(card, pet, 39)
 				card.MouseButton1Click:Connect(function()
 					if deleteMode then
 						action("DeletePet", pet.u)
@@ -11527,7 +12050,9 @@ local function buildPets()
 				local card = petCard(panel.grid, def, i, {
 					subtitle = income,
 					badge = equipped and "✅" or nil,
+					golden = golden,
 				})
+				addFuse(card, pet, 5)
 				card.MouseButton1Click:Connect(function()
 					if deleteMode then
 						action("DeletePet", pet.u)
@@ -11541,7 +12066,8 @@ local function buildPets()
 		end
 	end
 	-- células mais altas no modo novo (botão "Seguir" embaixo)
-	panel.layout.CellSize = UDim2.fromOffset(112, newMode and 164 or 130)
+	-- (+34 quando algum cartão tem o botão "Fundir")
+	panel.layout.CellSize = UDim2.fromOffset(112, (newMode and 164 or 130) + (anyFuse and 34 or 0))
 end
 
 local function createPets()
@@ -11723,6 +12249,330 @@ local function createRebirth()
 		action("Rebirth")
 	end)
 	panel.build = buildRebirth
+end
+
+----------------------------------------------------------------------
+-- Teleporte (base + zonas liberadas)
+----------------------------------------------------------------------
+local TELEPORT_COLOR = Color3.fromRGB(70, 200, 230)
+local lastTeleport = 0
+
+local function teleportTo(zoneIndex)
+	if player:GetAttribute("Carrying") then
+		UI.Toast("Entregue a fruta primeiro!", Color3.fromRGB(255, 140, 120))
+		return
+	end
+	local wait = 3 - (os.clock() - lastTeleport)
+	if wait > 0 then
+		UI.Toast(("Aguarde %ds para teleportar de novo."):format(math.ceil(wait)), Color3.fromRGB(255, 200, 120))
+		return
+	end
+	lastTeleport = os.clock()
+	action("Teleport", zoneIndex)
+	UI.Close()
+end
+
+local function teleportRow(list, order, emoji, swatchColor, title, subtitle, subtitleColor, unlocked, onGo)
+	local row = new("Frame", {
+		Size = UDim2.new(1, -14, 0, 72),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		LayoutOrder = order,
+		Parent = list,
+	}, { corner(16), border(3.5), Widgets.gradient(Color3.new(1, 1, 1), unlocked and Color3.fromRGB(215, 240, 255) or Color3.fromRGB(210, 212, 222)) })
+	local icon = new("Frame", {
+		Size = UDim2.fromOffset(54, 54),
+		Position = UDim2.fromOffset(9, 9),
+		BackgroundColor3 = swatchColor or Color3.new(1, 1, 1),
+		Parent = row,
+	}, { corner(12), border(3) })
+	label({ Size = UDim2.fromScale(0.85, 0.85), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), Text = emoji, StrokeThickness = 0, Parent = icon })
+	label({ Size = UDim2.new(1, -210, 0, 30), Position = UDim2.fromOffset(74, 8), Text = title, TextXAlignment = Enum.TextXAlignment.Left, StrokeThickness = 3, Parent = row })
+	label({ Size = UDim2.new(1, -210, 0, 22), Position = UDim2.fromOffset(74, 41), Text = subtitle or "", TextColor3 = subtitleColor or GOLD, TextXAlignment = Enum.TextXAlignment.Left, StrokeThickness = 2.5, Parent = row })
+	if unlocked then
+		local b = button({ Text = "Ir!", Icon = "✔", Color = GREEN, Size = UDim2.fromOffset(122, 50), Position = UDim2.new(1, -10, 0.5, 0), AnchorPoint = Vector2.new(1, 0.5), Parent = row })
+		b.MouseButton1Click:Connect(onGo)
+	else
+		Widgets.pill({ Text = "🔒", Color = GRAY, Size = UDim2.fromOffset(122, 46), Position = UDim2.new(1, -10, 0.5, 0), AnchorPoint = Vector2.new(1, 0.5), StrokeThickness = 0, Parent = row })
+	end
+	return row
+end
+
+local function buildTeleport()
+	local panel = panels.Teleport
+	local list = panel.list
+	clear(list)
+	teleportRow(list, 0, "🏡", Color3.fromRGB(255, 200, 120), "Base", "Seu ninho e cercado", Color3.fromRGB(200, 240, 255), true, function()
+		teleportTo(0)
+	end)
+	local strength, speed = getStrength(), getSpeed()
+	panel.zoneCount = unlockedCount(strength, speed)
+	for i, zone in ipairs(Config.Zones) do
+		local unlocked = zoneUnlocked(i, strength, speed)
+		local subtitle, color
+		if unlocked then
+			subtitle, color = ("%s Liberada"):format(zone.fruit or "✔"), Color3.fromRGB(150, 255, 140)
+		else
+			local req = zoneStrength(i) or 0
+			local sreq = zoneSpeed(i)
+			subtitle = ("💪 %s %s"):format(Format.Short(req), strength >= req and "✔" or "🔒")
+			if sreq then
+				subtitle ..= ("   ⚡ %s %s"):format(Format.Short(sreq), speed >= sreq and "✔" or "🔒")
+			end
+			color = Color3.fromRGB(255, 190, 160)
+		end
+		teleportRow(list, i, unlocked and "🌲" or "🔒", zone.ground, zone.name or ("Zona " .. i), subtitle, color, unlocked, function()
+			teleportTo(i)
+		end)
+	end
+end
+
+local function createTeleport()
+	local panel = makePanel("Teleport", "🌀 Teleporte", TELEPORT_COLOR)
+	panel.frame.Size = UDim2.fromOffset(480, 470)
+	local back = well(panel.body, {})
+	local list = scroller(back, {})
+	new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Center, Parent = list })
+	new("UIPadding", { PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8), Parent = list })
+	panel.list = list
+	panel.build = buildTeleport
+end
+
+----------------------------------------------------------------------
+-- Recompensa diária (7 dias seguidos)
+----------------------------------------------------------------------
+local dailyNextAt = nil -- os.clock() em que o próximo resgate libera
+local dailyAutoShown = false
+
+local function dailyInfo()
+	return (data and type(data.Daily) == "table") and data.Daily or nil
+end
+
+local function dailyRewards()
+	local d = dailyInfo()
+	if d and type(d.rewards) == "table" then
+		return d.rewards
+	end
+	return type(Config.Daily) == "table" and Config.Daily or {}
+end
+
+local function dailyCanClaim()
+	local d = dailyInfo()
+	if not d then
+		return false
+	end
+	if d.canClaim == true then
+		return true
+	end
+	return dailyNextAt ~= nil and os.clock() >= dailyNextAt
+end
+
+-- Dia do PRÓXIMO resgate (1..7)
+local function dailyDay()
+	local d = dailyInfo()
+	local n = math.max(1, #dailyRewards())
+	local day = d and tonumber(d.day) or 1
+	return math.clamp(math.floor(day), 1, n)
+end
+
+local function hms(secs)
+	secs = math.max(0, math.floor(secs or 0))
+	return ("%02d:%02d:%02d"):format(math.floor(secs / 3600), math.floor(secs % 3600 / 60), secs % 60)
+end
+
+-- texto e emoji de uma recompensa (moedas e/ou ovo)
+local function dailyRewardText(r)
+	if type(r) == "number" then
+		return "$" .. Format.Short(r), "💵"
+	end
+	if type(r) ~= "table" then
+		return "?", "🎁"
+	end
+	local parts = {}
+	local icon = "💵"
+	if type(r.coins) == "number" and r.coins > 0 then
+		table.insert(parts, "$" .. Format.Short(r.coins))
+	end
+	local eggTier = r.eggTier or r.tier
+	if eggTier ~= nil or r.egg ~= nil then
+		icon = "🥚"
+		local name = (type(eggTier) == "number" and tierName(eggTier)) or (type(eggTier) == "string" and eggTier) or "Raro"
+		table.insert(parts, "Ovo " .. name)
+	end
+	if #parts == 0 then
+		return (type(r.text) == "string" and r.text) or "🎁", "🎁"
+	end
+	return table.concat(parts, "\n+ "), icon
+end
+
+local function buildDaily()
+	local panel = panels.Daily
+	local row = panel.row
+	clear(row)
+	local rewards = dailyRewards()
+	local day = dailyDay()
+	local can = dailyCanClaim()
+	for i, r in ipairs(rewards) do
+		local past = i < day
+		local today = i == day
+		local top, bottom = Color3.fromRGB(255, 255, 255), Color3.fromRGB(200, 210, 235)
+		if past then
+			top, bottom = Color3.fromRGB(215, 245, 210), Color3.fromRGB(120, 200, 110)
+		elseif today then
+			top, bottom = Color3.fromRGB(255, 250, 205), Color3.fromRGB(255, 200, 60)
+		end
+		local card = new("Frame", {
+			Name = "Day" .. i,
+			Size = UDim2.fromOffset(84, 172),
+			BackgroundColor3 = Color3.new(1, 1, 1),
+			LayoutOrder = i,
+			Parent = row,
+		}, {
+			corner(14),
+			new("UIStroke", { Thickness = today and 5 or 3, Color = today and GOLDEN_BORDER or DARK, LineJoinMode = Enum.LineJoinMode.Round, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }),
+			Widgets.gradient(top, bottom),
+		})
+		local dim = not past and not today
+		local text, icon = dailyRewardText(r)
+		label({ Size = UDim2.new(1, -8, 0, 26), Position = UDim2.fromOffset(4, 6), Text = "Dia " .. i, StrokeThickness = 2.5, TextTransparency = dim and 0.35 or 0, Parent = card })
+		label({ Size = UDim2.fromOffset(56, 56), Position = UDim2.new(0.5, 0, 0, 36), AnchorPoint = Vector2.new(0.5, 0), Text = icon, StrokeThickness = 0, TextTransparency = dim and 0.4 or 0, Parent = card })
+		label({ Size = UDim2.new(1, -8, 0, 40), Position = UDim2.fromOffset(4, 96), Text = text, TextColor3 = i == 7 and Color3.fromRGB(255, 225, 90) or MONEY_GREEN, StrokeThickness = 2.5, TextTransparency = dim and 0.35 or 0, Parent = card })
+		if past then
+			label({ Size = UDim2.new(1, -8, 0, 28), Position = UDim2.new(0, 4, 1, -32), Text = "✔", TextColor3 = Color3.fromRGB(150, 255, 140), StrokeThickness = 2.5, Parent = card })
+			new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.75, ZIndex = 0, Parent = card }, { corner(14) })
+		elseif today then
+			label({ Size = UDim2.new(1, -8, 0, 26), Position = UDim2.new(0, 4, 1, -30), Text = can and "HOJE!" or "Próximo", TextColor3 = GOLD, StrokeThickness = 2.5, Parent = card })
+			if can then
+				local pulse = new("UIScale", { Parent = card })
+				TweenService:Create(pulse, TweenInfo.new(0.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.06 }):Play()
+			end
+		end
+	end
+	panel.claim.Visible = can
+	panel.wait.Visible = not can
+	if not can then
+		local d = dailyInfo()
+		if d then
+			panel.wait.Label.Text = "Volte em " .. hms(dailyNextAt and (dailyNextAt - os.clock()) or 0)
+		else
+			panel.wait.Label.Text = "Carregando..."
+		end
+	end
+end
+
+local function createDaily()
+	local panel = makePanel("Daily", "📅 Recompensa diária", PINK)
+	panel.frame.Size = UDim2.fromOffset(680, 380)
+	label({ Size = UDim2.new(1, 0, 0, 24), Text = "Entre todo dia! Se pular um dia, volta para o Dia 1.", TextColor3 = Color3.fromRGB(200, 225, 255), StrokeThickness = 2.5, Parent = panel.body })
+	local row = new("Frame", {
+		Name = "Days",
+		Size = UDim2.new(1, 0, 0, 180),
+		Position = UDim2.fromOffset(0, 30),
+		BackgroundTransparency = 1,
+		Parent = panel.body,
+	}, { new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }) })
+	panel.row = row
+	local claim = button({ Name = "Claim", Text = "Resgatar", Icon = "🎁", Color = GREEN, Size = UDim2.fromOffset(260, 58), Position = UDim2.new(0.5, 0, 1, -4), AnchorPoint = Vector2.new(0.5, 1), Parent = panel.body })
+	claim.MouseButton1Click:Connect(function()
+		if dailyCanClaim() then
+			action("ClaimDaily")
+		end
+	end)
+	panel.claim = claim
+	panel.wait = Widgets.pill({ Text = "Volte amanhã!", Color = GRAY, Size = UDim2.fromOffset(300, 52), Position = UDim2.new(0.5, 0, 1, -6), AnchorPoint = Vector2.new(0.5, 1), Parent = panel.body })
+	panel.wait.Visible = false
+	panel.build = buildDaily
+end
+
+----------------------------------------------------------------------
+-- Ganhos offline ("Enquanto você estava fora...")
+----------------------------------------------------------------------
+local offlineShown = false
+
+local function durationText(secs)
+	secs = math.max(0, math.floor(tonumber(secs) or 0))
+	local h = math.floor(secs / 3600)
+	local m = math.floor(secs % 3600 / 60)
+	if h > 0 then
+		return ("%dh %dmin"):format(h, m)
+	end
+	return ("%dmin"):format(math.max(1, m))
+end
+
+local function showOfflinePopup(pending)
+	local coins = tonumber(pending.coins) or 0
+	local overlay = new("Frame", {
+		Name = "OfflinePopup",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Color3.new(0, 0, 0),
+		BackgroundTransparency = 1,
+		ZIndex = 40,
+		Parent = gui,
+	})
+	TweenService:Create(overlay, TweenInfo.new(0.3), { BackgroundTransparency = 0.45 }):Play()
+	local card = new("Frame", {
+		Size = UDim2.fromOffset(480, 300),
+		Position = UDim2.fromScale(0.5, 0.5),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		ZIndex = 41,
+		Parent = overlay,
+	}, {
+		corner(22),
+		border(5),
+		new("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(70, 60, 130), Color3.fromRGB(35, 30, 75)), Rotation = 90 }),
+	})
+	local pop = new("UIScale", { Scale = 0.6, Parent = card })
+	TweenService:Create(pop, TweenInfo.new(0.35, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+	label({ Size = UDim2.fromOffset(84, 84), Position = UDim2.new(0.5, 0, 0, -46), AnchorPoint = Vector2.new(0.5, 0), Text = "💤", Rotation = -10, StrokeThickness = 0, ZIndex = 43, Parent = card })
+	label({ Size = UDim2.new(1, -30, 0, 40), Position = UDim2.fromOffset(15, 38), Text = "Bem-vindo de volta!", TextColor3 = GOLD, StrokeThickness = 3.5, ZIndex = 42, Parent = card })
+	label({ Size = UDim2.new(1, -40, 0, 26), Position = UDim2.fromOffset(20, 86), Text = "Enquanto você estava fora...", StrokeThickness = 2.5, ZIndex = 42, Parent = card })
+	label({ Size = UDim2.new(1, -40, 0, 26), Position = UDim2.fromOffset(20, 112), Text = "seus pets ganharam", StrokeThickness = 2.5, ZIndex = 42, Parent = card })
+	local amount = label({ Size = UDim2.new(1, -40, 0, 54), Position = UDim2.fromOffset(20, 140), Text = "$" .. Format.Short(coins), TextColor3 = MONEY_GREEN, StrokeThickness = 4, ZIndex = 42, Parent = card })
+	local amountScale = new("UIScale", { Parent = amount })
+	TweenService:Create(amountScale, TweenInfo.new(0.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.08 }):Play()
+	label({ Size = UDim2.new(1, -40, 0, 22), Position = UDim2.fromOffset(20, 194), Text = ("(%s fora)"):format(durationText(pending.secs)), TextColor3 = Color3.fromRGB(200, 210, 255), StrokeThickness = 2, ZIndex = 42, Parent = card })
+	local collect = button({ Name = "Collect", Text = "Coletar!", Icon = "💰", Color = GREEN, Size = UDim2.fromOffset(240, 58), Position = UDim2.new(0.5, 0, 1, -14), AnchorPoint = Vector2.new(0.5, 1), ZIndex = 44, Parent = card })
+	local done = false
+	collect.MouseButton1Click:Connect(function()
+		if done then
+			return
+		end
+		done = true
+		-- chamada direta (não depende do "busy" das outras ações)
+		task.spawn(function()
+			pcall(function()
+				Remotes.Action:InvokeServer("ClaimOffline")
+			end)
+		end)
+		UI.CoinPopup(coins)
+		TweenService:Create(pop, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.In), { Scale = 0 }):Play()
+		local t = TweenService:Create(overlay, TweenInfo.new(0.25), { BackgroundTransparency = 1 })
+		t:Play()
+		t.Completed:Connect(function()
+			overlay:Destroy()
+		end)
+	end)
+end
+
+-- Clarão rápido na tela (fusão, teletransporte...)
+function UI.ScreenFlash(color)
+	if not gui then
+		return
+	end
+	local flash = new("Frame", {
+		Name = "Flash",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = color or Color3.new(1, 1, 1),
+		BackgroundTransparency = 0.35,
+		BorderSizePixel = 0,
+		ZIndex = 80,
+		Parent = gui,
+	})
+	local t = TweenService:Create(flash, TweenInfo.new(0.45, Enum.EasingStyle.Quad), { BackgroundTransparency = 1 })
+	t:Play()
+	t.Completed:Connect(function()
+		flash:Destroy()
+	end)
 end
 
 ----------------------------------------------------------------------
@@ -13342,7 +14192,8 @@ function Widgets.petViewport(def, props)
 		LightDirection = Vector3.new(-1, -1, 1),
 		Parent = props.Parent,
 	})
-	local model = PetModels.Build(def)
+	-- props.golden: pet dourado (fusão); PetModels.Build ignora opts em versões antigas
+	local model = PetModels.Build(def, props.golden and { golden = true } or nil)
 	model.Parent = vf
 	local camera = new("Camera", { FieldOfView = 40, Parent = vf })
 	local s = def.size or 1

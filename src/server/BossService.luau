@@ -745,6 +745,10 @@ local function updateBoss(boss, dt, t)
 		if player:GetAttribute("ChasedBy") ~= boss.def.name then
 			player:SetAttribute("ChasedBy", boss.def.name)
 		end
+		-- foi perseguido carregando a fruta (bônus "escapou do chefe" ao entregar)
+		if player:GetAttribute("ChasedThisCarry") ~= true then
+			player:SetAttribute("ChasedThisCarry", true)
+		end
 	end
 
 	local speedNow = 0
@@ -907,6 +911,7 @@ function BossService.OnPickup(player, fruit)
 	if chosen then
 		chosen.aggro[player] = true
 		player:SetAttribute("ChasedBy", chosen.def.name)
+		player:SetAttribute("ChasedThisCarry", true)
 	end
 end
 

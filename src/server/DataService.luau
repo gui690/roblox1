@@ -47,6 +47,11 @@ local function defaultData()
 		Following = nil, -- uid do pet que acompanha o jogador
 		NextEggId = 1,
 		BossScareSeen = false, -- já viu o "jumpscare" do boss?
+		LastSeen = nil, -- os.time() do último salvamento (ganho offline)
+		OfflinePending = nil, -- { coins, secs } esperando o jogador coletar
+		TotalCoins = nil, -- moedas ganhas na vida toda (placar); criado no reconcile
+		DailyDay = 1, -- dia da sequência diária a resgatar (1..7)
+		DailyLast = 0, -- número do dia UTC (os.time() // 86400) do último resgate
 	}
 end
 
@@ -88,6 +93,7 @@ local function reconcile(data, template)
 	for _, pet in ipairs(data.Pets) do
 		if type(pet) == "table" and Config.Pets[pet.k] and type(pet.u) == "number" and not uids[pet.u] then
 			uids[pet.u] = true
+			pet.golden = pet.golden == true or nil
 			maxUid = math.max(maxUid, pet.u)
 			table.insert(valid, pet)
 		end
@@ -227,6 +233,31 @@ local function reconcile(data, template)
 	if type(data.BossScareSeen) ~= "boolean" then
 		data.BossScareSeen = false
 	end
+
+	-- EXTRAS: placar, ganho offline e recompensa diária
+	local function finite(v)
+		return type(v) == "number" and v == v and v >= 0 and v ~= math.huge
+	end
+	if not finite(data.TotalCoins) then
+		data.TotalCoins = finite(data.Coins) and data.Coins or 0
+	end
+	if data.LastSeen ~= nil and not finite(data.LastSeen) then
+		data.LastSeen = nil
+	end
+	if type(data.OfflinePending) ~= "table" or not finite(data.OfflinePending.coins) or data.OfflinePending.coins <= 0 then
+		data.OfflinePending = nil
+	else
+		data.OfflinePending.secs = finite(data.OfflinePending.secs) and data.OfflinePending.secs or 0
+	end
+	local dailyMax = Config.Daily and #Config.Daily or 7
+	if type(data.DailyDay) ~= "number" or data.DailyDay ~= data.DailyDay then
+		data.DailyDay = 1
+	end
+	data.DailyDay = math.clamp(math.floor(data.DailyDay), 1, dailyMax)
+	if not finite(data.DailyLast) then
+		data.DailyLast = 0
+	end
+	data.DailyLast = math.floor(data.DailyLast)
 	return data
 end
 
@@ -270,7 +301,11 @@ end
 
 function DataService.Save(player)
 	local data = profiles[player]
-	if not data or not canSave[player] or not store then
+	if not data then
+		return false
+	end
+	data.LastSeen = os.time()
+	if not canSave[player] or not store then
 		return false
 	end
 	local success, err = pcall(function()

@@ -1417,7 +1417,7 @@ local function addPenPet(plot, pet, cpsText)
 	if not def then
 		return
 	end
-	local ok, model = pcall(PetModels.Build, def)
+	local ok, model = pcall(PetModels.Build, def, { golden = pet.golden })
 	if not ok or not model or not model.PrimaryPart then
 		return
 	end
