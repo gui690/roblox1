@@ -670,16 +670,16 @@ Config.Nest = {
 ----------------------------------------------------------------------
 Config.Pen = {
 	levels = {
-		{ slots = 1, pets = 3, cost = 0 },
-		{ slots = 2, pets = 5, cost = 2000 },
-		{ slots = 3, pets = 7, cost = 25000 },
-		{ slots = 4, pets = 9, cost = 250000 },
-		{ slots = 5, pets = 12, cost = 2500000 },
+		{ slots = 4, pets = 3, cost = 0 },
+		{ slots = 4, pets = 5, cost = 2000 },
+		{ slots = 5, pets = 7, cost = 25000 },
+		{ slots = 5, pets = 9, cost = 250000 },
+		{ slots = 6, pets = 12, cost = 2500000 },
 		{ slots = 6, pets = 15, cost = 25000000 },
-		{ slots = 6, pets = 18, cost = 250000000 },
-		{ slots = 6, pets = 22, cost = 2.5e9 },
-		{ slots = 6, pets = 26, cost = 25e9 },
-		{ slots = 6, pets = 30, cost = 250e9 },
+		{ slots = 7, pets = 18, cost = 250000000 },
+		{ slots = 7, pets = 22, cost = 2.5e9 },
+		{ slots = 8, pets = 26, cost = 25e9 },
+		{ slots = 8, pets = 30, cost = 250e9 },
 	},
 }
 
@@ -688,17 +688,17 @@ Config.Pen = {
 ----------------------------------------------------------------------
 -- Layout: praça no centro (0, 0, 0) com 96x96, corredor de zonas ao norte
 -- (Zona 1 -> 4, uma atrás da outra) e os ninhos em duas colunas, uma de cada
--- lado da praça (x = ±104, três fileiras indo para o sul), com a entrada virada para ela.
--- Cada ninho tem 92x92 studs (ninho do ovo, treino, esteira e cercado dos pets).
+-- lado da praça (x = ±114, três fileiras indo para o sul), com a entrada virada para ela.
+-- Cada ninho tem 112x112 studs (ninho do ovo, treino, esteira e cercado dos pets).
 Config.PlotPositions = {
-	Vector3.new(-104, 0, 0),
-	Vector3.new(104, 0, 0),
-	Vector3.new(-104, 0, 102),
-	Vector3.new(104, 0, 102),
-	Vector3.new(-104, 0, 204),
-	Vector3.new(104, 0, 204),
+	Vector3.new(-114, 0, 8),
+	Vector3.new(114, 0, 8),
+	Vector3.new(-114, 0, 130),
+	Vector3.new(114, 0, 130),
+	Vector3.new(-114, 0, 252),
+	Vector3.new(114, 0, 252),
 }
-Config.PlotSize = 92
+Config.PlotSize = 112
 
 ----------------------------------------------------------------------
 -- Força e Treino
@@ -3499,7 +3499,7 @@ function FruitService.TryPickup(player, fruit)
 	if not fruit or fruit.Parent ~= fruitsFolder or fruit:GetAttribute("Carried") then
 		return false
 	end
-	if FruitService.IsCarrying(player) then
+	if FruitService.IsCarrying(player) or player:GetAttribute("HoldingEgg") then
 		return false
 	end
 	local character = player.Character
@@ -4723,8 +4723,83 @@ end
 -- Compatibilidade: ovos não são mais comprados
 Actions.BuyEgg = Actions.SelectEgg
 
--- Recolhe o ovo do ninho para o inventário (um ovo novo e vazio aparece)
+-- Ovo segurado na mão (recolhido do ninho, levado até uma chocadeira)
+local heldEggs = {} -- [Player] = { id = string, model = Model }
+
+function GameService.HeldEggId(player)
+	local h = heldEggs[player]
+	if h and h.model and h.model.Parent then
+		return h.id
+	end
+	heldEggs[player] = nil
+	return nil
+end
+
+function GameService.DropHeldEgg(player)
+	local h = heldEggs[player]
+	heldEggs[player] = nil
+	if h and h.model then
+		h.model:Destroy()
+	end
+	player:SetAttribute("HoldingEgg", nil)
+end
+
+local function holdEgg(player, entry)
+	GameService.DropHeldEgg(player)
+	local character = player.Character
+	local head = character and character:FindFirstChild("Head")
+	if not head then
+		return
+	end
+	local ok, EggModels = pcall(require, Shared:FindFirstChild("EggModels"))
+	if not ok or not EggModels then
+		return
+	end
+	local scale = 0.55
+	local model = EggModels.Build(entry.egg, { scale = scale, level = entry.level })
+	model.Name = "HeldEgg"
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("BasePart") then
+			d.Anchored = false
+			d.CanCollide = false
+			d.CanTouch = false
+			d.CanQuery = false
+			d.Massless = true
+		elseif d:IsA("ProximityPrompt") or d:IsA("BillboardGui") then
+			d:Destroy()
+		end
+	end
+	local root = model.PrimaryPart
+	model:PivotTo(head.CFrame * CFrame.new(0, head.Size.Y / 2 + 1.5 * scale + 0.7, 0))
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("BasePart") and d ~= root then
+			local w = Instance.new("WeldConstraint")
+			w.Part0 = root
+			w.Part1 = d
+			w.Parent = d
+		end
+	end
+	local w = Instance.new("WeldConstraint")
+	w.Part0 = head
+	w.Part1 = root
+	w.Parent = root
+	model.Parent = character
+	heldEggs[player] = { id = entry.id, model = model }
+	player:SetAttribute("HoldingEgg", ("%s Lv %d"):format(Config.Eggs[entry.egg].name, entry.level))
+end
+
+Players.PlayerRemoving:Connect(function(player)
+	heldEggs[player] = nil
+end)
+
+-- Recolhe o ovo do ninho: ele vai para a mão do jogador, que leva até uma chocadeira
 function Actions.CollectEgg(player, data)
+	if GameService.HeldEggId(player) then
+		return false, "🥚 Você já está segurando um ovo! Coloque numa chocadeira do cercado."
+	end
+	if S.Fruit.IsCarrying(player) then
+		return false, "🍎 Entregue a fruta ao ovo antes de recolher!"
+	end
 	local nest = data.NestEgg
 	if (nest.level or 1) <= 1 and (nest.xp or 0) <= 0 then
 		return false, "🍎 Alimente o ovo com frutas antes de recolher!"
@@ -4743,12 +4818,8 @@ function Actions.CollectEgg(player, data)
 	if S.Plot.PlayCollect then
 		task.spawn(S.Plot.PlayCollect, player)
 	end
-	-- sem nenhum ovo chocando: já coloca numa chocadeira livre
-	local placed = false
-	if next(data.Incubators) == nil then
-		placed = Actions.PlaceEgg(player, data, 0, id)
-	end
-	return true, ("🥚 %s Lv %d recolhido!%s"):format(Config.Eggs[nest.egg].name, nest.level, placed and " Já está chocando no cercado." or " Coloque numa chocadeira do cercado.")
+	holdEgg(player, { id = id, egg = nest.egg, level = nest.level })
+	return true, ("🥚 %s Lv %d na mão! Leve até uma chocadeira do cercado."):format(Config.Eggs[nest.egg].name, nest.level)
 end
 
 -- Coloca um ovo do inventário numa chocadeira. slot nil/0 = primeira livre;
@@ -4777,6 +4848,10 @@ function Actions.PlaceEgg(player, data, slot, eggId)
 		return false, "🥚 Essa chocadeira já tem um ovo."
 	end
 	local entry, index
+	local held = GameService.HeldEggId(player)
+	if (eggId == nil or eggId == "" or eggId == 0) and held then
+		eggId = held
+	end
 	if eggId ~= nil and eggId ~= "" and eggId ~= 0 then
 		entry, index = eggInvIndex(data, tostring(eggId))
 	else
@@ -4786,6 +4861,9 @@ function Actions.PlaceEgg(player, data, slot, eggId)
 		return false, "🥚 Você não tem ovos! Alimente o ovo do ninho e recolha."
 	end
 	table.remove(data.EggInv, index)
+	if held == entry.id then
+		GameService.DropHeldEgg(player)
+	end
 	local duration = Config.EggHatchTime(entry.level)
 	data.Incubators[tostring(slot)] = {
 		id = entry.id,
@@ -5271,6 +5349,8 @@ function GameService.Init(services)
 	-- WalkSpeed vem da ⚡ Velocidade (o personagem começa lento)
 	local function hookPlayer(player)
 		player.CharacterAdded:Connect(function(character)
+			-- o ovo que estava na mão volta para o inventário (continua em EggInv)
+			GameService.DropHeldEgg(player)
 			local humanoid = character:WaitForChild("Humanoid", 10)
 			if humanoid then
 				humanoid:SetAttribute("AppliedWalkBase", nil)
@@ -5806,8 +5886,8 @@ end)
 --   ==== portal 2 ====
 --   Zona 1 - Floresta Verde   (z ≈ -160 .. -60)
 --   ==== portal 1 ====
---   ninhos | PRAÇA | ninhos   (praça 96x96 no centro, ninhos 92x92 em x = ±104,
---   ninhos | jardim | ninhos   três fileiras: z = 0, 102, 204)
+--   ninhos | PRAÇA | ninhos   (praça 96x96 no centro, ninhos 112x112 em x = ±114,
+--   ninhos | jardim | ninhos   três fileiras: z = 8, 130, 252)
 -- O corredor tem paredes de penhasco em degraus dos dois lados; tudo é lido de
 -- Config.Zones (center/size), então mudar o Config move o corredor junto.
 local Lighting = game:GetService("Lighting")
@@ -5832,13 +5912,13 @@ local SNOW = Color3.fromRGB(250, 252, 255)
 
 -- Área da praça/ninhos (os caminhos de borda terminam aqui). O corredor das
 -- zonas sai da borda norte (z = PLAY_MIN_Z) e segue para o norte.
-local PLAY_MIN_X, PLAY_MAX_X = -162, 162
-local PLAY_MIN_Z, PLAY_MAX_Z = -61, 262
+local PLAY_MIN_X, PLAY_MAX_X = -182, 182
+local PLAY_MIN_Z, PLAY_MAX_Z = -61, 320
 -- colunas de ninhos: x de ±58 a ±150 (corredor da praça em ±48..±58), fileiras
 -- separadas por passagens em z 46..56 e 148..158; borda sul em z = 250
-local PLOT_IN, PLOT_OUT = 58, 150
-local ROW_GAPS = { 46, 148 }
-local SOUTH_EDGE = 250
+local PLOT_IN, PLOT_OUT = 58, 170
+local ROW_GAPS = { 64, 186 }
+local SOUTH_EDGE = 308
 
 -- Corredor das zonas
 local GATE_DEPTH = 10 -- faixa do portal entre uma zona e outra
@@ -6047,9 +6127,9 @@ local function buildGround(map)
 	studBlock(ground, "BaseGround", Vector3.new(1000, 2, 1300), CFrame.new(0, -1.05, -130), GRASS_A)
 
 	-- quadrados alternando dois tons de verde na área da praça/ninhos
-	local x0, z0 = -176, -80
-	for ix = 0, 10 do
-		for iz = 0, 10 do
+	local x0, z0 = -192, -80
+	for ix = 0, 11 do
+		for iz = 0, 12 do
 			local color = ((ix + iz) % 2 == 0) and GRASS_A or GRASS_B
 			studBlock(ground, "Tile", Vector3.new(TILE, 1, TILE), CFrame.new(x0 + ix * TILE + TILE / 2, -0.5, z0 + iz * TILE + TILE / 2), color)
 		end
@@ -6197,8 +6277,8 @@ local function buildScenery(map)
 
 	-- anéis em volta da praça/ninhos: o lado norte fica aberto para o corredor
 	local rings = {
-		{ minX = -215, maxX = 215, minZ = -120, maxZ = 318, step = 44, size = { 55, 75 }, levels = { 3, 5 }, gap = 140 },
-		{ minX = -290, maxX = 290, minZ = -185, maxZ = 395, step = 60, size = { 80, 110 }, levels = { 5, 7 }, gap = 200 },
+		{ minX = -235, maxX = 235, minZ = -120, maxZ = 376, step = 44, size = { 55, 75 }, levels = { 3, 5 }, gap = 140 },
+		{ minX = -310, maxX = 310, minZ = -185, maxZ = 455, step = 60, size = { 80, 110 }, levels = { 5, 7 }, gap = 200 },
 	}
 	for _, ring in ipairs(rings) do
 		for _, spot in ipairs(ringSpots(ring.minX, ring.maxX, ring.minZ, ring.maxZ, ring.step)) do
@@ -6234,7 +6314,7 @@ local function buildScenery(map)
 	-- pinheiros e pedras entre o caminho de borda e as montanhas
 	for z = PLAY_MIN_Z + 6, PLAY_MAX_Z, 26 do
 		for _, s in ipairs({ -1, 1 }) do
-			local x = s * rng:NextNumber(171, 175)
+			local x = s * rng:NextNumber(191, 195)
 			if rng:NextNumber() < 0.75 then
 				pine(folder, Vector3.new(x, 0, z + rng:NextNumber(-5, 5)), rng:NextNumber(1, 1.5))
 			else
@@ -6242,7 +6322,7 @@ local function buildScenery(map)
 			end
 		end
 	end
-	for x = -150, 150, 25 do
+	for x = -175, 175, 25 do
 		for _, z in ipairs({ PLAY_MIN_Z - 5, PLAY_MAX_Z + 9 }) do
 			-- não planta nada na entrada do corredor
 			if z < 0 and math.abs(x) < wallOuter + 4 then
@@ -6475,12 +6555,12 @@ local function buildPlaza(map)
 	end
 
 	-- avenida sul até as últimas fileiras de ninhos: postes, pinheiros e canteiros
-	for z = 100, 240, 35 do
+	for z = 100, 300, 40 do
 		for _, x in ipairs({ -10, 10 }) do
 			lamp(hub, Vector3.new(x, 0.15, z))
 		end
 	end
-	for _, z in ipairs({ 112, 152, 192, 232 }) do
+	for _, z in ipairs({ 112, 152, 192, 232, 272 }) do
 		for _, x in ipairs({ -32, 32 }) do
 			pine(hub, Vector3.new(x + rng:NextNumber(-5, 5), 0, z + rng:NextNumber(-4, 4)), rng:NextNumber(1.1, 1.5))
 		end
@@ -7029,11 +7109,11 @@ return MapBuilder
 --   FUNDO:  cercado grande dos pets (gramado onde eles passeiam) com as chocadeiras na frente dele;
 --           placa do cercado com prompt para expandir (moedas).
 --
--- Layout local (Config.PlotSize = 92, -Z local = entrada virada para a praça):
+-- Layout local (Config.PlotSize = 112; frente fixa em z = -46, espaço extra nos lados/fundo; -Z local = entrada virada para a praça):
 --   entrada em z = -45.5; caminho principal x -3.5..3.5
 --   ninho do ovo em (0, -27)  (pedestal; placa Melhorar em (14, -27); botão Recolher em (-14, -27))
 --   Esteira em (-31, -30), Tronco de Treino em (31, -30)
---   Cercado x -43..43, z -12..44 (portão no meio da frente)
+--   Cercado x -53..53, z -12..63 (portão no meio da frente)
 --     chocadeiras em z = -6 (x = ±9, ±17.5, ±26, ±34.5; corredor livre no meio)
 --     PenFloor (onde os pets passeiam) de z ≈ 0.5 até 43
 local Players = game:GetService("Players")
@@ -7061,8 +7141,8 @@ local trainingStumps = {} -- [Model] = plot
 local STUMP_POS = Vector3.new(31, 0, -30)
 local TREAD_POS = Vector3.new(-31, 0, -30)
 local NEST_POS = Vector3.new(0, 0, -27)
-local PEN_MIN_X, PEN_MAX_X = -43, 43
-local PEN_MIN_Z, PEN_MAX_Z = -12, 44
+local PEN_MIN_X, PEN_MAX_X = -53, 53
+local PEN_MIN_Z, PEN_MAX_Z = -12, 63
 local PEN_GATE = 4 -- metade da largura do portão do cercado
 local INC_ROW_Z = -6 -- primeira fileira de chocadeiras
 local INC_ROW_STEP = 9
@@ -7911,28 +7991,33 @@ local function buildPlot(index, position)
 			toward = Vector3.new(0, 0, -1)
 		end
 	end
-	local base = CFrame.lookAt(position, position + toward.Unit)
 	local size = Config.PlotSize or 92
+	-- o conteúdo usa a frente em z = -46; o espaço extra vai para os lados e o fundo
+	local depthShift = (size - 92) / 2
+	local base = CFrame.lookAt(position, position + toward.Unit) * CFrame.new(0, 0, -depthShift)
 	local half = size / 2
+	local FRONT = 46
 	local function L(x, y, z)
 		return base * CFrame.new(x, y, z)
 	end
 
 	-- grama verde viva com studs clássicos
-	local pad = Block(model, "Pad", Vector3.new(size, 0.6, size), L(0, 0.3, 0), GRASS, Enum.Material.Plastic)
+	local pad = Block(model, "Pad", Vector3.new(size, 0.6, size), L(0, 0.3, depthShift), GRASS, Enum.Material.Plastic)
 	pad.TopSurface = Enum.SurfaceType.Studs
 
 	-- meio-fio claro por baixo da cerca (com abertura no portão)
-	local e = half - 0.5
+	local e = half - 0.5 -- lados
+	local ef = FRONT - 0.5 -- frente
+	local eb = size - FRONT - 0.5 -- fundo
 	local function curb(x0, z0, x1, z1)
 		local w, d = math.abs(x1 - x0) + 1.4, math.abs(z1 - z0) + 1.4
 		floor(model, "Curb", Vector3.new(w, 0.3, d), L((x0 + x1) / 2, GROUND + 0.1, (z0 + z1) / 2), CURB, Enum.Material.SmoothPlastic)
 	end
-	curb(-e, e, e, e)
-	curb(-e, -e, -e, e)
-	curb(e, -e, e, e)
-	curb(-e, -e, -GATE, -e)
-	curb(GATE, -e, e, -e)
+	curb(-e, eb, e, eb)
+	curb(-e, -ef, -e, eb)
+	curb(e, -ef, e, eb)
+	curb(-e, -ef, -GATE, -ef)
+	curb(GATE, -ef, e, -ef)
 
 	-- cerca: postes de madeira + dois trilhos (verde-claros no terreno, brancos no cercado)
 	local function fenceRun(parent, fromX, fromZ, toX, toZ, railColor, spacing, scale)
@@ -7952,11 +8037,12 @@ local function buildPlot(index, position)
 			Block(parent, "FencePost", Vector3.new(1, 4.4 * scale, 1), L(p.X, GROUND + 2.2 * scale, p.Z), POST, Enum.Material.WoodPlanks)
 		end
 	end
-	fenceRun(model, -e, e, e, e) -- fundo
-	fenceRun(model, -e, -e, -e, e) -- lados
-	fenceRun(model, e, -e, e, e)
-	fenceRun(model, -e, -e, -GATE, -e) -- frente (dois pedaços)
-	fenceRun(model, GATE, -e, e, -e)
+	fenceRun(model, -e, eb, e, eb) -- fundo
+	fenceRun(model, -e, -ef, -e, eb) -- lados
+	fenceRun(model, e, -ef, e, eb)
+	fenceRun(model, -e, -ef, -GATE, -ef) -- frente (dois pedaços)
+	fenceRun(model, GATE, -ef, e, -ef)
+	e = ef -- daqui para baixo "-e" é a linha da frente
 
 	-- arco de pedra no portão (como a referência), com a placa do dono em cima
 	local ARCH = Color3.fromRGB(205, 205, 196)
@@ -8003,8 +8089,8 @@ local function buildPlot(index, position)
 	lampPost(model, L(-7, GROUND, -40))
 	lampPost(model, L(7, GROUND, -40))
 	-- do lado de fora do portão (no caminho da praça): poste + caixa de correio
-	lampPost(model, L(GATE + 4, 0.15, -half - 2.5))
-	local mailPlate = mailbox(model, L(-GATE - 4, 0.15, -half - 2.5))
+	lampPost(model, L(GATE + 4, 0.15, -FRONT - 2.5))
+	local mailPlate = mailbox(model, L(-GATE - 4, 0.15, -FRONT - 2.5))
 	bush(model, L(-42, GROUND, -42), 1.1)
 	bush(model, L(42, GROUND, -42), 1.1)
 	bush(model, L(-42, GROUND, -16), 1)
@@ -9934,7 +10020,7 @@ local function stepCharacter(character, dt, isLocal, now)
 		return
 	end
 	local owner = Players:GetPlayerFromCharacter(character)
-	local carrying = owner and owner:GetAttribute("Carrying") ~= nil
+	local carrying = owner and (owner:GetAttribute("Carrying") ~= nil or owner:GetAttribute("HoldingEgg") ~= nil)
 	local target = carrying and 1 or 0
 	rig.carryW += (target - rig.carryW) * math.min(1, dt * 9)
 	if math.abs(target - rig.carryW) < 0.002 then
@@ -15230,7 +15316,11 @@ local function refreshBanner()
 	local newEggs = data ~= nil and type(data.NestEgg) == "table"
 	local eggReady = data and not newEggs and type(data.Growth) == "number" and type(data.EggRequired) == "number" and data.Growth >= data.EggRequired
 	local text, color, sub
-	if newEggs and not carrying and anyIncubatorReady() then
+	local holdingEgg = player:GetAttribute("HoldingEgg")
+	if holdingEgg then
+		text, color = "LEVE O OVO ATÉ UMA CHOCADEIRA", Color3.fromRGB(255, 220, 120)
+		sub = "🥚 " .. tostring(holdingEgg)
+	elseif newEggs and not carrying and anyIncubatorReady() then
 		text, color = "OVO PRONTO NO CERCADO!", Color3.fromRGB(150, 255, 120)
 	elseif newEggs and not carrying and inBase and #eggInv() > 0 and freeIncubators() > 0 then
 		text, color = "PONHA O OVO NA CHOCADEIRA", Color3.fromRGB(255, 220, 120)
@@ -15453,6 +15543,7 @@ function UI.Init()
 	end
 	player:GetAttributeChangedSignal("CPS"):Connect(refreshCoins)
 	player:GetAttributeChangedSignal("Carrying"):Connect(refreshBanner)
+	player:GetAttributeChangedSignal("HoldingEgg"):Connect(refreshBanner)
 	player:GetAttributeChangedSignal("ChasedBy"):Connect(refreshBanner)
 	refreshCoins()
 	refreshStrength()

@@ -5,11 +5,11 @@
 --   FUNDO:  cercado grande dos pets (gramado onde eles passeiam) com as chocadeiras na frente dele;
 --           placa do cercado com prompt para expandir (moedas).
 --
--- Layout local (Config.PlotSize = 92, -Z local = entrada virada para a praça):
+-- Layout local (Config.PlotSize = 112; frente fixa em z = -46, espaço extra nos lados/fundo; -Z local = entrada virada para a praça):
 --   entrada em z = -45.5; caminho principal x -3.5..3.5
 --   ninho do ovo em (0, -27)  (pedestal; placa Melhorar em (14, -27); botão Recolher em (-14, -27))
 --   Esteira em (-31, -30), Tronco de Treino em (31, -30)
---   Cercado x -43..43, z -12..44 (portão no meio da frente)
+--   Cercado x -53..53, z -12..63 (portão no meio da frente)
 --     chocadeiras em z = -6 (x = ±9, ±17.5, ±26, ±34.5; corredor livre no meio)
 --     PenFloor (onde os pets passeiam) de z ≈ 0.5 até 43
 local Players = game:GetService("Players")
@@ -37,8 +37,8 @@ local trainingStumps = {} -- [Model] = plot
 local STUMP_POS = Vector3.new(31, 0, -30)
 local TREAD_POS = Vector3.new(-31, 0, -30)
 local NEST_POS = Vector3.new(0, 0, -27)
-local PEN_MIN_X, PEN_MAX_X = -43, 43
-local PEN_MIN_Z, PEN_MAX_Z = -12, 44
+local PEN_MIN_X, PEN_MAX_X = -53, 53
+local PEN_MIN_Z, PEN_MAX_Z = -12, 63
 local PEN_GATE = 4 -- metade da largura do portão do cercado
 local INC_ROW_Z = -6 -- primeira fileira de chocadeiras
 local INC_ROW_STEP = 9
@@ -887,28 +887,33 @@ local function buildPlot(index, position)
 			toward = Vector3.new(0, 0, -1)
 		end
 	end
-	local base = CFrame.lookAt(position, position + toward.Unit)
 	local size = Config.PlotSize or 92
+	-- o conteúdo usa a frente em z = -46; o espaço extra vai para os lados e o fundo
+	local depthShift = (size - 92) / 2
+	local base = CFrame.lookAt(position, position + toward.Unit) * CFrame.new(0, 0, -depthShift)
 	local half = size / 2
+	local FRONT = 46
 	local function L(x, y, z)
 		return base * CFrame.new(x, y, z)
 	end
 
 	-- grama verde viva com studs clássicos
-	local pad = Block(model, "Pad", Vector3.new(size, 0.6, size), L(0, 0.3, 0), GRASS, Enum.Material.Plastic)
+	local pad = Block(model, "Pad", Vector3.new(size, 0.6, size), L(0, 0.3, depthShift), GRASS, Enum.Material.Plastic)
 	pad.TopSurface = Enum.SurfaceType.Studs
 
 	-- meio-fio claro por baixo da cerca (com abertura no portão)
-	local e = half - 0.5
+	local e = half - 0.5 -- lados
+	local ef = FRONT - 0.5 -- frente
+	local eb = size - FRONT - 0.5 -- fundo
 	local function curb(x0, z0, x1, z1)
 		local w, d = math.abs(x1 - x0) + 1.4, math.abs(z1 - z0) + 1.4
 		floor(model, "Curb", Vector3.new(w, 0.3, d), L((x0 + x1) / 2, GROUND + 0.1, (z0 + z1) / 2), CURB, Enum.Material.SmoothPlastic)
 	end
-	curb(-e, e, e, e)
-	curb(-e, -e, -e, e)
-	curb(e, -e, e, e)
-	curb(-e, -e, -GATE, -e)
-	curb(GATE, -e, e, -e)
+	curb(-e, eb, e, eb)
+	curb(-e, -ef, -e, eb)
+	curb(e, -ef, e, eb)
+	curb(-e, -ef, -GATE, -ef)
+	curb(GATE, -ef, e, -ef)
 
 	-- cerca: postes de madeira + dois trilhos (verde-claros no terreno, brancos no cercado)
 	local function fenceRun(parent, fromX, fromZ, toX, toZ, railColor, spacing, scale)
@@ -928,11 +933,12 @@ local function buildPlot(index, position)
 			Block(parent, "FencePost", Vector3.new(1, 4.4 * scale, 1), L(p.X, GROUND + 2.2 * scale, p.Z), POST, Enum.Material.WoodPlanks)
 		end
 	end
-	fenceRun(model, -e, e, e, e) -- fundo
-	fenceRun(model, -e, -e, -e, e) -- lados
-	fenceRun(model, e, -e, e, e)
-	fenceRun(model, -e, -e, -GATE, -e) -- frente (dois pedaços)
-	fenceRun(model, GATE, -e, e, -e)
+	fenceRun(model, -e, eb, e, eb) -- fundo
+	fenceRun(model, -e, -ef, -e, eb) -- lados
+	fenceRun(model, e, -ef, e, eb)
+	fenceRun(model, -e, -ef, -GATE, -ef) -- frente (dois pedaços)
+	fenceRun(model, GATE, -ef, e, -ef)
+	e = ef -- daqui para baixo "-e" é a linha da frente
 
 	-- arco de pedra no portão (como a referência), com a placa do dono em cima
 	local ARCH = Color3.fromRGB(205, 205, 196)
@@ -979,8 +985,8 @@ local function buildPlot(index, position)
 	lampPost(model, L(-7, GROUND, -40))
 	lampPost(model, L(7, GROUND, -40))
 	-- do lado de fora do portão (no caminho da praça): poste + caixa de correio
-	lampPost(model, L(GATE + 4, 0.15, -half - 2.5))
-	local mailPlate = mailbox(model, L(-GATE - 4, 0.15, -half - 2.5))
+	lampPost(model, L(GATE + 4, 0.15, -FRONT - 2.5))
+	local mailPlate = mailbox(model, L(-GATE - 4, 0.15, -FRONT - 2.5))
 	bush(model, L(-42, GROUND, -42), 1.1)
 	bush(model, L(42, GROUND, -42), 1.1)
 	bush(model, L(-42, GROUND, -16), 1)

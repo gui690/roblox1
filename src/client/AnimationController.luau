@@ -181,7 +181,7 @@ local function stepCharacter(character, dt, isLocal, now)
 		return
 	end
 	local owner = Players:GetPlayerFromCharacter(character)
-	local carrying = owner and owner:GetAttribute("Carrying") ~= nil
+	local carrying = owner and (owner:GetAttribute("Carrying") ~= nil or owner:GetAttribute("HoldingEgg") ~= nil)
 	local target = carrying and 1 or 0
 	rig.carryW += (target - rig.carryW) * math.min(1, dt * 9)
 	if math.abs(target - rig.carryW) < 0.002 then

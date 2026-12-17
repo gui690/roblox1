@@ -407,16 +407,16 @@ Config.Nest = {
 ----------------------------------------------------------------------
 Config.Pen = {
 	levels = {
-		{ slots = 1, pets = 3, cost = 0 },
-		{ slots = 2, pets = 5, cost = 2000 },
-		{ slots = 3, pets = 7, cost = 25000 },
-		{ slots = 4, pets = 9, cost = 250000 },
-		{ slots = 5, pets = 12, cost = 2500000 },
+		{ slots = 4, pets = 3, cost = 0 },
+		{ slots = 4, pets = 5, cost = 2000 },
+		{ slots = 5, pets = 7, cost = 25000 },
+		{ slots = 5, pets = 9, cost = 250000 },
+		{ slots = 6, pets = 12, cost = 2500000 },
 		{ slots = 6, pets = 15, cost = 25000000 },
-		{ slots = 6, pets = 18, cost = 250000000 },
-		{ slots = 6, pets = 22, cost = 2.5e9 },
-		{ slots = 6, pets = 26, cost = 25e9 },
-		{ slots = 6, pets = 30, cost = 250e9 },
+		{ slots = 7, pets = 18, cost = 250000000 },
+		{ slots = 7, pets = 22, cost = 2.5e9 },
+		{ slots = 8, pets = 26, cost = 25e9 },
+		{ slots = 8, pets = 30, cost = 250e9 },
 	},
 }
 
@@ -425,17 +425,17 @@ Config.Pen = {
 ----------------------------------------------------------------------
 -- Layout: praça no centro (0, 0, 0) com 96x96, corredor de zonas ao norte
 -- (Zona 1 -> 4, uma atrás da outra) e os ninhos em duas colunas, uma de cada
--- lado da praça (x = ±104, três fileiras indo para o sul), com a entrada virada para ela.
--- Cada ninho tem 92x92 studs (ninho do ovo, treino, esteira e cercado dos pets).
+-- lado da praça (x = ±114, três fileiras indo para o sul), com a entrada virada para ela.
+-- Cada ninho tem 112x112 studs (ninho do ovo, treino, esteira e cercado dos pets).
 Config.PlotPositions = {
-	Vector3.new(-104, 0, 0),
-	Vector3.new(104, 0, 0),
-	Vector3.new(-104, 0, 102),
-	Vector3.new(104, 0, 102),
-	Vector3.new(-104, 0, 204),
-	Vector3.new(104, 0, 204),
+	Vector3.new(-114, 0, 8),
+	Vector3.new(114, 0, 8),
+	Vector3.new(-114, 0, 130),
+	Vector3.new(114, 0, 130),
+	Vector3.new(-114, 0, 252),
+	Vector3.new(114, 0, 252),
 }
-Config.PlotSize = 92
+Config.PlotSize = 112
 
 ----------------------------------------------------------------------
 -- Força e Treino

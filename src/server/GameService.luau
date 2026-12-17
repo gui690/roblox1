@@ -941,8 +941,83 @@ end
 -- Compatibilidade: ovos não são mais comprados
 Actions.BuyEgg = Actions.SelectEgg
 
--- Recolhe o ovo do ninho para o inventário (um ovo novo e vazio aparece)
+-- Ovo segurado na mão (recolhido do ninho, levado até uma chocadeira)
+local heldEggs = {} -- [Player] = { id = string, model = Model }
+
+function GameService.HeldEggId(player)
+	local h = heldEggs[player]
+	if h and h.model and h.model.Parent then
+		return h.id
+	end
+	heldEggs[player] = nil
+	return nil
+end
+
+function GameService.DropHeldEgg(player)
+	local h = heldEggs[player]
+	heldEggs[player] = nil
+	if h and h.model then
+		h.model:Destroy()
+	end
+	player:SetAttribute("HoldingEgg", nil)
+end
+
+local function holdEgg(player, entry)
+	GameService.DropHeldEgg(player)
+	local character = player.Character
+	local head = character and character:FindFirstChild("Head")
+	if not head then
+		return
+	end
+	local ok, EggModels = pcall(require, Shared:FindFirstChild("EggModels"))
+	if not ok or not EggModels then
+		return
+	end
+	local scale = 0.55
+	local model = EggModels.Build(entry.egg, { scale = scale, level = entry.level })
+	model.Name = "HeldEgg"
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("BasePart") then
+			d.Anchored = false
+			d.CanCollide = false
+			d.CanTouch = false
+			d.CanQuery = false
+			d.Massless = true
+		elseif d:IsA("ProximityPrompt") or d:IsA("BillboardGui") then
+			d:Destroy()
+		end
+	end
+	local root = model.PrimaryPart
+	model:PivotTo(head.CFrame * CFrame.new(0, head.Size.Y / 2 + 1.5 * scale + 0.7, 0))
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("BasePart") and d ~= root then
+			local w = Instance.new("WeldConstraint")
+			w.Part0 = root
+			w.Part1 = d
+			w.Parent = d
+		end
+	end
+	local w = Instance.new("WeldConstraint")
+	w.Part0 = head
+	w.Part1 = root
+	w.Parent = root
+	model.Parent = character
+	heldEggs[player] = { id = entry.id, model = model }
+	player:SetAttribute("HoldingEgg", ("%s Lv %d"):format(Config.Eggs[entry.egg].name, entry.level))
+end
+
+Players.PlayerRemoving:Connect(function(player)
+	heldEggs[player] = nil
+end)
+
+-- Recolhe o ovo do ninho: ele vai para a mão do jogador, que leva até uma chocadeira
 function Actions.CollectEgg(player, data)
+	if GameService.HeldEggId(player) then
+		return false, "🥚 Você já está segurando um ovo! Coloque numa chocadeira do cercado."
+	end
+	if S.Fruit.IsCarrying(player) then
+		return false, "🍎 Entregue a fruta ao ovo antes de recolher!"
+	end
 	local nest = data.NestEgg
 	if (nest.level or 1) <= 1 and (nest.xp or 0) <= 0 then
 		return false, "🍎 Alimente o ovo com frutas antes de recolher!"
@@ -961,12 +1036,8 @@ function Actions.CollectEgg(player, data)
 	if S.Plot.PlayCollect then
 		task.spawn(S.Plot.PlayCollect, player)
 	end
-	-- sem nenhum ovo chocando: já coloca numa chocadeira livre
-	local placed = false
-	if next(data.Incubators) == nil then
-		placed = Actions.PlaceEgg(player, data, 0, id)
-	end
-	return true, ("🥚 %s Lv %d recolhido!%s"):format(Config.Eggs[nest.egg].name, nest.level, placed and " Já está chocando no cercado." or " Coloque numa chocadeira do cercado.")
+	holdEgg(player, { id = id, egg = nest.egg, level = nest.level })
+	return true, ("🥚 %s Lv %d na mão! Leve até uma chocadeira do cercado."):format(Config.Eggs[nest.egg].name, nest.level)
 end
 
 -- Coloca um ovo do inventário numa chocadeira. slot nil/0 = primeira livre;
@@ -995,6 +1066,10 @@ function Actions.PlaceEgg(player, data, slot, eggId)
 		return false, "🥚 Essa chocadeira já tem um ovo."
 	end
 	local entry, index
+	local held = GameService.HeldEggId(player)
+	if (eggId == nil or eggId == "" or eggId == 0) and held then
+		eggId = held
+	end
 	if eggId ~= nil and eggId ~= "" and eggId ~= 0 then
 		entry, index = eggInvIndex(data, tostring(eggId))
 	else
@@ -1004,6 +1079,9 @@ function Actions.PlaceEgg(player, data, slot, eggId)
 		return false, "🥚 Você não tem ovos! Alimente o ovo do ninho e recolha."
 	end
 	table.remove(data.EggInv, index)
+	if held == entry.id then
+		GameService.DropHeldEgg(player)
+	end
 	local duration = Config.EggHatchTime(entry.level)
 	data.Incubators[tostring(slot)] = {
 		id = entry.id,
@@ -1489,6 +1567,8 @@ function GameService.Init(services)
 	-- WalkSpeed vem da ⚡ Velocidade (o personagem começa lento)
 	local function hookPlayer(player)
 		player.CharacterAdded:Connect(function(character)
+			-- o ovo que estava na mão volta para o inventário (continua em EggInv)
+			GameService.DropHeldEgg(player)
 			local humanoid = character:WaitForChild("Humanoid", 10)
 			if humanoid then
 				humanoid:SetAttribute("AppliedWalkBase", nil)

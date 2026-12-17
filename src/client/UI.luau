@@ -3040,7 +3040,11 @@ local function refreshBanner()
 	local newEggs = data ~= nil and type(data.NestEgg) == "table"
 	local eggReady = data and not newEggs and type(data.Growth) == "number" and type(data.EggRequired) == "number" and data.Growth >= data.EggRequired
 	local text, color, sub
-	if newEggs and not carrying and anyIncubatorReady() then
+	local holdingEgg = player:GetAttribute("HoldingEgg")
+	if holdingEgg then
+		text, color = "LEVE O OVO ATÉ UMA CHOCADEIRA", Color3.fromRGB(255, 220, 120)
+		sub = "🥚 " .. tostring(holdingEgg)
+	elseif newEggs and not carrying and anyIncubatorReady() then
 		text, color = "OVO PRONTO NO CERCADO!", Color3.fromRGB(150, 255, 120)
 	elseif newEggs and not carrying and inBase and #eggInv() > 0 and freeIncubators() > 0 then
 		text, color = "PONHA O OVO NA CHOCADEIRA", Color3.fromRGB(255, 220, 120)
@@ -3263,6 +3267,7 @@ function UI.Init()
 	end
 	player:GetAttributeChangedSignal("CPS"):Connect(refreshCoins)
 	player:GetAttributeChangedSignal("Carrying"):Connect(refreshBanner)
+	player:GetAttributeChangedSignal("HoldingEgg"):Connect(refreshBanner)
 	player:GetAttributeChangedSignal("ChasedBy"):Connect(refreshBanner)
 	refreshCoins()
 	refreshStrength()

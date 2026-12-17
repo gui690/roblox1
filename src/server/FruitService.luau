@@ -54,7 +54,7 @@ function FruitService.TryPickup(player, fruit)
 	if not fruit or fruit.Parent ~= fruitsFolder or fruit:GetAttribute("Carried") then
 		return false
 	end
-	if FruitService.IsCarrying(player) then
+	if FruitService.IsCarrying(player) or player:GetAttribute("HoldingEgg") then
 		return false
 	end
 	local character = player.Character
