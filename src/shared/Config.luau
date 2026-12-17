@@ -336,16 +336,17 @@ Config.Pen = {
 ----------------------------------------------------------------------
 -- Layout: praça no centro (0, 0, 0) com 96x96, corredor de zonas ao norte
 -- (Zona 1 -> 4, uma atrás da outra) e os ninhos em duas colunas, uma de cada
--- lado da praça, com a entrada virada para ela.
+-- lado da praça (x = ±104, três fileiras indo para o sul), com a entrada virada para ela.
+-- Cada ninho tem 92x92 studs (ninho do ovo, treino, esteira e cercado dos pets).
 Config.PlotPositions = {
-	Vector3.new(-76, 0, -24),
-	Vector3.new(76, 0, -24),
-	Vector3.new(-76, 0, 24),
-	Vector3.new(76, 0, 24),
-	Vector3.new(-76, 0, 72),
-	Vector3.new(76, 0, 72),
+	Vector3.new(-104, 0, 0),
+	Vector3.new(104, 0, 0),
+	Vector3.new(-104, 0, 102),
+	Vector3.new(104, 0, 102),
+	Vector3.new(-104, 0, 204),
+	Vector3.new(104, 0, 204),
 }
-Config.PlotSize = 40
+Config.PlotSize = 92
 
 ----------------------------------------------------------------------
 -- Força e Treino
