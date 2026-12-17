@@ -903,15 +903,11 @@ local function buildShop()
 			local text, color, click
 			local buyable = false
 			if owned[key] or i == 1 then
+				-- o ovo muda de fase com a fruta dada no ninho (não se escolhe aqui)
 				if nestEggIndex == i then
 					text, color = "No ninho", GRAY
-				elseif type(data.NestEgg) == "table" and data.Egg == i then
-					text, color = "Próximo", GRAY -- vale para o próximo ovo (o atual já tem pontos)
 				else
-					text, color = "Usar", BLUE
-					click = function()
-						action("BuyEgg", i)
-					end
+					text, color = "🍎 Fruta da fase " .. i, GRAY
 				end
 			elseif type(data.NestEgg) == "table" then
 				-- ovos não são mais comprados: liberam junto com a zona

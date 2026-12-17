@@ -4276,15 +4276,9 @@ function GameService.SyncZones(data)
 			data.Eggs[tostring(i)] = true
 		end
 	end
-	-- zona nova: o ninho passa a usar o ovo dela (o ovo atual troca se estiver vazio)
+	-- (a fase do ovo do ninho muda com a fruta dada, não com a zona liberada)
 	if #unlocked > 0 and Config.Eggs[best] and best > (data.Egg or 1) then
 		data.Egg = best
-		for _, n in ipairs(data.Nests or { data.NestEgg }) do
-			if (n.level or 1) <= 1 then
-				n.egg = best
-				n.xp = 0
-			end
-		end
 	end
 	return unlocked
 end
@@ -4842,6 +4836,13 @@ function GameService.Feed(player, nestIndex)
 	if escaped then
 		gained *= Config.EscapeEggMult or 2
 	end
+	-- a fruta decide a fase do ovo: fruta de uma fase maior faz o ovo subir
+	-- para ela (nunca volta para uma fase menor)
+	local fruitZone = math.floor(tonumber(info.zone) or 0)
+	if Config.Eggs[fruitZone] and fruitZone > (nest.egg or 1) then
+		nest.egg = fruitZone
+		GameService.Notify(player, ("🥚 O ovo do ninho %d virou %s!"):format(nestIndex, Config.Eggs[fruitZone].name), Color3.fromRGB(255, 220, 120))
+	end
 	nest.xp += gained
 	local levels = Config.EggApplyXP(nest)
 	local pos = nestPosition(player, nestIndex)
@@ -5040,32 +5041,10 @@ function Actions.UpgradeTreadmill(player, data)
 	return true, ("⚡ Esteira nível %d! Agora +%s ⚡ por passo."):format(data.TreadLevel, Format.Short(GameService.TreadGain(data)))
 end
 
--- Escolhe qual tipo de ovo fica no ninho (precisa da zona liberada).
+-- (antigo) escolher o ovo do ninho: agora a fase vem da fruta dada no ninho.
 -- Se o ovo atual já tem pontos, a troca vale para o próximo ovo.
-function Actions.SelectEgg(player, data, index)
-	index = tonumber(index)
-	local egg = index and Config.Eggs[index]
-	if not egg then
-		return false
-	end
-	if not data.Eggs[tostring(index)] then
-		local zone = Config.Zones[index]
-		local missing = GameService.ZoneMissing(data, index)
-		return false, ("🔒 %s libera junto com %s%s."):format(egg.name, zone and zone.name or "a zona", missing and (" (" .. missing .. ")") or "")
-	end
-	data.Egg = index
-	local changed = false
-	for _, n in ipairs(data.Nests or { data.NestEgg }) do
-		if (n.level or 1) <= 1 then
-			n.egg = index
-			n.xp = 0
-			changed = true
-		end
-	end
-	if changed then
-		return true, "🥚 " .. egg.name .. " no ninho!"
-	end
-	return true, "🥚 O próximo ovo do ninho será " .. egg.name .. "."
+function Actions.SelectEgg(_player, _data, _index)
+	return false, "🍎 A fase do ovo muda com a fruta que você dá no ninho!"
 end
 
 -- Compatibilidade: ovos não são mais comprados
@@ -5097,7 +5076,7 @@ function Actions.CollectEgg(player, data, nestIndex)
 	local id = "e" .. data.NextEggId
 	data.NextEggId += 1
 	table.insert(data.EggInv, { id = id, egg = nest.egg, level = nest.level })
-	local fresh = { egg = data.Egg, level = 1, xp = 0 }
+	local fresh = { egg = 1, level = 1, xp = 0 } -- recomeça na fase 1 (sobe com a fruta)
 	data.Nests[nestIndex] = fresh
 	if nestIndex == 1 then
 		data.NestEgg = fresh
@@ -5218,7 +5197,7 @@ function Actions.UnlockNest(player, data)
 		return false
 	end
 	data.NestsUnlocked = (data.NestsUnlocked or 1) + 1
-	data.Nests[data.NestsUnlocked] = { egg = data.Egg, level = 1, xp = 0 }
+	data.Nests[data.NestsUnlocked] = { egg = 1, level = 1, xp = 0 }
 	local pos = nestPosition(player, data.NestsUnlocked)
 	if pos then
 		Remotes.Effect:FireClient(player, "LevelUp", pos, data.NestsUnlocked)
@@ -14249,15 +14228,11 @@ local function buildShop()
 			local text, color, click
 			local buyable = false
 			if owned[key] or i == 1 then
+				-- o ovo muda de fase com a fruta dada no ninho (não se escolhe aqui)
 				if nestEggIndex == i then
 					text, color = "No ninho", GRAY
-				elseif type(data.NestEgg) == "table" and data.Egg == i then
-					text, color = "Próximo", GRAY -- vale para o próximo ovo (o atual já tem pontos)
 				else
-					text, color = "Usar", BLUE
-					click = function()
-						action("BuyEgg", i)
-					end
+					text, color = "🍎 Fruta da fase " .. i, GRAY
 				end
 			elseif type(data.NestEgg) == "table" then
 				-- ovos não são mais comprados: liberam junto com a zona
