@@ -493,6 +493,8 @@ for z = 1, #Config.Zones do
 			def[k] = v
 		end
 		def.key = c.key
+		def.color = def.color or c.c
+		def.accent = def.accent or c.a
 		def.name = type(c.name) == "string" and c.name or c.key
 		def.rarityIndex = r
 		def.rarity = Config.RarityOrder[r]
@@ -992,7 +994,7 @@ local DECOR = {
 		end
 		for i = 0, 9 do
 			local a = math.rad(i * 36)
-			P("Ring", 0.55, 0.1, 0.2, C(math.cos(a) * 1.55, -0.15 + math.sin(a) * 0.25, math.sin(a) * 1.55, 0, -i * 36 + 90, 0) * C(0, 0, 0, 0, 0, 0), col.glow, NEON)
+			P("Ring", 0.55, 0.1, 0.2, C(math.cos(a) * 1.55, -0.15 + math.sin(a) * 0.25, math.sin(a) * 1.55, 0, -i * 36 + 90, 0), col.glow, NEON)
 		end
 	end,
 }
@@ -1548,25 +1550,25 @@ local function blob(c, a, c2, glow, p)
 			P("Foot", 0.6, 0.15, 0.6, C(sd * 1.05, -0.95, -0.15), a)
 			P("Hand", 0.35, 0.15, 0.4, C(sd * 0.55, -0.95, -0.85), a)
 		end
-		P("Mouth", 1.2, 0.08, 0.05, C(0, 0.05, -0.87), c:Lerp(BLACK, 0.5))
+		P("Mouth", 1.2, 0.08, 0.05, C(0, 0.05, -0.93), c:Lerp(BLACK, 0.5))
 		for _, v in ipairs({ { -0.4, 0.3 }, { 0.35, 0.5 } }) do
 			P("Spot", 0.3, 0.06, 0.3, C(v[1], 1.07, v[2]), c2)
 		end
 		return root
 	end
-	eyes(C(0, 0.15, 0), 0.85, 0.42, 0.1, 1.2, false, a)
-	P("Mouth", 0.4, 0.1, 0.06, C(0, -0.22, -0.88), c:Lerp(BLACK, 0.5))
+	eyes(C(0, 0.15, 0), 0.92, 0.42, 0.1, 1.2, false, a)
+	P("Mouth", 0.4, 0.1, 0.06, C(0, -0.2, -0.94), c:Lerp(BLACK, 0.5))
 	if p.seal then
-		P("Nose", 0.24, 0.14, 0.06, C(0, -0.08, -0.9), BLACK)
+		P("Nose", 0.24, 0.14, 0.06, C(0, -0.06, -0.95), BLACK)
 		for _, sd in ipairs(SIDES) do
 			P("Flipper", 0.7, 0.14, 0.45, C(sd * 1.1, -0.75, -0.3, 0, sd * 25, sd * -15), c:Lerp(BLACK, 0.15))
-			P("Whisker", 0.5, 0.04, 0.04, C(sd * 0.45, -0.12, -0.9, 0, 0, sd * 10), WHITE)
+			P("Whisker", 0.5, 0.04, 0.04, C(sd * 0.45, -0.1, -0.95, 0, 0, sd * 10), WHITE)
 		end
 		P("TailFin", 1.0, 0.14, 0.5, C(0, -0.82, 1.05), c:Lerp(BLACK, 0.15))
 	end
 	if p.drips or p.cracks then
 		for _, v in ipairs({ { -0.55, -0.55 }, { 0.6, -0.65 }, { 0.1, -0.7 } }) do
-			P("Drip", 0.3, 0.45, 0.12, C(v[1], v[2], -0.86), a, NEON)
+			P("Drip", 0.3, 0.45, 0.12, C(v[1], v[2], -0.92), a, NEON)
 		end
 		P("Crack", 0.1, 0.06, 1.2, C(0.3, 1.07, 0, 0, 30, 0), a, NEON)
 		P("Crack2", 0.1, 0.06, 0.9, C(-0.35, 1.07, 0.1, 0, -40, 0), a, NEON)

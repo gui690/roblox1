@@ -77,7 +77,7 @@ local DECOR = {
 		end
 		for i = 0, 9 do
 			local a = math.rad(i * 36)
-			P("Ring", 0.55, 0.1, 0.2, C(math.cos(a) * 1.55, -0.15 + math.sin(a) * 0.25, math.sin(a) * 1.55, 0, -i * 36 + 90, 0) * C(0, 0, 0, 0, 0, 0), col.glow, NEON)
+			P("Ring", 0.55, 0.1, 0.2, C(math.cos(a) * 1.55, -0.15 + math.sin(a) * 0.25, math.sin(a) * 1.55, 0, -i * 36 + 90, 0), col.glow, NEON)
 		end
 	end,
 }

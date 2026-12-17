@@ -230,6 +230,8 @@ for z = 1, #Config.Zones do
 			def[k] = v
 		end
 		def.key = c.key
+		def.color = def.color or c.c
+		def.accent = def.accent or c.a
 		def.name = type(c.name) == "string" and c.name or c.key
 		def.rarityIndex = r
 		def.rarity = Config.RarityOrder[r]
