@@ -3419,9 +3419,16 @@ function GameService.GiveAxe(player)
 	tool.ToolTip = axeDef.name
 	tool.CanBeDropped = false
 	tool.RequiresHandle = true
-	-- segura o cabo pela ponta, em pé, com a lâmina virada para a frente
-	-- (Handle: cabo ao longo de Z, lâmina em +Y; mão: X direita, Y frente, Z cima)
-	tool.Grip = CFrame.new(0, 0, -1.4)
+	-- segura o cabo pela ponta, inclinado 45° para a frente e para cima, cabeça do machado
+	-- à frente do corpo e lâmina para a frente/baixo (não cobre a cabeça do personagem).
+	-- Handle: cabo ao longo de Z, lâmina em +Y. Mão (RightGrip): X direita, Y frente, Z cima.
+	do
+		local a = math.rad(45)
+		local shaft = Vector3.new(0, math.cos(a), math.sin(a))
+		local blade = Vector3.new(0, math.sin(a), -math.cos(a))
+		local rot = CFrame.fromMatrix(Vector3.zero, Vector3.new(1, 0, 0), blade, shaft)
+		tool.Grip = CFrame.new(0, 0, -1.4) * rot:Inverse()
+	end
 
 	local handle = Instance.new("Part")
 	handle.Name = "Handle"
