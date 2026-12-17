@@ -17,7 +17,7 @@ local AnimationController = require(Client.AnimationController)
 
 UI.Init()
 AnimationController.Init()
-PetFollow.Init()
+-- PetFollow desativado: os pets ficam só no cercado
 AxeController.Init()
 BossClient.Init()
 Jumpscare.Init()

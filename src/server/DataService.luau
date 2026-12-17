@@ -285,6 +285,29 @@ local function reconcile(data, template)
 	end
 	data.Incubators = incubators
 
+	-- pets no cercado agora são escolhidos pelo jogador (pet.p = true). Saves antigos:
+	-- os melhores (até a capacidade do cercado) já começam no cercado.
+	if data.PenPlacedV == nil then
+		data.PenPlacedV = 1
+		local list = {}
+		for _, pet in ipairs(data.Pets) do
+			table.insert(list, pet)
+		end
+		table.sort(list, function(a, b)
+			local da, db = Config.Pets[a.k], Config.Pets[b.k]
+			return ((da and da.cps) or 0) > ((db and db.cps) or 0)
+		end)
+		local levels = Config.Pen and Config.Pen.levels
+		local penDef = levels and (levels[tonumber(data.PenLevel) or 1] or levels[1])
+		local cap = (penDef and penDef.pets) or 3
+		for i = 1, math.min(cap, #list) do
+			list[i].p = true
+		end
+	end
+	for _, pet in ipairs(data.Pets) do
+		pet.p = pet.p == true or nil
+	end
+	data.Following = nil
 	if data.Following ~= nil and not uids[data.Following] then
 		data.Following = nil
 	end

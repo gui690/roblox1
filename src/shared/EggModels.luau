@@ -2,6 +2,7 @@
 -- Ovos voxel por zona (Creatures.Eggs). Build(zoneIndex, opts) -> Model, ~3 studs de altura em scale 1.
 -- PrimaryPart "Root" no centro do ovo (base em -1.5*scale; ver GroundOffset). opts: { scale, level }.
 local Creatures = require(script.Parent.Creatures)
+local CustomMeshes = require(script.Parent.CustomMeshes)
 
 local EggModels = {}
 
@@ -86,10 +87,13 @@ function EggModels.Build(zoneIndex, opts)
 	opts = type(opts) == "table" and opts or {}
 	local egg = Creatures.Eggs[zoneIndex] or Creatures.Eggs[1]
 	local col = egg.colors
-	local model = Instance.new("Model")
+	-- modelo importado (ReplicatedStorage.EggMeshes) no lugar do feito por código
+	local custom, customRoot = CustomMeshes.Get("EggMeshes", { egg.key }, 3 * (opts.scale or 1), true)
+	local model = custom or Instance.new("Model")
 	model.Name = egg.name
 	M, S = model, opts.scale or 1
-	local root = P("Root", 1.7, 2.6, 1.7, C(0, 0, 0), col.base)
+	local root = customRoot or P("Root", 1.7, 2.6, 1.7, C(0, 0, 0), col.base)
+	for _ = 1, custom and 0 or 1 do
 	-- fatias (silhueta oval em blocos, cantos chanfrados)
 	local n = 7
 	for i = 1, n do
@@ -104,9 +108,10 @@ function EggModels.Build(zoneIndex, opts)
 	if decor then
 		decor(col)
 	end
+	end
 	M = nil
 	for _, p in ipairs(model:GetChildren()) do
-		if p ~= root then
+		if p ~= root and p:IsA("BasePart") and not p:FindFirstChildOfClass("WeldConstraint") then
 			p.Anchored = false
 			local w = Instance.new("WeldConstraint")
 			w.Part0, w.Part1, w.Parent = root, p, p

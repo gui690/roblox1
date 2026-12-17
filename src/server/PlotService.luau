@@ -1834,6 +1834,39 @@ function PlotService.RefreshNests(player)
 	end
 end
 
+-- jogador dentro do próprio cercado (piso dos pets + faixa das chocadeiras)
+function PlotService.InPen(player)
+	local plot = playerPlot[player]
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	local f = plot and plot.penFloor
+	if not root or not f then
+		return false
+	end
+	local o = f.CFrame:PointToObjectSpace(root.Position)
+	local hx, hz = f.Size.X / 2 + 2, f.Size.Z / 2
+	return math.abs(o.X) <= hx and o.Z >= -hz - 14 and o.Z <= hz + 2 and math.abs(o.Y) < 20
+end
+
+-- chocadeira liberada e vazia mais perto do jogador (até maxDist)
+function PlotService.NearestIncubator(player, maxDist)
+	local plot = playerPlot[player]
+	local data = S.Data.Get(player)
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	if not plot or not data or not root or not plot.incubators then
+		return nil
+	end
+	local best, bestD = nil, maxDist or 14
+	for slot, inc in pairs(plot.incubators) do
+		if slot <= unlockedSlots(data) and not incubatorEntry(data, slot) then
+			local d = (inc.egg.Position - root.Position).Magnitude
+			if d < bestD then
+				best, bestD = slot, d
+			end
+		end
+	end
+	return best
+end
+
 function PlotService.IncubatorPosition(player, slot)
 	local plot = playerPlot[player]
 	local inc = plot and plot.incubators and plot.incubators[tonumber(slot) or 0]

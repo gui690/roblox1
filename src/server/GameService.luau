@@ -89,7 +89,7 @@ end
 function GameService.PetsInPen(data)
 	local list = {}
 	for _, pet in ipairs(data.Pets) do
-		if pet.u ~= data.Following and Config.Pets[pet.k] then
+		if pet.p == true and Config.Pets[pet.k] then
 			table.insert(list, pet)
 		end
 	end
@@ -112,10 +112,6 @@ function GameService.CPS(data)
 	local total = 0
 	for _, uid in ipairs(GameService.PetsInPen(data)) do
 		total += petBaseCPS(petByUid(data, uid))
-	end
-	local follower = petByUid(data, data.Following)
-	if follower then
-		total += petBaseCPS(follower)
 	end
 	return total * GameService.Mult(data)
 end
@@ -473,8 +469,8 @@ local function updateEquippedAttribute(player, data)
 		end
 	end
 	player:SetAttribute("EquippedPets", table.concat(keys, ","))
-	local follower = petByUid(data, data.Following)
-	player:SetAttribute("Following", follower and tostring(follower.u) or "")
+	local follower = nil -- pets não seguem mais o jogador
+	player:SetAttribute("Following", "")
 	player:SetAttribute("FollowingKey", follower and follower.k or "")
 	player:SetAttribute("FollowingGolden", follower ~= nil and follower.golden == true)
 	player:SetAttribute("FollowingMutation", follower and follower.m or "")
@@ -494,7 +490,7 @@ end
 local function petsSnapshot(data)
 	local list = {}
 	for i, pet in ipairs(data.Pets) do
-		list[i] = { u = pet.u, k = pet.k, golden = pet.golden, m = pet.m, s = pet.s, cps = GameService.PetCPS(data, pet) }
+		list[i] = { u = pet.u, k = pet.k, golden = pet.golden, m = pet.m, s = pet.s, p = pet.p, cps = GameService.PetCPS(data, pet) }
 	end
 	return list
 end
@@ -512,6 +508,9 @@ function GameService.Sync(player)
 	updateLeaderstats(player, data)
 	updateEquippedAttribute(player, data)
 	S.Plot.Refresh(player)
+	if S.Tools then
+		S.Tools.Sync(player, data)
+	end
 	local nest = GameService.NestInfo(data, 1)
 	local nestList = {}
 	for i = 1, data.NestsUnlocked or 1 do
@@ -537,7 +536,7 @@ function GameService.Sync(player)
 		PenPetCap = GameService.PenPetCap(data),
 		PenNextCost = GameService.PenNextCost(data),
 		PetsInPen = GameService.PetsInPen(data),
-		Following = data.Following,
+		Following = nil, -- os pets não seguem mais o jogador
 		Pets = petsSnapshot(data),
 		Equipped = data.Equipped,
 		Index = data.Index,
@@ -846,12 +845,7 @@ local function givePet(player, data, key, eggIndex, level)
 	local isNew = not data.Index[key]
 	data.Index[key] = true
 	data.TotalHatched += 1
-	if #data.Equipped < Config.MaxEquipped then
-		table.insert(data.Equipped, uid)
-	end
-	if data.Following == nil then
-		data.Following = uid
-	end
+	-- o pet novo vai para a mochila; o jogador leva e solta no cercado
 	Remotes.Hatched:FireClient(player, key, isNew, eggIndex, level, m, sz)
 	local def = Config.Pets[key]
 	local pet = { k = key, m = m, s = sz }
@@ -994,74 +988,15 @@ end
 -- Compatibilidade: ovos não são mais comprados
 Actions.BuyEgg = Actions.SelectEgg
 
--- Ovo segurado na mão (recolhido do ninho, levado até uma chocadeira)
-local heldEggs = {} -- [Player] = { id = string, model = Model }
-
+-- Ovo na mão = Tool de ovo equipada (ToolService)
 function GameService.HeldEggId(player)
-	local h = heldEggs[player]
-	if h and h.model and h.model.Parent then
-		return h.id
-	end
-	heldEggs[player] = nil
-	return nil
+	local tool = S.Tools and S.Tools.Equipped(player)
+	return tool and tool:GetAttribute("EggId") or nil
 end
 
 function GameService.DropHeldEgg(player)
-	local h = heldEggs[player]
-	heldEggs[player] = nil
-	if h and h.model then
-		h.model:Destroy()
-	end
-	player:SetAttribute("HoldingEgg", nil)
+	-- compatibilidade: o ovo agora é uma Tool da mochila (some sozinha ao ser usada)
 end
-
-local function holdEgg(player, entry)
-	GameService.DropHeldEgg(player)
-	local character = player.Character
-	local head = character and character:FindFirstChild("Head")
-	if not head then
-		return
-	end
-	local ok, EggModels = pcall(require, Shared:FindFirstChild("EggModels"))
-	if not ok or not EggModels then
-		return
-	end
-	local scale = 0.55
-	local model = EggModels.Build(entry.egg, { scale = scale, level = entry.level })
-	model.Name = "HeldEgg"
-	for _, d in ipairs(model:GetDescendants()) do
-		if d:IsA("BasePart") then
-			d.Anchored = false
-			d.CanCollide = false
-			d.CanTouch = false
-			d.CanQuery = false
-			d.Massless = true
-		elseif d:IsA("ProximityPrompt") or d:IsA("BillboardGui") then
-			d:Destroy()
-		end
-	end
-	local root = model.PrimaryPart
-	model:PivotTo(head.CFrame * CFrame.new(0, head.Size.Y / 2 + 1.5 * scale + 0.7, 0))
-	for _, d in ipairs(model:GetDescendants()) do
-		if d:IsA("BasePart") and d ~= root then
-			local w = Instance.new("WeldConstraint")
-			w.Part0 = root
-			w.Part1 = d
-			w.Parent = d
-		end
-	end
-	local w = Instance.new("WeldConstraint")
-	w.Part0 = head
-	w.Part1 = root
-	w.Parent = root
-	model.Parent = character
-	heldEggs[player] = { id = entry.id, model = model }
-	player:SetAttribute("HoldingEgg", ("%s Lv %d"):format(Config.Eggs[entry.egg].name, entry.level))
-end
-
-Players.PlayerRemoving:Connect(function(player)
-	heldEggs[player] = nil
-end)
 
 -- Recolhe o ovo do ninho: ele vai para a mão do jogador, que leva até uma chocadeira
 function Actions.CollectEgg(player, data, nestIndex)
@@ -1069,12 +1004,6 @@ function Actions.CollectEgg(player, data, nestIndex)
 	local nest = GameService.NestEggAt(data, nestIndex)
 	if not nest then
 		return false, "🔒 Esse ninho está trancado!"
-	end
-	if GameService.HeldEggId(player) then
-		return false, "🥚 Você já está segurando um ovo! Coloque numa chocadeira do cercado."
-	end
-	if S.Fruit.IsCarrying(player) then
-		return false, "🍎 Entregue a fruta ao ovo antes de recolher!"
 	end
 	if (nest.level or 1) <= 1 and (nest.xp or 0) <= 0 then
 		return false, "🍎 Alimente o ovo com frutas antes de recolher!"
@@ -1097,8 +1026,12 @@ function Actions.CollectEgg(player, data, nestIndex)
 	if S.Plot.PlayCollect then
 		task.spawn(S.Plot.PlayCollect, player, nestIndex)
 	end
-	holdEgg(player, { id = id, egg = nest.egg, level = nest.level })
-	return true, ("🥚 %s Lv %d na mão! Leve até uma chocadeira do cercado."):format(Config.Eggs[nest.egg].name, nest.level)
+	-- vai para a mochila e já fica na mão
+	if S.Tools then
+		S.Tools.Sync(player, data)
+		S.Tools.Equip(player, "E:" .. id)
+	end
+	return true, ("🥚 %s Lv %d na mochila! Leve até uma chocadeira do cercado."):format(Config.Eggs[nest.egg].name, nest.level)
 end
 
 -- Coloca um ovo do inventário numa chocadeira. slot nil/0 = primeira livre;
@@ -1140,9 +1073,6 @@ function Actions.PlaceEgg(player, data, slot, eggId)
 		return false, "🥚 Você não tem ovos! Alimente o ovo do ninho e recolha."
 	end
 	table.remove(data.EggInv, index)
-	if held == entry.id then
-		GameService.DropHeldEgg(player)
-	end
 	local duration = Config.EggHatchTime(entry.level)
 	data.Incubators[tostring(slot)] = {
 		id = entry.id,
@@ -1227,18 +1157,52 @@ function Actions.UpgradeNest(player, data)
 end
 
 -- Escolhe o pet que acompanha o jogador (nil/0/"" = nenhum)
-function Actions.FollowPet(player, data, uid)
+-- Solta um pet da mochila no cercado (precisa estar dentro do próprio cercado)
+function Actions.PlacePet(player, data, uid)
 	uid = tonumber(uid)
-	if not uid or uid == 0 then
-		data.Following = nil
-		return true
-	end
-	local pet = petByUid(data, uid)
+	local pet = uid and petByUid(data, uid)
 	if not pet then
 		return false
 	end
-	data.Following = uid
-	return true, "🐾 " .. Config.Pets[pet.k].name .. " está te acompanhando!"
+	if pet.p == true then
+		return false, "🏡 Esse pet já está no cercado."
+	end
+	if not (S.Plot.InPen and S.Plot.InPen(player)) then
+		return false, "🐾 Entre no seu cercado para soltar o pet!"
+	end
+	local placed = #GameService.PetsInPen(data)
+	local cap = GameService.PenPetCap(data)
+	if placed >= cap then
+		return false, ("🏡 Cercado cheio (%d/%d)! Melhore o cercado ou tire um pet."):format(placed, cap)
+	end
+	pet.p = true
+	local def = Config.Pets[pet.k]
+	return true, ("🏡 %s solto no cercado! (%d/%d)"):format(def and def.name or "Pet", placed + 1, cap)
+end
+
+-- Tira um pet do cercado (volta para a mochila)
+function Actions.RemovePet(player, data, uid)
+	uid = tonumber(uid)
+	local pet = uid and petByUid(data, uid)
+	if not pet or pet.p ~= true then
+		return false
+	end
+	pet.p = nil
+	return true, "🎒 Pet voltou para a mochila."
+end
+
+-- Coloca na mão o pet (ou ovo) da mochila
+function Actions.HoldPet(player, data, uid)
+	if S.Tools and S.Tools.Equip(player, "P:" .. tostring(uid)) then
+		return true
+	end
+	return false, "🎒 Esse pet não está na mochila."
+end
+
+-- Os pets não seguem mais o jogador: ficam só no cercado
+function Actions.FollowPet(player, data)
+	data.Following = nil
+	return false, "🏡 Os pets agora ficam só no cercado!"
 end
 
 function Actions.Equip(player, data, uid)
@@ -1655,8 +1619,6 @@ function GameService.Init(services)
 	-- WalkSpeed vem da ⚡ Velocidade (o personagem começa lento)
 	local function hookPlayer(player)
 		player.CharacterAdded:Connect(function(character)
-			-- o ovo que estava na mão volta para o inventário (continua em EggInv)
-			GameService.DropHeldEgg(player)
 			local humanoid = character:WaitForChild("Humanoid", 10)
 			if humanoid then
 				humanoid:SetAttribute("AppliedWalkBase", nil)

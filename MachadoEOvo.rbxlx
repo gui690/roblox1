@@ -1001,11 +1001,107 @@ return Creatures
       </Item>
       <Item class="ModuleScript" referent="7">
         <Properties>
+          <string name="Name">CustomMeshes</string>
+          <string name="Source"><![CDATA[--!strict
+-- Modelos 3D importados no Studio que substituem os modelos feitos por código.
+-- Pastas em ReplicatedStorage:
+--   PetMeshes  (chave do pet, ex.: dragao_esmeralda)
+--   EggMeshes  (ovo_floresta, ovo_neve, ovo_vulcao, ovo_cosmico)
+--   TreeMeshes (arvore_fase1_floresta .. arvore_fase4_cosmica, ou arvore_z1..arvore_z4)
+-- Get devolve um Model com uma peça invisível "Root" no centro da caixa envolvente,
+-- já na altura pedida. weld = true solda as peças no Root (para mover tudo junto).
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local CustomMeshes = {}
+
+function CustomMeshes.Find(folderName: string, names: { string }): Instance?
+	local folder = ReplicatedStorage:FindFirstChild(folderName)
+	if not folder then
+		return nil
+	end
+	for _, name in ipairs(names) do
+		local src = folder:FindFirstChild(name)
+		if src and (src:IsA("Model") or src:IsA("BasePart")) then
+			return src
+		end
+	end
+	return nil
+end
+
+function CustomMeshes.Get(folderName: string, names: { string }, height: number, weld: boolean?): (Model?, BasePart?)
+	local src = CustomMeshes.Find(folderName, names)
+	if not src then
+		return nil, nil
+	end
+	local clone = src:Clone()
+	local parts = {}
+	if clone:IsA("BasePart") then
+		table.insert(parts, clone)
+	else
+		for _, d in ipairs(clone:GetDescendants()) do
+			if d:IsA("BasePart") then
+				table.insert(parts, d)
+			end
+		end
+	end
+	if #parts == 0 then
+		clone:Destroy()
+		return nil, nil
+	end
+	local mn = Vector3.new(math.huge, math.huge, math.huge)
+	local mx = -mn
+	for _, p in ipairs(parts) do
+		local cf, sz = p.CFrame, p.Size
+		local ext = Vector3.new(
+			0.5 * (math.abs(cf.XVector.X) * sz.X + math.abs(cf.YVector.X) * sz.Y + math.abs(cf.ZVector.X) * sz.Z),
+			0.5 * (math.abs(cf.XVector.Y) * sz.X + math.abs(cf.YVector.Y) * sz.Y + math.abs(cf.ZVector.Y) * sz.Z),
+			0.5 * (math.abs(cf.XVector.Z) * sz.X + math.abs(cf.YVector.Z) * sz.Y + math.abs(cf.ZVector.Z) * sz.Z)
+		)
+		mn = mn:Min(cf.Position - ext)
+		mx = mx:Max(cf.Position + ext)
+	end
+	local model = Instance.new("Model")
+	model.Name = src.Name
+	local root = Instance.new("Part")
+	root.Name = "Root"
+	root.Size = Vector3.new(1, 1, 1)
+	root.Transparency = 1
+	root.CanCollide, root.CanQuery, root.CanTouch = false, false, false
+	root.Anchored = true
+	root.CFrame = CFrame.new((mn + mx) / 2)
+	root.Parent = model
+	for _, p in ipairs(parts) do
+		p.Anchored = false
+		p.CanCollide = false
+		p.Massless = true
+		p.Parent = model
+		if weld then
+			local w = Instance.new("WeldConstraint")
+			w.Part0, w.Part1, w.Parent = root, p, p
+		end
+	end
+	clone:Destroy()
+	model.PrimaryPart = root
+	local h = math.max(0.1, mx.Y - mn.Y)
+	pcall(function()
+		model:ScaleTo(height / h)
+	end)
+	model:SetAttribute("CustomMesh", true)
+	return model, root
+end
+
+return CustomMeshes
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="8">
+        <Properties>
           <string name="Name">EggModels</string>
           <string name="Source"><![CDATA[--!nocheck
 -- Ovos voxel por zona (Creatures.Eggs). Build(zoneIndex, opts) -> Model, ~3 studs de altura em scale 1.
 -- PrimaryPart "Root" no centro do ovo (base em -1.5*scale; ver GroundOffset). opts: { scale, level }.
 local Creatures = require(script.Parent.Creatures)
+local CustomMeshes = require(script.Parent.CustomMeshes)
 
 local EggModels = {}
 
@@ -1090,10 +1186,13 @@ function EggModels.Build(zoneIndex, opts)
 	opts = type(opts) == "table" and opts or {}
 	local egg = Creatures.Eggs[zoneIndex] or Creatures.Eggs[1]
 	local col = egg.colors
-	local model = Instance.new("Model")
+	-- modelo importado (ReplicatedStorage.EggMeshes) no lugar do feito por código
+	local custom, customRoot = CustomMeshes.Get("EggMeshes", { egg.key }, 3 * (opts.scale or 1), true)
+	local model = custom or Instance.new("Model")
 	model.Name = egg.name
 	M, S = model, opts.scale or 1
-	local root = P("Root", 1.7, 2.6, 1.7, C(0, 0, 0), col.base)
+	local root = customRoot or P("Root", 1.7, 2.6, 1.7, C(0, 0, 0), col.base)
+	for _ = 1, custom and 0 or 1 do
 	-- fatias (silhueta oval em blocos, cantos chanfrados)
 	local n = 7
 	for i = 1, n do
@@ -1108,9 +1207,10 @@ function EggModels.Build(zoneIndex, opts)
 	if decor then
 		decor(col)
 	end
+	end
 	M = nil
 	for _, p in ipairs(model:GetChildren()) do
-		if p ~= root then
+		if p ~= root and p:IsA("BasePart") and not p:FindFirstChildOfClass("WeldConstraint") then
 			p.Anchored = false
 			local w = Instance.new("WeldConstraint")
 			w.Part0, w.Part1, w.Parent = root, p, p
@@ -1166,7 +1266,7 @@ return EggModels
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="8">
+      <Item class="ModuleScript" referent="9">
         <Properties>
           <string name="Name">Format</string>
           <string name="Source"><![CDATA[--!nocheck
@@ -1230,7 +1330,7 @@ return Format
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="9">
+      <Item class="ModuleScript" referent="10">
         <Properties>
           <string name="Name">PetModels</string>
           <string name="Source"><![CDATA[--!nocheck
@@ -2042,7 +2142,7 @@ return PetModels
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="10">
+      <Item class="ModuleScript" referent="11">
         <Properties>
           <string name="Name">Remotes</string>
           <string name="Source"><![CDATA[--!nocheck
@@ -2094,15 +2194,15 @@ return Remotes
       </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="11">
+  <Item class="ServerScriptService" referent="12">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Folder" referent="12">
+    <Item class="Folder" referent="13">
       <Properties>
         <string name="Name">Server</string>
       </Properties>
-      <Item class="ModuleScript" referent="13">
+      <Item class="ModuleScript" referent="14">
         <Properties>
           <string name="Name">BossService</string>
           <string name="Source"><![CDATA[--!nocheck
@@ -3069,7 +3169,7 @@ return BossService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="14">
+      <Item class="ModuleScript" referent="15">
         <Properties>
           <string name="Name">DataService</string>
           <string name="Source"><![CDATA[--!nocheck
@@ -3359,6 +3459,29 @@ local function reconcile(data, template)
 	end
 	data.Incubators = incubators
 
+	-- pets no cercado agora são escolhidos pelo jogador (pet.p = true). Saves antigos:
+	-- os melhores (até a capacidade do cercado) já começam no cercado.
+	if data.PenPlacedV == nil then
+		data.PenPlacedV = 1
+		local list = {}
+		for _, pet in ipairs(data.Pets) do
+			table.insert(list, pet)
+		end
+		table.sort(list, function(a, b)
+			local da, db = Config.Pets[a.k], Config.Pets[b.k]
+			return ((da and da.cps) or 0) > ((db and db.cps) or 0)
+		end)
+		local levels = Config.Pen and Config.Pen.levels
+		local penDef = levels and (levels[tonumber(data.PenLevel) or 1] or levels[1])
+		local cap = (penDef and penDef.pets) or 3
+		for i = 1, math.min(cap, #list) do
+			list[i].p = true
+		end
+	end
+	for _, pet in ipairs(data.Pets) do
+		pet.p = pet.p == true or nil
+	end
+	data.Following = nil
 	if data.Following ~= nil and not uids[data.Following] then
 		data.Following = nil
 	end
@@ -3465,7 +3588,7 @@ return DataService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="15">
+      <Item class="ModuleScript" referent="16">
         <Properties>
           <string name="Name">FruitService</string>
           <string name="Source"><![CDATA[--!nocheck
@@ -3524,7 +3647,7 @@ function FruitService.TryPickup(player, fruit)
 	if not fruit or fruit.Parent ~= fruitsFolder or fruit:GetAttribute("Carried") then
 		return false
 	end
-	if FruitService.IsCarrying(player) or player:GetAttribute("HoldingEgg") then
+	if FruitService.IsCarrying(player) then
 		return false
 	end
 	local character = player.Character
@@ -3802,7 +3925,7 @@ return FruitService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="16">
+      <Item class="ModuleScript" referent="17">
         <Properties>
           <string name="Name">GameService</string>
           <string name="Source"><![CDATA[--!nocheck
@@ -3896,7 +4019,7 @@ end
 function GameService.PetsInPen(data)
 	local list = {}
 	for _, pet in ipairs(data.Pets) do
-		if pet.u ~= data.Following and Config.Pets[pet.k] then
+		if pet.p == true and Config.Pets[pet.k] then
 			table.insert(list, pet)
 		end
 	end
@@ -3919,10 +4042,6 @@ function GameService.CPS(data)
 	local total = 0
 	for _, uid in ipairs(GameService.PetsInPen(data)) do
 		total += petBaseCPS(petByUid(data, uid))
-	end
-	local follower = petByUid(data, data.Following)
-	if follower then
-		total += petBaseCPS(follower)
 	end
 	return total * GameService.Mult(data)
 end
@@ -4280,8 +4399,8 @@ local function updateEquippedAttribute(player, data)
 		end
 	end
 	player:SetAttribute("EquippedPets", table.concat(keys, ","))
-	local follower = petByUid(data, data.Following)
-	player:SetAttribute("Following", follower and tostring(follower.u) or "")
+	local follower = nil -- pets não seguem mais o jogador
+	player:SetAttribute("Following", "")
 	player:SetAttribute("FollowingKey", follower and follower.k or "")
 	player:SetAttribute("FollowingGolden", follower ~= nil and follower.golden == true)
 	player:SetAttribute("FollowingMutation", follower and follower.m or "")
@@ -4301,7 +4420,7 @@ end
 local function petsSnapshot(data)
 	local list = {}
 	for i, pet in ipairs(data.Pets) do
-		list[i] = { u = pet.u, k = pet.k, golden = pet.golden, m = pet.m, s = pet.s, cps = GameService.PetCPS(data, pet) }
+		list[i] = { u = pet.u, k = pet.k, golden = pet.golden, m = pet.m, s = pet.s, p = pet.p, cps = GameService.PetCPS(data, pet) }
 	end
 	return list
 end
@@ -4319,6 +4438,9 @@ function GameService.Sync(player)
 	updateLeaderstats(player, data)
 	updateEquippedAttribute(player, data)
 	S.Plot.Refresh(player)
+	if S.Tools then
+		S.Tools.Sync(player, data)
+	end
 	local nest = GameService.NestInfo(data, 1)
 	local nestList = {}
 	for i = 1, data.NestsUnlocked or 1 do
@@ -4344,7 +4466,7 @@ function GameService.Sync(player)
 		PenPetCap = GameService.PenPetCap(data),
 		PenNextCost = GameService.PenNextCost(data),
 		PetsInPen = GameService.PetsInPen(data),
-		Following = data.Following,
+		Following = nil, -- os pets não seguem mais o jogador
 		Pets = petsSnapshot(data),
 		Equipped = data.Equipped,
 		Index = data.Index,
@@ -4653,12 +4775,7 @@ local function givePet(player, data, key, eggIndex, level)
 	local isNew = not data.Index[key]
 	data.Index[key] = true
 	data.TotalHatched += 1
-	if #data.Equipped < Config.MaxEquipped then
-		table.insert(data.Equipped, uid)
-	end
-	if data.Following == nil then
-		data.Following = uid
-	end
+	-- o pet novo vai para a mochila; o jogador leva e solta no cercado
 	Remotes.Hatched:FireClient(player, key, isNew, eggIndex, level, m, sz)
 	local def = Config.Pets[key]
 	local pet = { k = key, m = m, s = sz }
@@ -4801,74 +4918,15 @@ end
 -- Compatibilidade: ovos não são mais comprados
 Actions.BuyEgg = Actions.SelectEgg
 
--- Ovo segurado na mão (recolhido do ninho, levado até uma chocadeira)
-local heldEggs = {} -- [Player] = { id = string, model = Model }
-
+-- Ovo na mão = Tool de ovo equipada (ToolService)
 function GameService.HeldEggId(player)
-	local h = heldEggs[player]
-	if h and h.model and h.model.Parent then
-		return h.id
-	end
-	heldEggs[player] = nil
-	return nil
+	local tool = S.Tools and S.Tools.Equipped(player)
+	return tool and tool:GetAttribute("EggId") or nil
 end
 
 function GameService.DropHeldEgg(player)
-	local h = heldEggs[player]
-	heldEggs[player] = nil
-	if h and h.model then
-		h.model:Destroy()
-	end
-	player:SetAttribute("HoldingEgg", nil)
+	-- compatibilidade: o ovo agora é uma Tool da mochila (some sozinha ao ser usada)
 end
-
-local function holdEgg(player, entry)
-	GameService.DropHeldEgg(player)
-	local character = player.Character
-	local head = character and character:FindFirstChild("Head")
-	if not head then
-		return
-	end
-	local ok, EggModels = pcall(require, Shared:FindFirstChild("EggModels"))
-	if not ok or not EggModels then
-		return
-	end
-	local scale = 0.55
-	local model = EggModels.Build(entry.egg, { scale = scale, level = entry.level })
-	model.Name = "HeldEgg"
-	for _, d in ipairs(model:GetDescendants()) do
-		if d:IsA("BasePart") then
-			d.Anchored = false
-			d.CanCollide = false
-			d.CanTouch = false
-			d.CanQuery = false
-			d.Massless = true
-		elseif d:IsA("ProximityPrompt") or d:IsA("BillboardGui") then
-			d:Destroy()
-		end
-	end
-	local root = model.PrimaryPart
-	model:PivotTo(head.CFrame * CFrame.new(0, head.Size.Y / 2 + 1.5 * scale + 0.7, 0))
-	for _, d in ipairs(model:GetDescendants()) do
-		if d:IsA("BasePart") and d ~= root then
-			local w = Instance.new("WeldConstraint")
-			w.Part0 = root
-			w.Part1 = d
-			w.Parent = d
-		end
-	end
-	local w = Instance.new("WeldConstraint")
-	w.Part0 = head
-	w.Part1 = root
-	w.Parent = root
-	model.Parent = character
-	heldEggs[player] = { id = entry.id, model = model }
-	player:SetAttribute("HoldingEgg", ("%s Lv %d"):format(Config.Eggs[entry.egg].name, entry.level))
-end
-
-Players.PlayerRemoving:Connect(function(player)
-	heldEggs[player] = nil
-end)
 
 -- Recolhe o ovo do ninho: ele vai para a mão do jogador, que leva até uma chocadeira
 function Actions.CollectEgg(player, data, nestIndex)
@@ -4876,12 +4934,6 @@ function Actions.CollectEgg(player, data, nestIndex)
 	local nest = GameService.NestEggAt(data, nestIndex)
 	if not nest then
 		return false, "🔒 Esse ninho está trancado!"
-	end
-	if GameService.HeldEggId(player) then
-		return false, "🥚 Você já está segurando um ovo! Coloque numa chocadeira do cercado."
-	end
-	if S.Fruit.IsCarrying(player) then
-		return false, "🍎 Entregue a fruta ao ovo antes de recolher!"
 	end
 	if (nest.level or 1) <= 1 and (nest.xp or 0) <= 0 then
 		return false, "🍎 Alimente o ovo com frutas antes de recolher!"
@@ -4904,8 +4956,12 @@ function Actions.CollectEgg(player, data, nestIndex)
 	if S.Plot.PlayCollect then
 		task.spawn(S.Plot.PlayCollect, player, nestIndex)
 	end
-	holdEgg(player, { id = id, egg = nest.egg, level = nest.level })
-	return true, ("🥚 %s Lv %d na mão! Leve até uma chocadeira do cercado."):format(Config.Eggs[nest.egg].name, nest.level)
+	-- vai para a mochila e já fica na mão
+	if S.Tools then
+		S.Tools.Sync(player, data)
+		S.Tools.Equip(player, "E:" .. id)
+	end
+	return true, ("🥚 %s Lv %d na mochila! Leve até uma chocadeira do cercado."):format(Config.Eggs[nest.egg].name, nest.level)
 end
 
 -- Coloca um ovo do inventário numa chocadeira. slot nil/0 = primeira livre;
@@ -4947,9 +5003,6 @@ function Actions.PlaceEgg(player, data, slot, eggId)
 		return false, "🥚 Você não tem ovos! Alimente o ovo do ninho e recolha."
 	end
 	table.remove(data.EggInv, index)
-	if held == entry.id then
-		GameService.DropHeldEgg(player)
-	end
 	local duration = Config.EggHatchTime(entry.level)
 	data.Incubators[tostring(slot)] = {
 		id = entry.id,
@@ -5034,18 +5087,52 @@ function Actions.UpgradeNest(player, data)
 end
 
 -- Escolhe o pet que acompanha o jogador (nil/0/"" = nenhum)
-function Actions.FollowPet(player, data, uid)
+-- Solta um pet da mochila no cercado (precisa estar dentro do próprio cercado)
+function Actions.PlacePet(player, data, uid)
 	uid = tonumber(uid)
-	if not uid or uid == 0 then
-		data.Following = nil
-		return true
-	end
-	local pet = petByUid(data, uid)
+	local pet = uid and petByUid(data, uid)
 	if not pet then
 		return false
 	end
-	data.Following = uid
-	return true, "🐾 " .. Config.Pets[pet.k].name .. " está te acompanhando!"
+	if pet.p == true then
+		return false, "🏡 Esse pet já está no cercado."
+	end
+	if not (S.Plot.InPen and S.Plot.InPen(player)) then
+		return false, "🐾 Entre no seu cercado para soltar o pet!"
+	end
+	local placed = #GameService.PetsInPen(data)
+	local cap = GameService.PenPetCap(data)
+	if placed >= cap then
+		return false, ("🏡 Cercado cheio (%d/%d)! Melhore o cercado ou tire um pet."):format(placed, cap)
+	end
+	pet.p = true
+	local def = Config.Pets[pet.k]
+	return true, ("🏡 %s solto no cercado! (%d/%d)"):format(def and def.name or "Pet", placed + 1, cap)
+end
+
+-- Tira um pet do cercado (volta para a mochila)
+function Actions.RemovePet(player, data, uid)
+	uid = tonumber(uid)
+	local pet = uid and petByUid(data, uid)
+	if not pet or pet.p ~= true then
+		return false
+	end
+	pet.p = nil
+	return true, "🎒 Pet voltou para a mochila."
+end
+
+-- Coloca na mão o pet (ou ovo) da mochila
+function Actions.HoldPet(player, data, uid)
+	if S.Tools and S.Tools.Equip(player, "P:" .. tostring(uid)) then
+		return true
+	end
+	return false, "🎒 Esse pet não está na mochila."
+end
+
+-- Os pets não seguem mais o jogador: ficam só no cercado
+function Actions.FollowPet(player, data)
+	data.Following = nil
+	return false, "🏡 Os pets agora ficam só no cercado!"
 end
 
 function Actions.Equip(player, data, uid)
@@ -5462,8 +5549,6 @@ function GameService.Init(services)
 	-- WalkSpeed vem da ⚡ Velocidade (o personagem começa lento)
 	local function hookPlayer(player)
 		player.CharacterAdded:Connect(function(character)
-			-- o ovo que estava na mão volta para o inventário (continua em EggInv)
-			GameService.DropHeldEgg(player)
 			local humanoid = character:WaitForChild("Humanoid", 10)
 			if humanoid then
 				humanoid:SetAttribute("AppliedWalkBase", nil)
@@ -5519,7 +5604,7 @@ return GameService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="17">
+      <Item class="ModuleScript" referent="18">
         <Properties>
           <string name="Name">LeaderboardService</string>
           <string name="Source"><![CDATA[--!nocheck
@@ -5812,7 +5897,7 @@ return LeaderboardService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Script" referent="18">
+      <Item class="Script" referent="19">
         <Properties>
           <string name="Name">Main</string>
           <token name="RunContext">0</token>
@@ -5836,6 +5921,7 @@ local BossService = require(Server.BossService)
 local TrainingService = require(Server.TrainingService)
 local TreadmillService = require(Server.TreadmillService)
 local LeaderboardService = require(Server.LeaderboardService)
+local ToolService = require(Server.ToolService)
 
 local services = {
 	Data = DataService,
@@ -5848,6 +5934,7 @@ local services = {
 	Training = TrainingService,
 	Treadmill = TreadmillService,
 	Leaderboard = LeaderboardService,
+	Tools = ToolService,
 }
 
 services.MapRefs = MapBuilder.Build()
@@ -5856,6 +5943,7 @@ PlotService.Init(services)
 TreeService.Init(services)
 BossService.Init(services)
 GameService.Init(services)
+ToolService.Init(services)
 TrainingService.Init(services)
 TreadmillService.Init(services)
 LeaderboardService.Init(services)
@@ -5890,6 +5978,7 @@ local function onCharacter(player, character)
 	task.wait(0.1)
 	PlotService.TeleportHome(player)
 	GameService.GiveAxe(player)
+	ToolService.Sync(player) -- ovos e pets da mochila (a mochila é recriada ao renascer)
 	if humanoid then
 		humanoid.Died:Connect(function()
 			FruitService.Drop(player)
@@ -5981,7 +6070,7 @@ end)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="19">
+      <Item class="ModuleScript" referent="20">
         <Properties>
           <string name="Name">MapBuilder</string>
           <string name="Source"><![CDATA[--!nocheck
@@ -7212,7 +7301,7 @@ return MapBuilder
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="20">
+      <Item class="ModuleScript" referent="21">
         <Properties>
           <string name="Name">PlotService</string>
           <string name="Source"><![CDATA[--!nocheck
@@ -9051,6 +9140,39 @@ function PlotService.RefreshNests(player)
 	end
 end
 
+-- jogador dentro do próprio cercado (piso dos pets + faixa das chocadeiras)
+function PlotService.InPen(player)
+	local plot = playerPlot[player]
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	local f = plot and plot.penFloor
+	if not root or not f then
+		return false
+	end
+	local o = f.CFrame:PointToObjectSpace(root.Position)
+	local hx, hz = f.Size.X / 2 + 2, f.Size.Z / 2
+	return math.abs(o.X) <= hx and o.Z >= -hz - 14 and o.Z <= hz + 2 and math.abs(o.Y) < 20
+end
+
+-- chocadeira liberada e vazia mais perto do jogador (até maxDist)
+function PlotService.NearestIncubator(player, maxDist)
+	local plot = playerPlot[player]
+	local data = S.Data.Get(player)
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	if not plot or not data or not root or not plot.incubators then
+		return nil
+	end
+	local best, bestD = nil, maxDist or 14
+	for slot, inc in pairs(plot.incubators) do
+		if slot <= unlockedSlots(data) and not incubatorEntry(data, slot) then
+			local d = (inc.egg.Position - root.Position).Magnitude
+			if d < bestD then
+				best, bestD = slot, d
+			end
+		end
+	end
+	return best
+end
+
 function PlotService.IncubatorPosition(player, slot)
 	local plot = playerPlot[player]
 	local inc = plot and plot.incubators and plot.incubators[tonumber(slot) or 0]
@@ -9183,7 +9305,244 @@ return PlotService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="21">
+      <Item class="ModuleScript" referent="22">
+        <Properties>
+          <string name="Name">ToolService</string>
+          <string name="Source"><![CDATA[-- Itens da mochila (Backpack): cada ovo recolhido e cada pet fora do cercado vira uma
+-- Tool que o jogador segura na mão.
+--   Ovo na mão: clicar perto de uma chocadeira livre (ou usar o botão dela) coloca o ovo.
+--   Pet na mão: clicar dentro do próprio cercado solta o pet lá.
+-- A lista de Tools é refeita a partir dos dados (EggInv e Pets sem p = true) a cada Sync.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared.Config)
+
+local ToolService = {}
+local S
+
+local PET_TOOL_MAX = 40 -- no máximo esse número de pets na mochila (os melhores primeiro)
+
+local function modules()
+	local okE, EggModels = pcall(require, Shared:FindFirstChild("EggModels"))
+	local okP, PetModels = pcall(require, Shared:FindFirstChild("PetModels"))
+	return okE and EggModels or nil, okP and PetModels or nil
+end
+
+-- Tool com uma Handle invisível no centro do modelo (tudo soldado nela)
+local function makeTool(name, model, height)
+	local tool = Instance.new("Tool")
+	tool.Name = name
+	tool.CanBeDropped = false
+	tool.RequiresHandle = true
+	local handle = Instance.new("Part")
+	handle.Name = "Handle"
+	handle.Size = Vector3.new(1, 1, 1)
+	handle.Transparency = 1
+	handle.CanCollide = false
+	handle.CanQuery = false
+	handle.CanTouch = false
+	handle.Massless = true
+	if model then
+		pcall(function()
+			local _, size = model:GetBoundingBox()
+			if size.Y > 0 then
+				model:ScaleTo(model:GetScale() * height / size.Y)
+			end
+		end)
+		local cf = model:GetBoundingBox()
+		handle.CFrame = cf
+		for _, d in ipairs(model:GetDescendants()) do
+			if d:IsA("BasePart") then
+				d.Anchored = false
+				d.CanCollide = false
+				d.CanQuery = false
+				d.CanTouch = false
+				d.Massless = true
+				local w = Instance.new("WeldConstraint")
+				w.Part0 = handle
+				w.Part1 = d
+				w.Parent = d
+			elseif d:IsA("ProximityPrompt") or d:IsA("BillboardGui") then
+				d:Destroy()
+			end
+		end
+		model.Parent = tool
+	end
+	handle.Parent = tool
+	-- segura na frente do corpo, um pouco acima da mão
+	tool.Grip = CFrame.new(0, -height * 0.35, 0.4)
+	return tool
+end
+
+local function eggTool(player, entry)
+	local EggModels = modules()
+	local egg = Config.Eggs[entry.egg]
+	local name = ("🥚 %s Lv %d"):format(egg and egg.name or "Ovo", entry.level or 1)
+	local model
+	if EggModels then
+		local ok, m = pcall(EggModels.Build, entry.egg, { scale = 0.7, level = entry.level })
+		model = ok and m or nil
+	end
+	local tool = makeTool(name, model, 2.1)
+	tool.ToolTip = "Clique perto de uma chocadeira para chocar"
+	tool:SetAttribute("InvTag", "E:" .. entry.id)
+	tool:SetAttribute("EggId", entry.id)
+	tool.Equipped:Connect(function()
+		player:SetAttribute("HoldingEgg", name)
+	end)
+	tool.Unequipped:Connect(function()
+		if player:GetAttribute("HoldingEgg") == name then
+			player:SetAttribute("HoldingEgg", nil)
+		end
+	end)
+	tool.Activated:Connect(function()
+		local slot = S.Plot.NearestIncubator and S.Plot.NearestIncubator(player, 14)
+		if slot then
+			S.Game.RunAction(player, "PlaceEgg", slot, entry.id)
+		else
+			S.Game.Notify(player, "🥚 Leve o ovo até uma chocadeira livre do seu cercado!", Color3.fromRGB(255, 220, 120))
+		end
+	end)
+	return tool
+end
+
+local function petTool(player, pet)
+	local _, PetModels = modules()
+	local def = Config.Pets[pet.k]
+	local name = "🐾 " .. ((Config.PetDisplayName and def and Config.PetDisplayName(pet, def)) or (def and def.name) or "Pet")
+	local model
+	if PetModels and def then
+		local ok, m = pcall(PetModels.Build, def, { golden = pet.golden, mutation = pet.m, size = pet.s })
+		model = ok and m or nil
+	end
+	local tool = makeTool(name, model, 2.4)
+	tool.ToolTip = "Clique dentro do seu cercado para soltar o pet"
+	tool:SetAttribute("InvTag", "P:" .. tostring(pet.u))
+	tool:SetAttribute("PetUid", pet.u)
+	tool.Equipped:Connect(function()
+		player:SetAttribute("HoldingPet", name)
+	end)
+	tool.Unequipped:Connect(function()
+		if player:GetAttribute("HoldingPet") == name then
+			player:SetAttribute("HoldingPet", nil)
+		end
+	end)
+	tool.Activated:Connect(function()
+		S.Game.RunAction(player, "PlacePet", pet.u)
+	end)
+	return tool
+end
+
+local function containers(player)
+	local list = {}
+	local backpack = player:FindFirstChildOfClass("Backpack")
+	if backpack then
+		table.insert(list, backpack)
+	end
+	if player.Character then
+		table.insert(list, player.Character)
+	end
+	return list, backpack
+end
+
+-- Ferramenta com a etiqueta (na mochila ou na mão)
+function ToolService.Find(player, tag)
+	for _, c in ipairs((containers(player))) do
+		for _, t in ipairs(c:GetChildren()) do
+			if t:IsA("Tool") and t:GetAttribute("InvTag") == tag then
+				return t
+			end
+		end
+	end
+	return nil
+end
+
+-- Tool que está na mão agora (nil se nenhuma)
+function ToolService.Equipped(player)
+	return player.Character and player.Character:FindFirstChildOfClass("Tool") or nil
+end
+
+function ToolService.Equip(player, tag)
+	local tool = ToolService.Find(player, tag)
+	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if tool and humanoid and humanoid.Health > 0 then
+		humanoid:EquipTool(tool)
+		return true
+	end
+	return false
+end
+
+function ToolService.Sync(player, data)
+	data = data or (S and S.Data.Get(player))
+	if not data then
+		return
+	end
+	local list, backpack = containers(player)
+	if not backpack then
+		return
+	end
+	local want = {}
+	for _, e in ipairs(data.EggInv or {}) do
+		if Config.Eggs[e.egg] then
+			want["E:" .. e.id] = { kind = "egg", entry = e }
+		end
+	end
+	local loose = {}
+	for _, pet in ipairs(data.Pets or {}) do
+		if pet.p ~= true and Config.Pets[pet.k] then
+			table.insert(loose, pet)
+		end
+	end
+	table.sort(loose, function(a, b)
+		local ca = S.Game.PetCPS and S.Game.PetCPS(data, a) or 0
+		local cb = S.Game.PetCPS and S.Game.PetCPS(data, b) or 0
+		if ca ~= cb then
+			return ca > cb
+		end
+		return a.u > b.u
+	end)
+	for i = 1, math.min(#loose, PET_TOOL_MAX) do
+		want["P:" .. tostring(loose[i].u)] = { kind = "pet", pet = loose[i] }
+	end
+	local have = {}
+	for _, c in ipairs(list) do
+		for _, t in ipairs(c:GetChildren()) do
+			local tag = t:IsA("Tool") and t:GetAttribute("InvTag")
+			if tag then
+				if want[tag] and not have[tag] then
+					have[tag] = true
+				else
+					t:Destroy()
+				end
+			end
+		end
+	end
+	for tag, spec in pairs(want) do
+		if not have[tag] then
+			local ok, tool = pcall(spec.kind == "egg" and eggTool or petTool, player, spec.entry or spec.pet)
+			if ok and tool then
+				tool.Parent = backpack
+			else
+				warn("[ToolService]", tool)
+			end
+		end
+	end
+	if not player.Character or not player.Character:FindFirstChildOfClass("Tool") then
+		player:SetAttribute("HoldingEgg", nil)
+		player:SetAttribute("HoldingPet", nil)
+	end
+end
+
+function ToolService.Init(services)
+	S = services
+end
+
+return ToolService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="23">
         <Properties>
           <string name="Name">TrainingService</string>
           <string name="Source"><![CDATA[--!nocheck
@@ -9329,7 +9688,7 @@ return TrainingService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="22">
+      <Item class="ModuleScript" referent="24">
         <Properties>
           <string name="Name">TreadmillService</string>
           <string name="Source"><![CDATA[--!nocheck
@@ -9476,7 +9835,7 @@ return TreadmillService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="23">
+      <Item class="ModuleScript" referent="25">
         <Properties>
           <string name="Name">TreeService</string>
           <string name="Source"><![CDATA[--!nocheck
@@ -9487,6 +9846,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
+local CustomMeshes = require(Shared.CustomMeshes)
+local TREE_MESH_NAMES = { "arvore_fase1_floresta", "arvore_fase2_neve", "arvore_fase3_vulcao", "arvore_fase4_cosmica" }
 local Format = require(Shared.Format)
 local Remotes = require(Shared.Remotes)
 
@@ -9636,6 +9997,30 @@ local function buildTree(zoneIndex, position, rng)
 	model.PrimaryPart = trunk
 	model.WorldPivot = base
 	homePivot[model] = base
+
+	-- modelo importado (ReplicatedStorage.TreeMeshes) no lugar do feito por código:
+	-- as peças daqui ficam invisíveis (o tronco continua colidindo e segurando a barra de vida)
+	local custom = CustomMeshes.Get("TreeMeshes", { TREE_MESH_NAMES[zoneIndex] or "", "arvore_z" .. zoneIndex }, canopyTop, false)
+	if custom then
+		for _, d in ipairs(model:GetDescendants()) do
+			if d:IsA("BasePart") then
+				d.Transparency = 1
+				if d ~= trunk then
+					d.CanCollide = false
+				end
+			end
+		end
+		for _, d in ipairs(custom:GetDescendants()) do
+			if d:IsA("BasePart") then
+				d.Anchored = true
+				d.CanCollide = d.Name ~= "Root"
+			end
+		end
+		local _, size = custom:GetBoundingBox()
+		custom:PivotTo(base * CFrame.new(0, size.Y / 2, 0))
+		custom.Name = "CustomMesh"
+		custom.Parent = model
+	end
 
 	-- barra de vida
 	local gui = Instance.new("BillboardGui")
@@ -10047,19 +10432,19 @@ return TreeService
       </Item>
     </Item>
   </Item>
-  <Item class="StarterPlayer" referent="24">
+  <Item class="StarterPlayer" referent="26">
     <Properties>
       <string name="Name">StarterPlayer</string>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="25">
+    <Item class="StarterPlayerScripts" referent="27">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="26">
+      <Item class="Folder" referent="28">
         <Properties>
           <string name="Name">Client</string>
         </Properties>
-        <Item class="ModuleScript" referent="27">
+        <Item class="ModuleScript" referent="29">
           <Properties>
             <string name="Name">AnimationController</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -10245,7 +10630,7 @@ local function stepCharacter(character, dt, isLocal, now)
 		return
 	end
 	local owner = Players:GetPlayerFromCharacter(character)
-	local carrying = owner and (owner:GetAttribute("Carrying") ~= nil or owner:GetAttribute("HoldingEgg") ~= nil)
+	local carrying = owner and owner:GetAttribute("Carrying") ~= nil
 	local target = carrying and 1 or 0
 	rig.carryW += (target - rig.carryW) * math.min(1, dt * 9)
 	if math.abs(target - rig.carryW) < 0.002 then
@@ -10423,7 +10808,7 @@ return AnimationController
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="28">
+        <Item class="ModuleScript" referent="30">
           <Properties>
             <string name="Name">AxeController</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -10632,7 +11017,7 @@ return AxeController
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="29">
+        <Item class="ModuleScript" referent="31">
           <Properties>
             <string name="Name">BossClient</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -10841,7 +11226,7 @@ return BossClient
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="30">
+        <Item class="ModuleScript" referent="32">
           <Properties>
             <string name="Name">Effects</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -11272,7 +11657,7 @@ return Effects
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="31">
+        <Item class="ModuleScript" referent="33">
           <Properties>
             <string name="Name">Jumpscare</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -11746,7 +12131,7 @@ return Jumpscare
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="32">
+        <Item class="LocalScript" referent="34">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -11768,7 +12153,7 @@ local AnimationController = require(Client.AnimationController)
 
 UI.Init()
 AnimationController.Init()
-PetFollow.Init()
+-- PetFollow desativado: os pets ficam só no cercado
 AxeController.Init()
 BossClient.Init()
 Jumpscare.Init()
@@ -11805,7 +12190,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="33">
+        <Item class="ModuleScript" referent="35">
           <Properties>
             <string name="Name">PetFollow</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -12017,7 +12402,7 @@ return PetFollow
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="34">
+        <Item class="ModuleScript" referent="36">
           <Properties>
             <string name="Name">TreeFx</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -12496,7 +12881,7 @@ return TreeFx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="35">
+        <Item class="ModuleScript" referent="37">
           <Properties>
             <string name="Name">UI</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -13837,10 +14222,8 @@ local function buildPets()
 			if newMode then
 				local following = isFollowing(pet.u)
 				local farming = inPen[tostring(pet.u)] == true
-				local subtitle = "Fora do cercado"
-				if following then
-					subtitle = "👣 +" .. income -- quem segue também rende
-				elseif farming then
+				local subtitle = "🎒 Na mochila"
+				if farming then
 					subtitle = "🏡 +" .. income
 				end
 				local card = petCard(panel.grid, def, i, {
@@ -13857,8 +14240,8 @@ local function buildPets()
 				end)
 				local follow = button({
 					Name = "Follow",
-					Text = following and "Seguindo ✔" or "Seguir",
-					Color = following and GOLD or BLUE,
+					Text = farming and "Tirar 🎒" or "Segurar ✋",
+					Color = farming and ORANGE or BLUE,
 					Radius = 10,
 					BorderThickness = 2.5,
 					StrokeThickness = 2.5,
@@ -13871,10 +14254,11 @@ local function buildPets()
 				follow.MouseButton1Click:Connect(function()
 					if deleteMode then
 						action("DeletePet", pet.u)
-					elseif following then
-						action("FollowPet", "") -- toca de novo: para de seguir
+					elseif farming then
+						action("RemovePet", pet.u) -- volta para a mochila
 					else
-						action("FollowPet", pet.u)
+						action("HoldPet", pet.u) -- na mão: leve até o cercado e clique
+						UI.Close()
 					end
 				end)
 			else
@@ -13918,7 +14302,7 @@ local function createPets()
 		action("EquipBest")
 	end)
 	panel.bestButton = best
-	panel.hint = label({ Size = UDim2.fromOffset(170, 40), Position = UDim2.new(1, -164, 0, 3), AnchorPoint = Vector2.new(1, 0), Text = "1 pet segue você, os outros farmam no cercado", TextColor3 = Color3.fromRGB(200, 225, 255), StrokeThickness = 2, Visible = false, Parent = panel.body })
+	panel.hint = label({ Size = UDim2.fromOffset(170, 40), Position = UDim2.new(1, -164, 0, 3), AnchorPoint = Vector2.new(1, 0), Text = "Segure o pet e clique dentro do cercado para soltar", TextColor3 = Color3.fromRGB(200, 225, 255), StrokeThickness = 2, Visible = false, Parent = panel.body })
 	local del = button({ Text = "Liberar", Icon = "🗑", Color = GRAY, Size = UDim2.fromOffset(152, 46), Position = UDim2.new(1, 0, 0, 0), AnchorPoint = Vector2.new(1, 0), Parent = panel.body })
 	del.MouseButton1Click:Connect(function()
 		deleteMode = not deleteMode
@@ -14975,8 +15359,9 @@ local function createHud()
 	local pen = new("Frame", {
 		Name = "PenCard",
 		Size = UDim2.fromOffset(340, 236),
-		Position = UDim2.new(1, -16, 1, -16),
-		AnchorPoint = Vector2.new(1, 1),
+		-- à esquerda da coluna de botões da direita (96 de largura + margens), no meio da altura
+		Position = UDim2.new(1, -124, 0.5, 0),
+		AnchorPoint = Vector2.new(1, 0.5),
 		BackgroundColor3 = Color3.new(1, 1, 1),
 		Visible = false,
 		Parent = gui,
@@ -15543,9 +15928,13 @@ local function refreshBanner()
 	local eggReady = data and not newEggs and type(data.Growth) == "number" and type(data.EggRequired) == "number" and data.Growth >= data.EggRequired
 	local text, color, sub
 	local holdingEgg = player:GetAttribute("HoldingEgg")
+	local holdingPet = player:GetAttribute("HoldingPet")
 	if holdingEgg then
-		text, color = "LEVE O OVO ATÉ UMA CHOCADEIRA", Color3.fromRGB(255, 220, 120)
-		sub = "🥚 " .. tostring(holdingEgg)
+		text, color = "LEVE O OVO ATÉ UMA CHOCADEIRA E CLIQUE", Color3.fromRGB(255, 220, 120)
+		sub = tostring(holdingEgg)
+	elseif holdingPet then
+		text, color = "ENTRE NO CERCADO E CLIQUE PARA SOLTAR", Color3.fromRGB(150, 255, 120)
+		sub = tostring(holdingPet)
 	elseif newEggs and not carrying and anyIncubatorReady() then
 		text, color = "OVO PRONTO NO CERCADO!", Color3.fromRGB(150, 255, 120)
 	elseif newEggs and not carrying and inBase and #eggInv() > 0 and freeIncubators() > 0 then
@@ -15773,6 +16162,7 @@ function UI.Init()
 	player:GetAttributeChangedSignal("CPS"):Connect(refreshCoins)
 	player:GetAttributeChangedSignal("Carrying"):Connect(refreshBanner)
 	player:GetAttributeChangedSignal("HoldingEgg"):Connect(refreshBanner)
+	player:GetAttributeChangedSignal("HoldingPet"):Connect(refreshBanner)
 	player:GetAttributeChangedSignal("ChasedBy"):Connect(refreshBanner)
 	refreshCoins()
 	refreshStrength()
@@ -15923,7 +16313,7 @@ return UI
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="36">
+        <Item class="ModuleScript" referent="38">
           <Properties>
             <string name="Name">Widgets</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -16444,7 +16834,7 @@ return Widgets
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="37">
+        <Item class="ModuleScript" referent="39">
           <Properties>
             <string name="Name">ZoneWalls</string>
             <string name="Source"><![CDATA[--!nocheck

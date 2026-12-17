@@ -18,6 +18,7 @@ local BossService = require(Server.BossService)
 local TrainingService = require(Server.TrainingService)
 local TreadmillService = require(Server.TreadmillService)
 local LeaderboardService = require(Server.LeaderboardService)
+local ToolService = require(Server.ToolService)
 
 local services = {
 	Data = DataService,
@@ -30,6 +31,7 @@ local services = {
 	Training = TrainingService,
 	Treadmill = TreadmillService,
 	Leaderboard = LeaderboardService,
+	Tools = ToolService,
 }
 
 services.MapRefs = MapBuilder.Build()
@@ -38,6 +40,7 @@ PlotService.Init(services)
 TreeService.Init(services)
 BossService.Init(services)
 GameService.Init(services)
+ToolService.Init(services)
 TrainingService.Init(services)
 TreadmillService.Init(services)
 LeaderboardService.Init(services)
@@ -72,6 +75,7 @@ local function onCharacter(player, character)
 	task.wait(0.1)
 	PlotService.TeleportHome(player)
 	GameService.GiveAxe(player)
+	ToolService.Sync(player) -- ovos e pets da mochila (a mochila é recriada ao renascer)
 	if humanoid then
 		humanoid.Died:Connect(function()
 			FruitService.Drop(player)

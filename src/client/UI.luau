@@ -1336,10 +1336,8 @@ local function buildPets()
 			if newMode then
 				local following = isFollowing(pet.u)
 				local farming = inPen[tostring(pet.u)] == true
-				local subtitle = "Fora do cercado"
-				if following then
-					subtitle = "👣 +" .. income -- quem segue também rende
-				elseif farming then
+				local subtitle = "🎒 Na mochila"
+				if farming then
 					subtitle = "🏡 +" .. income
 				end
 				local card = petCard(panel.grid, def, i, {
@@ -1356,8 +1354,8 @@ local function buildPets()
 				end)
 				local follow = button({
 					Name = "Follow",
-					Text = following and "Seguindo ✔" or "Seguir",
-					Color = following and GOLD or BLUE,
+					Text = farming and "Tirar 🎒" or "Segurar ✋",
+					Color = farming and ORANGE or BLUE,
 					Radius = 10,
 					BorderThickness = 2.5,
 					StrokeThickness = 2.5,
@@ -1370,10 +1368,11 @@ local function buildPets()
 				follow.MouseButton1Click:Connect(function()
 					if deleteMode then
 						action("DeletePet", pet.u)
-					elseif following then
-						action("FollowPet", "") -- toca de novo: para de seguir
+					elseif farming then
+						action("RemovePet", pet.u) -- volta para a mochila
 					else
-						action("FollowPet", pet.u)
+						action("HoldPet", pet.u) -- na mão: leve até o cercado e clique
+						UI.Close()
 					end
 				end)
 			else
@@ -1417,7 +1416,7 @@ local function createPets()
 		action("EquipBest")
 	end)
 	panel.bestButton = best
-	panel.hint = label({ Size = UDim2.fromOffset(170, 40), Position = UDim2.new(1, -164, 0, 3), AnchorPoint = Vector2.new(1, 0), Text = "1 pet segue você, os outros farmam no cercado", TextColor3 = Color3.fromRGB(200, 225, 255), StrokeThickness = 2, Visible = false, Parent = panel.body })
+	panel.hint = label({ Size = UDim2.fromOffset(170, 40), Position = UDim2.new(1, -164, 0, 3), AnchorPoint = Vector2.new(1, 0), Text = "Segure o pet e clique dentro do cercado para soltar", TextColor3 = Color3.fromRGB(200, 225, 255), StrokeThickness = 2, Visible = false, Parent = panel.body })
 	local del = button({ Text = "Liberar", Icon = "🗑", Color = GRAY, Size = UDim2.fromOffset(152, 46), Position = UDim2.new(1, 0, 0, 0), AnchorPoint = Vector2.new(1, 0), Parent = panel.body })
 	del.MouseButton1Click:Connect(function()
 		deleteMode = not deleteMode
@@ -2474,8 +2473,9 @@ local function createHud()
 	local pen = new("Frame", {
 		Name = "PenCard",
 		Size = UDim2.fromOffset(340, 236),
-		Position = UDim2.new(1, -16, 1, -16),
-		AnchorPoint = Vector2.new(1, 1),
+		-- à esquerda da coluna de botões da direita (96 de largura + margens), no meio da altura
+		Position = UDim2.new(1, -124, 0.5, 0),
+		AnchorPoint = Vector2.new(1, 0.5),
 		BackgroundColor3 = Color3.new(1, 1, 1),
 		Visible = false,
 		Parent = gui,
@@ -3042,9 +3042,13 @@ local function refreshBanner()
 	local eggReady = data and not newEggs and type(data.Growth) == "number" and type(data.EggRequired) == "number" and data.Growth >= data.EggRequired
 	local text, color, sub
 	local holdingEgg = player:GetAttribute("HoldingEgg")
+	local holdingPet = player:GetAttribute("HoldingPet")
 	if holdingEgg then
-		text, color = "LEVE O OVO ATÉ UMA CHOCADEIRA", Color3.fromRGB(255, 220, 120)
-		sub = "🥚 " .. tostring(holdingEgg)
+		text, color = "LEVE O OVO ATÉ UMA CHOCADEIRA E CLIQUE", Color3.fromRGB(255, 220, 120)
+		sub = tostring(holdingEgg)
+	elseif holdingPet then
+		text, color = "ENTRE NO CERCADO E CLIQUE PARA SOLTAR", Color3.fromRGB(150, 255, 120)
+		sub = tostring(holdingPet)
 	elseif newEggs and not carrying and anyIncubatorReady() then
 		text, color = "OVO PRONTO NO CERCADO!", Color3.fromRGB(150, 255, 120)
 	elseif newEggs and not carrying and inBase and #eggInv() > 0 and freeIncubators() > 0 then
@@ -3272,6 +3276,7 @@ function UI.Init()
 	player:GetAttributeChangedSignal("CPS"):Connect(refreshCoins)
 	player:GetAttributeChangedSignal("Carrying"):Connect(refreshBanner)
 	player:GetAttributeChangedSignal("HoldingEgg"):Connect(refreshBanner)
+	player:GetAttributeChangedSignal("HoldingPet"):Connect(refreshBanner)
 	player:GetAttributeChangedSignal("ChasedBy"):Connect(refreshBanner)
 	refreshCoins()
 	refreshStrength()

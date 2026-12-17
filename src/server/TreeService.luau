@@ -6,6 +6,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
+local CustomMeshes = require(Shared.CustomMeshes)
+local TREE_MESH_NAMES = { "arvore_fase1_floresta", "arvore_fase2_neve", "arvore_fase3_vulcao", "arvore_fase4_cosmica" }
 local Format = require(Shared.Format)
 local Remotes = require(Shared.Remotes)
 
@@ -155,6 +157,30 @@ local function buildTree(zoneIndex, position, rng)
 	model.PrimaryPart = trunk
 	model.WorldPivot = base
 	homePivot[model] = base
+
+	-- modelo importado (ReplicatedStorage.TreeMeshes) no lugar do feito por código:
+	-- as peças daqui ficam invisíveis (o tronco continua colidindo e segurando a barra de vida)
+	local custom = CustomMeshes.Get("TreeMeshes", { TREE_MESH_NAMES[zoneIndex] or "", "arvore_z" .. zoneIndex }, canopyTop, false)
+	if custom then
+		for _, d in ipairs(model:GetDescendants()) do
+			if d:IsA("BasePart") then
+				d.Transparency = 1
+				if d ~= trunk then
+					d.CanCollide = false
+				end
+			end
+		end
+		for _, d in ipairs(custom:GetDescendants()) do
+			if d:IsA("BasePart") then
+				d.Anchored = true
+				d.CanCollide = d.Name ~= "Root"
+			end
+		end
+		local _, size = custom:GetBoundingBox()
+		custom:PivotTo(base * CFrame.new(0, size.Y / 2, 0))
+		custom.Name = "CustomMesh"
+		custom.Parent = model
+	end
 
 	-- barra de vida
 	local gui = Instance.new("BillboardGui")
