@@ -8423,33 +8423,47 @@ local function showTrainCard(mode)
 end
 
 -- Tronco de treino do jogador: Model em workspace.Plots com TrainingStump == true e Owner == UserId.
-local trainStump = nil
-local lastStumpSearch = 0
 local function isMine(inst)
 	local owner = inst:GetAttribute("Owner")
 	return owner == player.UserId or owner == tostring(player.UserId)
 end
 
-local function findTrainStump()
-	if trainStump and trainStump:IsDescendantOf(Workspace) and isMine(trainStump) then
-		return trainStump
-	end
-	trainStump = nil
-	if os.clock() - lastStumpSearch < 1.5 then
-		return nil
-	end
-	lastStumpSearch = os.clock()
-	local folder = Workspace:FindFirstChild("Plots")
-	if not folder then
-		return nil
-	end
-	for _, d in ipairs(folder:GetDescendants()) do
-		if d:IsA("Model") and d:GetAttribute("TrainingStump") == true and isMine(d) then
-			trainStump = d
-			return d
+-- Procura (com cache) um Model meu em workspace.Plots marcado com o atributo `attr` = true.
+local function mineFinder(attr)
+	local cached, lastSearch = nil, 0
+	return function()
+		if cached and cached:IsDescendantOf(Workspace) and cached:GetAttribute(attr) == true and isMine(cached) then
+			return cached
 		end
+		cached = nil
+		if os.clock() - lastSearch < 1.5 then
+			return nil
+		end
+		lastSearch = os.clock()
+		local folder = Workspace:FindFirstChild("Plots")
+		if not folder then
+			return nil
+		end
+		for _, d in ipairs(folder:GetDescendants()) do
+			if d:IsA("Model") and d:GetAttribute(attr) == true and isMine(d) then
+				cached = d
+				return d
+			end
+		end
+		return nil
 	end
-	return nil
+end
+local findTrainStump = mineFinder("TrainingStump")
+local findTreadmill = mineFinder("Treadmill")
+
+-- Perto da esteira: dentro do retângulo da esteira (Belt) com uma folga.
+local function nearTreadmill(treadmill, pos, margin)
+	local belt = treadmill:FindFirstChild("Belt", true)
+	if belt and belt:IsA("BasePart") then
+		local o = belt.CFrame:PointToObjectSpace(pos)
+		return math.abs(o.X) <= belt.Size.X / 2 + margin and math.abs(o.Z) <= belt.Size.Z / 2 + margin and math.abs(o.Y) < 12
+	end
+	return (treadmill:GetPivot().Position - pos).Magnitude <= 10 + margin
 end
 
 -- Terreno (filho direto de workspace.Plots) que contém o tronco
@@ -8481,7 +8495,14 @@ local function refreshBanner()
 		sub = ("🍎 %s  (+%s)"):format(name or carrying, value or "?")
 	else
 		local zoneIndex, req = nextLockedZone()
-		if zoneIndex and inBase then
+		local trainSt, treadSt = trackState(TRACKS.train), trackState(TRACKS.tread)
+		if inBase and trainSt.ready and not trainSt.maxed then
+			text, color = "MELHORE SEU TREINO DE GRAÇA!", Color3.fromRGB(120, 255, 100)
+			sub = "Vá até a placa do tronco e toque em Melhorar ⬆️"
+		elseif inBase and treadSt.ready and not treadSt.maxed then
+			text, color = "MELHORE SUA ESTEIRA DE GRAÇA!", Color3.fromRGB(120, 255, 100)
+			sub = "Vá até a placa da esteira e toque em Melhorar ⬆️"
+		elseif zoneIndex and inBase then
 			text, color = "TREINE SUA FORÇA NO TRONCO!", Color3.fromRGB(255, 175, 60)
 			sub = ("💪 %s / %s para liberar %s"):format(Format.Short(getStrength()), Format.Short(req), Config.Zones[zoneIndex].name)
 		else
@@ -8511,6 +8532,7 @@ function UI.Update(newData)
 	refs.stats.Text = ("%s  •  ⚔ %s  •  x%s"):format(Config.Axes[data.Axe].name, Format.Short(data.Damage), tostring(data.Mult))
 	refreshCoins()
 	refreshStrength()
+	refreshSpeed()
 	refreshTrainCard()
 	refreshBanner()
 	if currentPanel and panels[currentPanel] then
@@ -8574,7 +8596,6 @@ function UI.Init()
 		elseif currentPanel == "Rebirth" then
 			buildRebirth()
 		end
-		refreshTrainCard()
 	end)
 	player:GetAttributeChangedSignal("Strength"):Connect(function()
 		refreshStrength()
@@ -8586,25 +8607,48 @@ function UI.Init()
 			buildShop()
 		end
 	end)
-	player:GetAttributeChangedSignal("TrainLevel"):Connect(function()
+	-- níveis e progresso do treino/esteira (atributos novos; podem não existir em servidores antigos)
+	local function onTrackChanged(levelChanged)
 		refreshStrength()
+		refreshSpeed()
 		refreshTrainCard()
-		if currentPanel == "Shop" and shopTab == "Train" then
+		refreshBanner()
+		if levelChanged and currentPanel == "Shop" and shopTab == "Train" then
 			buildShop()
 		end
-	end)
+	end
+	for _, key in ipairs({ "TrainLevel", "TreadLevel", "TrainNeed", "TreadNeed" }) do
+		player:GetAttributeChangedSignal(key):Connect(function()
+			onTrackChanged(true)
+		end)
+	end
+	for _, key in ipairs({ "TrainProgress", "TreadProgress" }) do
+		player:GetAttributeChangedSignal(key):Connect(function()
+			onTrackChanged(false)
+		end)
+	end
+	for _, key in ipairs({ "Speed", "WalkBase" }) do
+		player:GetAttributeChangedSignal(key):Connect(function()
+			refreshSpeed()
+			refreshTrainCard()
+			if key == "WalkBase" and currentPanel == "Shop" and shopTab == "Zones" then
+				buildShop()
+			end
+		end)
+	end
 	player:GetAttributeChangedSignal("CPS"):Connect(refreshCoins)
 	player:GetAttributeChangedSignal("Carrying"):Connect(refreshBanner)
 	player:GetAttributeChangedSignal("ChasedBy"):Connect(refreshBanner)
 	refreshCoins()
 	refreshStrength()
+	refreshSpeed()
 	refreshBanner()
 
 	-- perto do tronco de treino? dentro do terreno? (a cada 0,25 s)
 	task.spawn(function()
 		local range = (Config.Training and Config.Training.range) or 14
 		while gui.Parent do
-			local near, base = false, false
+			local near, nearTread, base = false, false, false
 			local character = player.Character
 			local root = character and character:FindFirstChild("HumanoidRootPart")
 			if root then
@@ -8613,6 +8657,8 @@ function UI.Init()
 					local pivot = stump:GetPivot().Position
 					near = (root.Position - pivot).Magnitude <= range + 2
 				end
+				local treadmill = findTreadmill()
+				nearTread = player:GetAttribute("OnTreadmill") == true or (treadmill ~= nil and nearTreadmill(treadmill, root.Position, 6))
 				local plot = (stump and stumpPlot(stump)) or findHomePlot()
 				local pad = plot and plotPad(plot)
 				if pad then
@@ -8620,7 +8666,17 @@ function UI.Init()
 					base = math.abs(offset.X) <= pad.Size.X / 2 + 4 and math.abs(offset.Z) <= pad.Size.Z / 2 + 4 and math.abs(offset.Y) < 30
 				end
 			end
-			showTrainCard(near and data ~= nil)
+			local mode = nil
+			if data ~= nil then
+				if player:GetAttribute("OnTreadmill") == true then
+					mode = "tread"
+				elseif near then
+					mode = "train"
+				elseif nearTread then
+					mode = "tread"
+				end
+			end
+			showTrainCard(mode)
 			if base ~= inBase then
 				inBase = base
 				refreshBanner()
