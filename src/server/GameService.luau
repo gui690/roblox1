@@ -454,6 +454,7 @@ local function updateEquippedAttribute(player, data)
 	local follower = petByUid(data, data.Following)
 	player:SetAttribute("Following", follower and tostring(follower.u) or "")
 	player:SetAttribute("FollowingKey", follower and follower.k or "")
+	player:SetAttribute("FollowingGolden", follower ~= nil and follower.golden == true)
 end
 
 -- [i] = true/false para cada zona (lista de teleporte do cliente)
@@ -1289,21 +1290,23 @@ function GameService.DailyInfo(data)
 	local today = dayNumber()
 	local last = data.DailyLast or 0
 	local canClaim = today > last
+	-- "day" = dia do PRÓXIMO resgate (dias < day já resgatados na sequência)
 	local day = data.DailyDay or 1
+	local claimedDay = nil
 	if canClaim then
 		-- perdeu mais de 1 dia: volta ao dia 1
 		if last > 0 and today - last > 1 then
 			day = 1
 		end
 	else
-		-- já resgatou hoje: "day" é o dia resgatado
-		day = (day - 2) % #Config.Daily + 1
+		claimedDay = (day - 2) % #Config.Daily + 1 -- dia resgatado hoje
 	end
 	local nextIn = canClaim and 0 or math.max(0, (today + 1) * 86400 - os.time())
 	return {
 		day = day,
 		canClaim = canClaim,
 		nextIn = nextIn,
+		claimedDay = claimedDay,
 		rewards = Config.Daily,
 	}
 end

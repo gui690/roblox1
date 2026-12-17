@@ -17,6 +17,7 @@ local GameService = require(Server.GameService)
 local BossService = require(Server.BossService)
 local TrainingService = require(Server.TrainingService)
 local TreadmillService = require(Server.TreadmillService)
+local LeaderboardService = require(Server.LeaderboardService)
 
 local services = {
 	Data = DataService,
@@ -28,6 +29,7 @@ local services = {
 	Boss = BossService,
 	Training = TrainingService,
 	Treadmill = TreadmillService,
+	Leaderboard = LeaderboardService,
 }
 
 services.MapRefs = MapBuilder.Build()
@@ -38,6 +40,7 @@ BossService.Init(services)
 GameService.Init(services)
 TrainingService.Init(services)
 TreadmillService.Init(services)
+LeaderboardService.Init(services)
 
 local function setupLeaderstats(player)
 	local stats = Instance.new("Folder")
@@ -78,10 +81,15 @@ end
 
 local function onPlayerAdded(player)
 	setupLeaderstats(player)
-	local _, saved = DataService.Load(player)
+	local data, saved = DataService.Load(player)
 	if not player.Parent then
 		DataService.Release(player)
 		return
+	end
+	-- 💤 ganho offline (vai no snapshot como OfflinePending; o cliente mostra o popup)
+	local okOffline, errOffline = pcall(GameService.ComputeOffline, player, data)
+	if not okOffline then
+		warn("[Main] ganho offline: " .. tostring(errOffline))
 	end
 	if not PlotService.Assign(player) then
 		warn("[Main] Sem ninhos livres para " .. player.Name)

@@ -1565,6 +1565,11 @@ local function buildDaily()
 	local rewards = dailyRewards()
 	local day = dailyDay()
 	local can = dailyCanClaim()
+	-- ciclo de 7 dias completo hoje: mostra todos marcados
+	local di = dailyInfo()
+	if not can and di and tonumber(di.claimedDay) == #rewards then
+		day = #rewards + 1
+	end
 	for i, r in ipairs(rewards) do
 		local past = i < day
 		local today = i == day
