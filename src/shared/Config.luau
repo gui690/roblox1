@@ -428,15 +428,17 @@ Config.Pen = {
 -- lado da praça (x = ±122, três fileiras indo para o sul), com a entrada virada para ela.
 -- Cada ninho tem 128x128 studs (ninho do ovo, treino, esteira e cercado dos pets).
 Config.PlotPositions = {
-	Vector3.new(-158, 0, 16),
-	Vector3.new(158, 0, 16),
-	Vector3.new(-158, 0, 154),
-	Vector3.new(158, 0, 154),
-	Vector3.new(-158, 0, 292),
-	Vector3.new(158, 0, 292),
+	Vector3.new(-168, 0, -6),
+	Vector3.new(168, 0, -6),
+	Vector3.new(-168, 0, 88),
+	Vector3.new(168, 0, 88),
+	Vector3.new(-47, 0, 256),
+	Vector3.new(47, 0, 256),
 }
-Config.PlotSize = 128 -- largura do terreno
-Config.PlotDepth = 200 -- profundidade (sobra terreno atrás do cercado para ele crescer)
+-- para onde a entrada de cada terreno aponta (nil = para a praça, no eixo X)
+Config.PlotFacings = { nil, nil, nil, nil, Vector3.new(0, 0, -1), Vector3.new(0, 0, -1) }
+Config.PlotSize = 84 -- largura do terreno
+Config.PlotDepth = 220 -- profundidade (sobra terreno atrás do cercado para ele crescer)
 
 -- Comprimento do cercado (para o fundo do terreno) em cada nível do cercado
 Config.PenLengthBase = 30

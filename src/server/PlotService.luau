@@ -5,7 +5,7 @@
 --   FUNDO:  cercado grande dos pets (gramado onde eles passeiam) com as chocadeiras na frente dele;
 --           placa do cercado com prompt para expandir (moedas).
 --
--- Layout local (128 de largura x Config.PlotDepth de fundo; frente fixa em z = -46; o cercado cresce para trás; -Z local = entrada virada para a praça):
+-- Layout local (Config.PlotSize de largura x Config.PlotDepth de fundo; frente fixa em z = -46; o cercado cresce para trás; -Z local = entrada virada para a praça):
 --   entrada em z = -45.5; caminho principal x -3.5..3.5
 --   ninho do ovo em (0, -27)  (pedestal; placa Melhorar em (14, -27); botão Recolher em (-14, -27))
 --   Esteira em (-31, -30), Tronco de Treino em (31, -30)
@@ -36,16 +36,17 @@ local lastTouchFeed = {} -- [Player] = os.clock() (Touched dispara várias vezes
 local trainingStumps = {} -- [Model] = plot
 
 -- posições locais (relativas ao CFrame base do terreno)
-local STUMP_POS = Vector3.new(46, 0, -20)
-local TREAD_POS = Vector3.new(-46, 0, -20)
+local STUMP_POS = Vector3.new(22, 0, -30)
+local TREAD_POS = Vector3.new(-22, 0, -30)
 local NEST_POS = Vector3.new(0, 0, -17) -- centro da grade 2x2 de ninhos (frente)
 -- 4 ninhos em grade 2x2 (1 e 2 na frente, 3 e 4 atrás); só o 1º começa liberado
-local NEST_CENTERS = { Vector3.new(-16, 0, -17), Vector3.new(16, 0, -17), Vector3.new(-16, 0, 9), Vector3.new(16, 0, 9) }
+local NEST_CENTERS = { Vector3.new(-20, 0, 0), Vector3.new(20, 0, 0), Vector3.new(-20, 0, 30), Vector3.new(20, 0, 30) }
+local ROAD = 7 -- meia-largura da estrada principal (entrada -> cercado); tudo fica dos dois lados dela
 local NEST_SQUARE = 22
-local PEN_MIN_X, PEN_MAX_X = -62, 62
-local PEN_MIN_Z = 28 -- frente do cercado (o fundo cresce com o nível: Config.PenLength)
+local PEN_MIN_X, PEN_MAX_X = -38, 38
+local PEN_MIN_Z = 48 -- frente do cercado (o fundo cresce com o nível: Config.PenLength)
 local PEN_MAX_Z = PEN_MIN_Z + (Config.PenLength and Config.PenLength(1) or 52)
-local PEN_GATE = 4 -- metade da largura do portão do cercado
+local PEN_GATE = 6 -- metade da largura do portão do cercado
 local INC_ROW_Z = PEN_MIN_Z + 6 -- primeira fileira de chocadeiras
 local INC_ROW_STEP = 9
 local INC_X = { -9, 9, -17.5, 17.5, -26, 26, -34.5, 34.5 } -- ordem dos slots (do meio para as pontas)
@@ -449,7 +450,7 @@ local function buildTrainingStump(model, index, base)
 	sound.Parent = stump
 
 	-- placa azul-marinho ao lado do toco, virada para a entrada
-	local board = navySign(stumpModel, "SignBoard", base * CFrame.new(STUMP_POS.X - 10, GROUND, STUMP_POS.Z - 3), 7.5, 4.6, 2.6)
+	local board = navySign(stumpModel, "SignBoard", base * CFrame.new(STUMP_POS.X - 10.5, GROUND, STUMP_POS.Z) * CFrame.Angles(0, math.rad(90), 0), 7.5, 4.6, 2.6)
 	setBoardText(board, "<b>Treinamento</b>", SIGN_NAVY)
 
 	local upgrade = Instance.new("ProximityPrompt")
@@ -547,7 +548,7 @@ local function buildTreadmill(model, index, base)
 	end
 
 	-- placa azul-marinho ao lado da esteira, virada para a entrada
-	local board = navySign(tm, "SignBoard", base * CFrame.new(TREAD_POS.X + 10, GROUND, TREAD_POS.Z - 3), 7.5, 4.6, 2.6)
+	local board = navySign(tm, "SignBoard", base * CFrame.new(TREAD_POS.X + 10.5, GROUND, TREAD_POS.Z) * CFrame.Angles(0, math.rad(-90), 0), 7.5, 4.6, 2.6)
 	setBoardText(board, "<b>Velocidade</b>", SIGN_NAVY)
 
 	local upgrade = Instance.new("ProximityPrompt")
@@ -872,7 +873,8 @@ local function buildNest(model, L, index)
 	local collect = newPrompt(egg, "CollectPrompt", "Recolher ovo", "Ninho " .. index, Enum.KeyCode.R, 12)
 	collect.HoldDuration = 0.5
 	-- placa na frente do ninho: Melhorar (liberado) ou Desbloquear (trancado)
-	local sign = navySign(folder, "NestSign", nestCF * CFrame.new(-7.5, 0, -8.2), 6.4, 4.4, 1.6)
+	local side = (c.X < 0) and 1 or -1 -- lado da estrada principal
+	local sign = navySign(folder, "NestSign", nestCF * CFrame.new(side * 9.6, 0, -5) * CFrame.Angles(0, math.rad(-90 * side), 0), 6.4, 4.4, 1.6)
 	setBoardText(sign, "<b>Ninho " .. index .. "</b>", SIGN_NAVY)
 	local upgrade = newPrompt(sign, "NestUpgradePrompt", "Melhorar ninho", "Ninho " .. index, Enum.KeyCode.F, 12)
 	upgrade.HoldDuration = 0.3
@@ -920,8 +922,8 @@ local function buildPlot(index, position)
 	local model = Instance.new("Model")
 	model.Name = "Plot" .. index
 	-- a entrada do terreno (lado -Z local) fica virada para a praça (x = 0)
-	local toward = Vector3.new(-position.X, 0, 0)
-	if math.abs(position.X) < 1 then
+	local toward = (Config.PlotFacings and Config.PlotFacings[index]) or Vector3.new(-position.X, 0, 0)
+	if toward.Magnitude < 0.5 then
 		toward = Vector3.new(0, 0, -position.Z)
 		if toward.Magnitude < 1 then
 			toward = Vector3.new(0, 0, -1)
@@ -1000,16 +1002,17 @@ local function buildPlot(index, position)
 	local function path(x0, x1, z0, z1)
 		floor(model, "Path", Vector3.new(math.abs(x1 - x0), 0.2, math.abs(z1 - z0)), L((x0 + x1) / 2, GROUND + 0.1, (z0 + z1) / 2), BRICK, Enum.Material.Plastic, true)
 	end
-	path(-GATE + 1, GATE - 1, -e - 0.2, -30) -- entrada larga até os ninhos
-	path(-3.5, 3.5, -30, PEN_MIN_Z) -- entre os ninhos -> cercado
-	path(-27, 27, -4.5, -0.5) -- entre as duas fileiras de ninhos
-	path(-48, 48, -42.5, -39) -- travessa da frente
-	path(-48, -44, -39, -27) -- até a esteira
-	path(44, 48, -39, -27) -- até o treino
-	for k, z in ipairs({ -44.5, -41, -16, 16 }) do
-		local shift = (k % 2 == 0) and 0.4 or -0.4
-		for _, x in ipairs({ -1.5, 1.5 }) do
-			deco(model, "PathStone", Vector3.new(1.9, 0.12, 1.9), L(x + shift, GROUND + 0.25, z), STONE_TILE, Enum.Material.SmoothPlastic)
+	-- estrada principal larga (entrada -> cercado) e travessas largas separando
+	-- treino/esteira, as duas fileiras de ninhos e o cercado
+	local inner = half - 2
+	path(-ROAD, ROAD, -e - 0.2, PEN_MIN_Z)
+	path(-inner, inner, -19, -11)
+	path(-inner, inner, 11, 19)
+	path(-inner, inner, 41, PEN_MIN_Z - 0.5)
+	for k, z in ipairs({ -42, -36, -6, 24 }) do
+		local shift = (k % 2 == 0) and 0.6 or -0.6
+		for _, x in ipairs({ -2.2, 2.2 }) do
+			deco(model, "PathStone", Vector3.new(2.2, 0.12, 2.2), L(x + shift, GROUND + 0.25, z), STONE_TILE, Enum.Material.SmoothPlastic)
 		end
 	end
 
@@ -1030,20 +1033,18 @@ local function buildPlot(index, position)
 	local penOrigin = L(0, GROUND + 0.2, PEN_MIN_Z) -- frente do cercado (os ovos no chão usam esta referência)
 
 	-- decoração: postes de luz, arbustos, canteiros e caixa de correio
-	lampPost(model, L(-10.5, GROUND, -40))
-	lampPost(model, L(10.5, GROUND, -40))
+	for _, z in ipairs({ -40, -22, 4, 34 }) do
+		lampPost(model, L(-ROAD - 1.5, GROUND, z))
+		lampPost(model, L(ROAD + 1.5, GROUND, z))
+	end
 	-- do lado de fora do portão (no caminho da praça): poste + caixa de correio
 	lampPost(model, L(GATE + 4, 0.15, -FRONT - 2.5))
 	local mailPlate = mailbox(model, L(-GATE - 4, 0.15, -FRONT - 2.5))
-	bush(model, L(-58, GROUND, -40), 1.1)
-	bush(model, L(58, GROUND, -40), 1.1)
-	bush(model, L(-58, GROUND, 0), 1)
-	bush(model, L(58, GROUND, 0), 1)
 	for _, sx in ipairs({ -1, 1 }) do
-		local bedCF = L(sx * 44, GROUND, 14)
-		Block(model, "Planter", Vector3.new(11, 0.8, 2.6), bedCF * CFrame.new(0, 0.4, 0), POST, Enum.Material.WoodPlanks)
-		floor(model, "PlanterSoil", Vector3.new(10.4, 0.2, 2), bedCF * CFrame.new(0, 0.85, 0), Color3.fromRGB(110, 75, 45), Enum.Material.Ground)
-		flowers(model, bedCF * CFrame.new(0, 0.9, 0), 4, 2.4)
+		bush(model, L(sx * (half - 5), GROUND, -42), 1.1)
+		bush(model, L(sx * (half - 5), GROUND, -24), 1)
+		bush(model, L(sx * (half - 5), GROUND, 36), 1)
+		flowers(model, L(sx * (half - 4), GROUND, -2), 3, 2.4)
 	end
 
 	model.PrimaryPart = pad
@@ -1548,6 +1549,9 @@ local function buildGroundEgg(plot, slot, entry)
 	if not x or not z then
 		x, z = defaultSpot(plot, slot)
 	end
+	-- ovos salvos no cercado antigo (mais largo) voltam para dentro do novo
+	x = math.clamp(x, PEN_MIN_X + 3, PEN_MAX_X - 3)
+	z = math.clamp(z, 4, math.max(4, (plot.penLength or 30) - 3))
 	local base = floorTopCF(plot, x, z)
 	local model = Instance.new("Model")
 	model.Name = "GroundEgg"

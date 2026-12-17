@@ -691,15 +691,17 @@ Config.Pen = {
 -- lado da praça (x = ±122, três fileiras indo para o sul), com a entrada virada para ela.
 -- Cada ninho tem 128x128 studs (ninho do ovo, treino, esteira e cercado dos pets).
 Config.PlotPositions = {
-	Vector3.new(-158, 0, 16),
-	Vector3.new(158, 0, 16),
-	Vector3.new(-158, 0, 154),
-	Vector3.new(158, 0, 154),
-	Vector3.new(-158, 0, 292),
-	Vector3.new(158, 0, 292),
+	Vector3.new(-168, 0, -6),
+	Vector3.new(168, 0, -6),
+	Vector3.new(-168, 0, 88),
+	Vector3.new(168, 0, 88),
+	Vector3.new(-47, 0, 256),
+	Vector3.new(47, 0, 256),
 }
-Config.PlotSize = 128 -- largura do terreno
-Config.PlotDepth = 200 -- profundidade (sobra terreno atrás do cercado para ele crescer)
+-- para onde a entrada de cada terreno aponta (nil = para a praça, no eixo X)
+Config.PlotFacings = { nil, nil, nil, nil, Vector3.new(0, 0, -1), Vector3.new(0, 0, -1) }
+Config.PlotSize = 84 -- largura do terreno
+Config.PlotDepth = 220 -- profundidade (sobra terreno atrás do cercado para ele crescer)
 
 -- Comprimento do cercado (para o fundo do terreno) em cada nível do cercado
 Config.PenLengthBase = 30
@@ -6170,8 +6172,8 @@ end)
 --   ==== portal 2 ====
 --   Zona 1 - Floresta Verde   (z ≈ -160 .. -60)
 --   ==== portal 1 ====
---   ninhos | PRAÇA | ninhos   (praça 96x96 no centro, ninhos 128x200 em x = ±158,
---   ninhos | jardim | ninhos   três fileiras: z = 16, 154, 292)
+--   terrenos | PRAÇA + barracas | terrenos   (2 colunas x 2 fileiras, 84x220, x = ±168, z = -6 e 88)
+--             2 terrenos no sul (x = ±47, z = 256), virados para a avenida; montanhas dos lados
 -- O corredor tem paredes de penhasco em degraus dos dois lados; tudo é lido de
 -- Config.Zones (center/size), então mudar o Config move o corredor junto.
 local Lighting = game:GetService("Lighting")
@@ -6196,14 +6198,16 @@ local SNOW = Color3.fromRGB(250, 252, 255)
 
 -- Área da praça/ninhos (os caminhos de borda terminam aqui). O corredor das
 -- zonas sai da borda norte (z = PLAY_MIN_Z) e segue para o norte.
-local PLAY_MIN_X, PLAY_MAX_X = -270, 270
-local PLAY_MIN_Z, PLAY_MAX_Z = -61, 368
+local PLAY_MIN_X, PLAY_MAX_X = -290, 290
+local PLAY_MIN_Z, PLAY_MAX_Z = -61, 378
+local MAIN_MAX_Z = 146 -- fim das duas colunas de terrenos (estrada sul em 130..146)
+local SOUTH_X = 99 -- os 2 terrenos do sul ficam em x -89..89 (entre 146 e 366)
 -- colunas de ninhos: x de ±58 a ±150 (corredor da praça em ±48..±58), fileiras
 -- separadas por passagens em z 46..56 e 148..158; borda sul em z = 250
-local PLOT_IN, PLOT_OUT = 58, 258
-local ROW_GAPS = { 80, 218 }
-local SOUTH_EDGE = 356
-local GATE_ROWS = { 16, 154, 292 } -- z dos portões dos terrenos (Config.PlotPositions)
+local PLOT_IN, PLOT_OUT = 58, 278
+local ROW_GAPS = { 36 }
+local SOUTH_EDGE = 366
+local GATE_ROWS = { -6, 88 } -- z dos portões das colunas de terrenos (Config.PlotPositions)
 
 -- Corredor das zonas
 local GATE_DEPTH = 10 -- faixa do portal entre uma zona e outra
@@ -6412,8 +6416,8 @@ local function buildGround(map)
 	studBlock(ground, "BaseGround", Vector3.new(1000, 2, 1300), CFrame.new(0, -1.05, -130), GRASS_A)
 
 	-- quadrados alternando dois tons de verde na área da praça/ninhos
-	local x0, z0 = -272, -80
-	for ix = 0, 16 do
+	local x0, z0 = -304, -80
+	for ix = 0, 18 do
 		for iz = 0, 14 do
 			local color = ((ix + iz) % 2 == 0) and GRASS_A or GRASS_B
 			studBlock(ground, "Tile", Vector3.new(TILE, 1, TILE), CFrame.new(x0 + ix * TILE + TILE / 2, -0.5, z0 + iz * TILE + TILE / 2), color)
@@ -6429,18 +6433,22 @@ local function buildGround(map)
 		p.TopSurface = Enum.SurfaceType.Studs
 		return p
 	end
-	path(-9, 9, 10, SOUTH_EDGE) -- avenida central larga (praça -> sul)
+	path(-9, 9, 10, 130) -- avenida central larga (praça -> terrenos do sul)
 	for _, gz in ipairs(GATE_ROWS) do
-		path(-PLOT_IN, PLOT_IN, gz - 8, gz + 8) -- estrada larga de um portão de ninho ao outro
+		path(-PLOT_IN, PLOT_IN, gz - 8, gz + 8) -- estrada larga de um portão de terreno ao outro
 	end
-	path(PLAY_MIN_X, PLAY_MAX_X, PLAY_MIN_Z, -48) -- entre praça/ninhos e a entrada do corredor
-	path(PLAY_MIN_X, PLAY_MAX_X, SOUTH_EDGE, PLAY_MAX_Z) -- borda sul
-	path(PLAY_MIN_X, -PLOT_OUT, -48, SOUTH_EDGE) -- borda oeste
-	path(PLOT_OUT, PLAY_MAX_X, -48, SOUTH_EDGE) -- borda leste
+	path(PLAY_MIN_X, PLAY_MAX_X, PLAY_MIN_Z, -48) -- entre praça/terrenos e a entrada do corredor
+	path(PLAY_MIN_X, PLAY_MAX_X, 130, MAIN_MAX_Z) -- estrada sul (portões dos terrenos do sul)
+	path(PLAY_MIN_X, -PLOT_OUT, -48, 130) -- borda oeste
+	path(PLOT_OUT, PLAY_MAX_X, -48, 130) -- borda leste
+	path(-SOUTH_X, -89, MAIN_MAX_Z, PLAY_MAX_Z) -- lados e meio dos terrenos do sul
+	path(89, SOUTH_X, MAIN_MAX_Z, PLAY_MAX_Z)
+	path(-5, 5, MAIN_MAX_Z, SOUTH_EDGE)
+	path(-SOUTH_X, SOUTH_X, SOUTH_EDGE, PLAY_MAX_Z) -- borda sul
 	for _, s in ipairs({ -1, 1 }) do
-		-- corredor entre a praça e a coluna de ninhos (passa na frente de todos os portões)
-		path(s * 44, s * PLOT_IN, -48, SOUTH_EDGE)
-		-- passagens entre um ninho e outro
+		-- corredor entre a praça e a coluna de terrenos (passa na frente de todos os portões)
+		path(s * 44, s * PLOT_IN, -48, 130)
+		-- passagem entre um terreno e outro
 		for _, z in ipairs(ROW_GAPS) do
 			path(s * PLOT_IN, s * PLOT_OUT, z, z + 10)
 		end
@@ -6454,7 +6462,7 @@ local function buildGround(map)
 	for _, s in ipairs({ -1, 1 }) do
 		-- corredor praça <-> ninhos: duas fileiras desencontradas
 		local k = 0
-		for z = -45, SOUTH_EDGE - 3, 5 do
+		for z = -45, 127, 5 do
 			k += 1
 			stepStone(s * ((k % 2 == 0) and 51.2 or 54.8), z)
 		end
@@ -6565,8 +6573,8 @@ local function buildScenery(map)
 
 	-- anéis em volta da praça/ninhos: o lado norte fica aberto para o corredor
 	local rings = {
-		{ minX = -322, maxX = 322, minZ = -120, maxZ = 424, step = 44, size = { 55, 75 }, levels = { 3, 5 }, gap = 140 },
-		{ minX = -400, maxX = 400, minZ = -185, maxZ = 500, step = 60, size = { 80, 110 }, levels = { 5, 7 }, gap = 200 },
+		{ minX = -342, maxX = 342, minZ = -120, maxZ = 434, step = 44, size = { 55, 75 }, levels = { 3, 5 }, gap = 140 },
+		{ minX = -420, maxX = 420, minZ = -185, maxZ = 510, step = 60, size = { 80, 110 }, levels = { 5, 7 }, gap = 200 },
 	}
 	for _, ring in ipairs(rings) do
 		for _, spot in ipairs(ringSpots(ring.minX, ring.maxX, ring.minZ, ring.maxZ, ring.step)) do
@@ -6576,6 +6584,16 @@ local function buildScenery(map)
 			local w = rng:NextInteger(ring.size[1], ring.size[2])
 			local d = rng:NextInteger(ring.size[1], ring.size[2])
 			mountain(folder, spot.X + rng:NextNumber(-6, 6), spot.Y + rng:NextNumber(-6, 6), w, d, rng:NextInteger(ring.levels[1], ring.levels[2]), rng)
+		end
+	end
+
+	-- onde ficava a 3ª fileira de terrenos: montanhas dos dois lados dos terrenos do sul
+	for _, s in ipairs({ -1, 1 }) do
+		for x = 142, 312, 50 do
+			for z = 190, 400, 50 do
+				local w = rng:NextInteger(58, 74)
+				mountain(folder, s * (x + rng:NextNumber(-4, 4)), z + rng:NextNumber(-4, 4), w, rng:NextInteger(58, 74), rng:NextInteger(3, 5), rng)
+			end
 		end
 	end
 
@@ -6600,28 +6618,32 @@ local function buildScenery(map)
 	end
 
 	-- pinheiros e pedras entre o caminho de borda e as montanhas
-	for z = PLAY_MIN_Z + 6, PLAY_MAX_Z, 26 do
-		for _, s in ipairs({ -1, 1 }) do
-			local x = s * rng:NextNumber(279, 283)
-			if rng:NextNumber() < 0.75 then
-				pine(folder, Vector3.new(x, 0, z + rng:NextNumber(-5, 5)), rng:NextNumber(1, 1.5))
-			else
-				rock(folder, Vector3.new(x, 0, z), rng:NextNumber(3, 5), rng)
-			end
+	local function plant(x, z, big)
+		if rng:NextNumber() < 0.75 then
+			pine(folder, Vector3.new(x, 0, z), rng:NextNumber(1, big and 1.5 or 1.4))
+		else
+			rock(folder, Vector3.new(x, 0, z), rng:NextNumber(3, 5), rng)
 		end
 	end
-	for x = -265, 265, 25 do
-		for _, z in ipairs({ PLAY_MIN_Z - 5, PLAY_MAX_Z + 9 }) do
-			-- não planta nada na entrada do corredor
-			if z < 0 and math.abs(x) < wallOuter + 4 then
-				continue
-			end
-			if rng:NextNumber() < 0.7 then
-				pine(folder, Vector3.new(x + rng:NextNumber(-5, 5), 0, z), rng:NextNumber(1, 1.4))
-			else
-				rock(folder, Vector3.new(x, 0, z), rng:NextNumber(3, 5), rng)
-			end
+	for _, s in ipairs({ -1, 1 }) do
+		for z = PLAY_MIN_Z + 6, MAIN_MAX_Z + 2, 26 do
+			plant(s * rng:NextNumber(PLAY_MAX_X + 3, PLAY_MAX_X + 7), z + rng:NextNumber(-5, 5), true)
 		end
+		for z = MAIN_MAX_Z + 14, PLAY_MAX_Z, 26 do
+			plant(s * rng:NextNumber(SOUTH_X + 3, SOUTH_X + 6), z + rng:NextNumber(-5, 5), true)
+		end
+		for x = SOUTH_X + 12, PLAY_MAX_X, 25 do
+			plant(s * (x + rng:NextNumber(-4, 4)), MAIN_MAX_Z + 4)
+		end
+	end
+	for x = -(PLAY_MAX_X - 5), PLAY_MAX_X - 5, 25 do
+		-- não planta nada na entrada do corredor
+		if math.abs(x) >= wallOuter + 4 then
+			plant(x + rng:NextNumber(-5, 5), PLAY_MIN_Z - 5)
+		end
+	end
+	for x = -(SOUTH_X - 5), SOUTH_X - 5, 25 do
+		plant(x + rng:NextNumber(-4, 4), PLAY_MAX_Z + 9)
 	end
 end
 
@@ -6746,24 +6768,24 @@ local function buildLeaderboard(hub)
 	end
 	local panels = {}
 	local defs = {
-		{ key = "Strength", z = -13.6, color = Color3.fromRGB(230, 70, 60) },
-		{ key = "Speed", z = -6, color = Color3.fromRGB(60, 150, 240) },
-		{ key = "Coins", z = 1.6, color = Color3.fromRGB(240, 180, 30) },
+		{ key = "Strength", z = -40.6, color = Color3.fromRGB(230, 70, 60) },
+		{ key = "Speed", z = -33, color = Color3.fromRGB(60, 150, 240) },
+		{ key = "Coins", z = -25.4, color = Color3.fromRGB(240, 180, 30) },
 	}
-	block(model, "LBBase", Vector3.new(3, 1, 23.4), CFrame.new(x - 0.4, 0.9, -6), STONE_DARK, Enum.Material.Slate)
+	block(model, "LBBase", Vector3.new(3, 1, 23.4), CFrame.new(x - 0.4, 0.9, -33), STONE_DARK, Enum.Material.Slate)
 	for _, d in ipairs(defs) do
 		block(model, "LBFrame", Vector3.new(7.2, 11.6, 0.8), at(d.z, 7.4) * CFrame.new(0, 0, 0.45), WOOD_DARK, Enum.Material.Wood)
 		local panel = block(model, "LBPanel_" .. d.key, Vector3.new(6.6, 11, 0.4), at(d.z, 7.4), d.color:Lerp(Color3.new(0, 0, 0), 0.55), Enum.Material.SmoothPlastic)
 		panel:SetAttribute("Accent", d.color)
 		panels[d.key] = panel
 	end
-	for _, z in ipairs({ -17.6, -9.8, -2.2, 5.6 }) do
+	for _, z in ipairs({ -44.6, -36.8, -29.2, -21.4 }) do
 		block(model, "LBPost", Vector3.new(0.9, 14.6, 0.9), CFrame.new(x + 0.2, 7.7, z), WOOD_DARK, Enum.Material.Wood)
 	end
-	local header = block(model, "LBHeader", Vector3.new(23.4, 2.6, 0.6), at(-6, 14.6), Color3.fromRGB(255, 205, 60), Enum.Material.SmoothPlastic)
+	local header = block(model, "LBHeader", Vector3.new(23.4, 2.6, 0.6), at(-33, 14.6), Color3.fromRGB(255, 205, 60), Enum.Material.SmoothPlastic)
 	surfaceText(header, "🏆 MELHORES JOGADORES", Color3.fromRGB(120, 60, 160), Color3.fromRGB(255, 235, 120))
-	block(model, "LBRoof", Vector3.new(4.2, 0.8, 25), CFrame.new(x, 16.3, -6), ROOF_RED, Enum.Material.Plastic)
-	deco(model, "LBRoofSnow", Vector3.new(4.4, 0.4, 25.2), CFrame.new(x, 16.8, -6), SNOW, Enum.Material.Snow)
+	block(model, "LBRoof", Vector3.new(4.2, 0.8, 25), CFrame.new(x, 16.3, -33), ROOF_RED, Enum.Material.Plastic)
+	deco(model, "LBRoofSnow", Vector3.new(4.4, 0.4, 25.2), CFrame.new(x, 16.8, -33), SNOW, Enum.Material.Snow)
 	return panels
 end
 
@@ -6787,13 +6809,13 @@ local function buildPlaza(map)
 		rect(hub, "Curb", 10, 49, z - 0.5, z + 0.5, 0.7, 0.8, CURB, Enum.Material.Slate)
 	end
 	for _, x in ipairs({ -48.5, 48.5 }) do
-		rect(hub, "Curb", x - 0.5, x + 0.5, -49, -30, 0.7, 0.8, CURB, Enum.Material.Slate)
-		rect(hub, "Curb", x - 0.5, x + 0.5, -18, 13, 0.7, 0.8, CURB, Enum.Material.Slate)
+		rect(hub, "Curb", x - 0.5, x + 0.5, -49, -15, 0.7, 0.8, CURB, Enum.Material.Slate)
+		rect(hub, "Curb", x - 0.5, x + 0.5, 3, 13, 0.7, 0.8, CURB, Enum.Material.Slate)
 	end
 
 	holidayTree(hub, Vector3.new(0, 0.4, -20))
 
-	for _, p in ipairs({ { -44, -44 }, { 44, -44 }, { -44, 9 }, { 44, 9 }, { -12, -44 }, { 12, -44 } }) do
+	for _, p in ipairs({ { 44, -44 }, { -44, 9 }, { 44, 9 }, { -12, -44 }, { 12, -44 } }) do
 		lamp(hub, Vector3.new(p[1], 0.4, p[2]))
 	end
 
@@ -6816,10 +6838,10 @@ local function buildPlaza(map)
 		model.Parent = hub
 		return counter, sb, pad
 	end
-	local sellCounter, _, sellPad = shop("Venda", -32, 52, Color3.fromRGB(255, 180, 30), "💰 VENDER", "VENDER FRUTAS")
-	local shopCounter = shop("Loja", 32, 52, Color3.fromRGB(60, 190, 80), "🛒 LOJA", "LOJA DE MACHADOS")
-	local giftCounter, giftBase = shop("Presente", -32, 112, Color3.fromRGB(255, 80, 150), "🎁 GRÁTIS!", "PRESENTE GRÁTIS")
-	local rebirthCounter = shop("Renascer", 32, 112, Color3.fromRGB(170, 80, 255), "♻️ RENASCER", "RENASCER")
+	local sellCounter, _, sellPad = shop("Venda", -32, 40, Color3.fromRGB(255, 180, 30), "💰 VENDER", "VENDER FRUTAS")
+	local shopCounter = shop("Loja", 32, 40, Color3.fromRGB(60, 190, 80), "🛒 LOJA", "LOJA DE MACHADOS")
+	local giftCounter, giftBase = shop("Presente", -32, 113, Color3.fromRGB(255, 80, 150), "🎁 GRÁTIS!", "PRESENTE GRÁTIS")
+	local rebirthCounter = shop("Renascer", 32, 113, Color3.fromRGB(170, 80, 255), "♻️ RENASCER", "RENASCER")
 
 	-- caixa de presente grande em cima do balcão de presentes
 	present(hub, giftBase * CFrame.new(0, 5, -2.5), 3, Color3.fromRGB(230, 40, 60), Color3.fromRGB(255, 220, 60))
@@ -6843,32 +6865,18 @@ local function buildPlaza(map)
 		end
 	end
 	-- canteiros na beira da avenida, entre as barracas
-	for _, z in ipairs({ 82, 142 }) do
-		for _, x in ipairs({ -12, 12 }) do
-			flowerBed(x, z, true)
-		end
+	for _, x in ipairs({ -12, 12 }) do
+		flowerBed(x, 66, true)
 	end
-	for _, z in ipairs({ -42, -2 }) do
+	for _, z in ipairs({ -42 }) do
 		flowerBed(-26, z)
 		flowerBed(26, z)
 	end
 
-	-- postes dos dois lados da avenida até as últimas fileiras de ninhos
-	for z = 30, 340, 30 do
+	-- postes dos dois lados da avenida até os terrenos do sul
+	for _, z in ipairs({ 24, 50, 102, 124 }) do
 		for _, x in ipairs({ -11.5, 11.5 }) do
 			lamp(hub, Vector3.new(x, 0.15, z))
-		end
-	end
-	-- pinheiros nos lotes de trás (longe das barracas)
-	local rng = Random.new(3)
-	for _, z in ipairs({ 186, 226, 262, 320, 345 }) do
-		for _, x in ipairs({ -28, 28 }) do
-			pine(hub, Vector3.new(x + rng:NextNumber(-5, 5), 0, z + rng:NextNumber(-3, 3)), rng:NextNumber(1.1, 1.5))
-		end
-	end
-	for _, z in ipairs({ 196, 226 }) do
-		for _, x in ipairs({ -14, 14 }) do
-			flowerBed(x, z, true)
 		end
 	end
 
@@ -7407,7 +7415,7 @@ return MapBuilder
 --   FUNDO:  cercado grande dos pets (gramado onde eles passeiam) com as chocadeiras na frente dele;
 --           placa do cercado com prompt para expandir (moedas).
 --
--- Layout local (128 de largura x Config.PlotDepth de fundo; frente fixa em z = -46; o cercado cresce para trás; -Z local = entrada virada para a praça):
+-- Layout local (Config.PlotSize de largura x Config.PlotDepth de fundo; frente fixa em z = -46; o cercado cresce para trás; -Z local = entrada virada para a praça):
 --   entrada em z = -45.5; caminho principal x -3.5..3.5
 --   ninho do ovo em (0, -27)  (pedestal; placa Melhorar em (14, -27); botão Recolher em (-14, -27))
 --   Esteira em (-31, -30), Tronco de Treino em (31, -30)
@@ -7438,16 +7446,17 @@ local lastTouchFeed = {} -- [Player] = os.clock() (Touched dispara várias vezes
 local trainingStumps = {} -- [Model] = plot
 
 -- posições locais (relativas ao CFrame base do terreno)
-local STUMP_POS = Vector3.new(46, 0, -20)
-local TREAD_POS = Vector3.new(-46, 0, -20)
+local STUMP_POS = Vector3.new(22, 0, -30)
+local TREAD_POS = Vector3.new(-22, 0, -30)
 local NEST_POS = Vector3.new(0, 0, -17) -- centro da grade 2x2 de ninhos (frente)
 -- 4 ninhos em grade 2x2 (1 e 2 na frente, 3 e 4 atrás); só o 1º começa liberado
-local NEST_CENTERS = { Vector3.new(-16, 0, -17), Vector3.new(16, 0, -17), Vector3.new(-16, 0, 9), Vector3.new(16, 0, 9) }
+local NEST_CENTERS = { Vector3.new(-20, 0, 0), Vector3.new(20, 0, 0), Vector3.new(-20, 0, 30), Vector3.new(20, 0, 30) }
+local ROAD = 7 -- meia-largura da estrada principal (entrada -> cercado); tudo fica dos dois lados dela
 local NEST_SQUARE = 22
-local PEN_MIN_X, PEN_MAX_X = -62, 62
-local PEN_MIN_Z = 28 -- frente do cercado (o fundo cresce com o nível: Config.PenLength)
+local PEN_MIN_X, PEN_MAX_X = -38, 38
+local PEN_MIN_Z = 48 -- frente do cercado (o fundo cresce com o nível: Config.PenLength)
 local PEN_MAX_Z = PEN_MIN_Z + (Config.PenLength and Config.PenLength(1) or 52)
-local PEN_GATE = 4 -- metade da largura do portão do cercado
+local PEN_GATE = 6 -- metade da largura do portão do cercado
 local INC_ROW_Z = PEN_MIN_Z + 6 -- primeira fileira de chocadeiras
 local INC_ROW_STEP = 9
 local INC_X = { -9, 9, -17.5, 17.5, -26, 26, -34.5, 34.5 } -- ordem dos slots (do meio para as pontas)
@@ -7851,7 +7860,7 @@ local function buildTrainingStump(model, index, base)
 	sound.Parent = stump
 
 	-- placa azul-marinho ao lado do toco, virada para a entrada
-	local board = navySign(stumpModel, "SignBoard", base * CFrame.new(STUMP_POS.X - 10, GROUND, STUMP_POS.Z - 3), 7.5, 4.6, 2.6)
+	local board = navySign(stumpModel, "SignBoard", base * CFrame.new(STUMP_POS.X - 10.5, GROUND, STUMP_POS.Z) * CFrame.Angles(0, math.rad(90), 0), 7.5, 4.6, 2.6)
 	setBoardText(board, "<b>Treinamento</b>", SIGN_NAVY)
 
 	local upgrade = Instance.new("ProximityPrompt")
@@ -7949,7 +7958,7 @@ local function buildTreadmill(model, index, base)
 	end
 
 	-- placa azul-marinho ao lado da esteira, virada para a entrada
-	local board = navySign(tm, "SignBoard", base * CFrame.new(TREAD_POS.X + 10, GROUND, TREAD_POS.Z - 3), 7.5, 4.6, 2.6)
+	local board = navySign(tm, "SignBoard", base * CFrame.new(TREAD_POS.X + 10.5, GROUND, TREAD_POS.Z) * CFrame.Angles(0, math.rad(-90), 0), 7.5, 4.6, 2.6)
 	setBoardText(board, "<b>Velocidade</b>", SIGN_NAVY)
 
 	local upgrade = Instance.new("ProximityPrompt")
@@ -8274,7 +8283,8 @@ local function buildNest(model, L, index)
 	local collect = newPrompt(egg, "CollectPrompt", "Recolher ovo", "Ninho " .. index, Enum.KeyCode.R, 12)
 	collect.HoldDuration = 0.5
 	-- placa na frente do ninho: Melhorar (liberado) ou Desbloquear (trancado)
-	local sign = navySign(folder, "NestSign", nestCF * CFrame.new(-7.5, 0, -8.2), 6.4, 4.4, 1.6)
+	local side = (c.X < 0) and 1 or -1 -- lado da estrada principal
+	local sign = navySign(folder, "NestSign", nestCF * CFrame.new(side * 9.6, 0, -5) * CFrame.Angles(0, math.rad(-90 * side), 0), 6.4, 4.4, 1.6)
 	setBoardText(sign, "<b>Ninho " .. index .. "</b>", SIGN_NAVY)
 	local upgrade = newPrompt(sign, "NestUpgradePrompt", "Melhorar ninho", "Ninho " .. index, Enum.KeyCode.F, 12)
 	upgrade.HoldDuration = 0.3
@@ -8322,8 +8332,8 @@ local function buildPlot(index, position)
 	local model = Instance.new("Model")
 	model.Name = "Plot" .. index
 	-- a entrada do terreno (lado -Z local) fica virada para a praça (x = 0)
-	local toward = Vector3.new(-position.X, 0, 0)
-	if math.abs(position.X) < 1 then
+	local toward = (Config.PlotFacings and Config.PlotFacings[index]) or Vector3.new(-position.X, 0, 0)
+	if toward.Magnitude < 0.5 then
 		toward = Vector3.new(0, 0, -position.Z)
 		if toward.Magnitude < 1 then
 			toward = Vector3.new(0, 0, -1)
@@ -8402,16 +8412,17 @@ local function buildPlot(index, position)
 	local function path(x0, x1, z0, z1)
 		floor(model, "Path", Vector3.new(math.abs(x1 - x0), 0.2, math.abs(z1 - z0)), L((x0 + x1) / 2, GROUND + 0.1, (z0 + z1) / 2), BRICK, Enum.Material.Plastic, true)
 	end
-	path(-GATE + 1, GATE - 1, -e - 0.2, -30) -- entrada larga até os ninhos
-	path(-3.5, 3.5, -30, PEN_MIN_Z) -- entre os ninhos -> cercado
-	path(-27, 27, -4.5, -0.5) -- entre as duas fileiras de ninhos
-	path(-48, 48, -42.5, -39) -- travessa da frente
-	path(-48, -44, -39, -27) -- até a esteira
-	path(44, 48, -39, -27) -- até o treino
-	for k, z in ipairs({ -44.5, -41, -16, 16 }) do
-		local shift = (k % 2 == 0) and 0.4 or -0.4
-		for _, x in ipairs({ -1.5, 1.5 }) do
-			deco(model, "PathStone", Vector3.new(1.9, 0.12, 1.9), L(x + shift, GROUND + 0.25, z), STONE_TILE, Enum.Material.SmoothPlastic)
+	-- estrada principal larga (entrada -> cercado) e travessas largas separando
+	-- treino/esteira, as duas fileiras de ninhos e o cercado
+	local inner = half - 2
+	path(-ROAD, ROAD, -e - 0.2, PEN_MIN_Z)
+	path(-inner, inner, -19, -11)
+	path(-inner, inner, 11, 19)
+	path(-inner, inner, 41, PEN_MIN_Z - 0.5)
+	for k, z in ipairs({ -42, -36, -6, 24 }) do
+		local shift = (k % 2 == 0) and 0.6 or -0.6
+		for _, x in ipairs({ -2.2, 2.2 }) do
+			deco(model, "PathStone", Vector3.new(2.2, 0.12, 2.2), L(x + shift, GROUND + 0.25, z), STONE_TILE, Enum.Material.SmoothPlastic)
 		end
 	end
 
@@ -8432,20 +8443,18 @@ local function buildPlot(index, position)
 	local penOrigin = L(0, GROUND + 0.2, PEN_MIN_Z) -- frente do cercado (os ovos no chão usam esta referência)
 
 	-- decoração: postes de luz, arbustos, canteiros e caixa de correio
-	lampPost(model, L(-10.5, GROUND, -40))
-	lampPost(model, L(10.5, GROUND, -40))
+	for _, z in ipairs({ -40, -22, 4, 34 }) do
+		lampPost(model, L(-ROAD - 1.5, GROUND, z))
+		lampPost(model, L(ROAD + 1.5, GROUND, z))
+	end
 	-- do lado de fora do portão (no caminho da praça): poste + caixa de correio
 	lampPost(model, L(GATE + 4, 0.15, -FRONT - 2.5))
 	local mailPlate = mailbox(model, L(-GATE - 4, 0.15, -FRONT - 2.5))
-	bush(model, L(-58, GROUND, -40), 1.1)
-	bush(model, L(58, GROUND, -40), 1.1)
-	bush(model, L(-58, GROUND, 0), 1)
-	bush(model, L(58, GROUND, 0), 1)
 	for _, sx in ipairs({ -1, 1 }) do
-		local bedCF = L(sx * 44, GROUND, 14)
-		Block(model, "Planter", Vector3.new(11, 0.8, 2.6), bedCF * CFrame.new(0, 0.4, 0), POST, Enum.Material.WoodPlanks)
-		floor(model, "PlanterSoil", Vector3.new(10.4, 0.2, 2), bedCF * CFrame.new(0, 0.85, 0), Color3.fromRGB(110, 75, 45), Enum.Material.Ground)
-		flowers(model, bedCF * CFrame.new(0, 0.9, 0), 4, 2.4)
+		bush(model, L(sx * (half - 5), GROUND, -42), 1.1)
+		bush(model, L(sx * (half - 5), GROUND, -24), 1)
+		bush(model, L(sx * (half - 5), GROUND, 36), 1)
+		flowers(model, L(sx * (half - 4), GROUND, -2), 3, 2.4)
 	end
 
 	model.PrimaryPart = pad
@@ -8950,6 +8959,9 @@ local function buildGroundEgg(plot, slot, entry)
 	if not x or not z then
 		x, z = defaultSpot(plot, slot)
 	end
+	-- ovos salvos no cercado antigo (mais largo) voltam para dentro do novo
+	x = math.clamp(x, PEN_MIN_X + 3, PEN_MAX_X - 3)
+	z = math.clamp(z, 4, math.max(4, (plot.penLength or 30) - 3))
 	local base = floorTopCF(plot, x, z)
 	local model = Instance.new("Model")
 	model.Name = "GroundEgg"
