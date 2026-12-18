@@ -680,7 +680,7 @@ end
 
 -- Textura de quadradinhos (pixel) aplicada no chão, terra, montanhas e árvores do mapa.
 -- Vazio = sem textura. Studs = tamanho de cada repetição (16 quadradinhos por repetição).
-Config.PixelTextureId = ""
+Config.PixelTextureId = "rbxassetid://74641914941829"
 Config.PixelTextureStuds = 12
 
 return Config
