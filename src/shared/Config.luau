@@ -546,6 +546,14 @@ Config.SprintBonus = 0
 --   (ex.: zona que pede 10k -> boss com 12,5k). Zona 1 não pede nada: boss com 250.
 --   O WalkSpeed do boss usa a MESMA fórmula do jogador (Config.WalkSpeedFor),
 --   então só quem treinar acima de 1,25x a exigência da zona foge dele.
+-- Modelos 3D prontos dos bosses (id do asset no Roblox; 0 = usa o boss de blocos).
+-- yaw: gira o modelo (graus) se ele vier virado para o lado errado.
+Config.BossModels = {
+	golem = { id = 0, yaw = 0 },
+	yeti = { id = 0, yaw = 0 },
+	magma = { id = 0, yaw = 0 },
+	cosmic = { id = 0, yaw = 0 },
+}
 Config.BossSpeedMult = 1.25
 Config.BossSpeedZone1 = 250
 function Config.BossSpeedStat(zoneIndex)

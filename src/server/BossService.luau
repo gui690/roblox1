@@ -601,6 +601,90 @@ local function makeSound(parent, id, volume, speed)
 	return sound
 end
 
+-- Modelo 3D pronto no lugar dos blocos (opcional):
+--   Config.BossModels[estilo] = { id = <asset id do Roblox>, yaw = <graus> }  ou
+--   ReplicatedStorage.BossMeshes.<estilo> (golem / yeti / magma / cosmic).
+-- Os blocos continuam existindo (invisíveis) para a animação; o modelo é soldado no tronco.
+local function findCustomBoss(style)
+	local folder = game:GetService("ReplicatedStorage"):FindFirstChild("BossMeshes")
+	local src = folder and folder:FindFirstChild(style)
+	if src then
+		return src:Clone()
+	end
+	local cfg = Config.BossModels and Config.BossModels[style]
+	local id = cfg and tonumber(cfg.id)
+	if id and id > 0 then
+		local ok, container = pcall(function()
+			return game:GetService("InsertService"):LoadAsset(id)
+		end)
+		if ok and container then
+			local m = container:FindFirstChildWhichIsA("Model") or container:FindFirstChildWhichIsA("BasePart")
+			if m then
+				m.Parent = nil
+				container:Destroy()
+				return m
+			end
+			container:Destroy()
+		else
+			warn("[BossService] não consegui carregar o modelo do boss " .. style .. ": " .. tostring(container))
+		end
+	end
+	return nil
+end
+
+local function attachCustom(boss, torso)
+	local src = boss.custom
+	boss.custom = nil
+	local model = src
+	if src:IsA("BasePart") then
+		model = Instance.new("Model")
+		src.Parent = model
+	end
+	model.Name = "Visual"
+	local s = boss.def.scale
+	local _, size = model:GetBoundingBox()
+	if size.Y > 0 then
+		pcall(function()
+			model:ScaleTo(model:GetScale() * (15 * s) / size.Y)
+		end)
+	end
+	local bboxCF, bsize = model:GetBoundingBox()
+	local offset = model:GetPivot():ToObjectSpace(bboxCF)
+	local cfg = Config.BossModels and Config.BossModels[boss.def.style]
+	local yaw = math.rad((cfg and tonumber(cfg.yaw)) or 0)
+	local rootCF = CFrame.lookAt(boss.pos, boss.pos + boss.look)
+	model:PivotTo(rootCF * CFrame.Angles(0, yaw, 0) * CFrame.new(0, bsize.Y / 2, 0) * offset:Inverse())
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("BasePart") then
+			d.Anchored = false
+			d.CanCollide = false
+			d.CanQuery = false
+			d.CanTouch = false
+			d.Massless = true
+			local w = Instance.new("WeldConstraint")
+			w.Part0 = torso
+			w.Part1 = d
+			w.Parent = d
+		elseif d:IsA("Script") or d:IsA("LocalScript") then
+			d:Destroy()
+		end
+	end
+	if model:IsA("BasePart") then
+		model.Anchored = false
+	end
+	model.Parent = boss.model
+	for _, p in ipairs(boss.parts) do
+		p.Transparency = 1
+	end
+	local hl = Instance.new("Highlight")
+	hl.FillColor = EYE_RAGE
+	hl.FillTransparency = 0.6
+	hl.OutlineColor = EYE_RAGE
+	hl.Enabled = false
+	hl.Parent = model
+	boss.rageHighlight = hl
+end
+
 local function spawnBoss(zoneIndex)
 	local def = BOSSES[zoneIndex]
 	local zone = Config.Zones[zoneIndex]
@@ -632,6 +716,8 @@ local function spawnBoss(zoneIndex)
 		patrolWait = math.random() * 2,
 	}
 	local torso, head = buildRig(boss)
+	boss.custom = findCustomBoss(def.style)
+	boss.torso = torso
 	model.PrimaryPart = torso
 	buildGui(boss, head)
 	boss.roar = makeSound(torso, "rbxasset://sounds/uuhhh.mp3", 2, 0.45)
@@ -689,6 +775,9 @@ local function pose(boss, t)
 		cframes[i] = pivots[boss.groups[i]] * offset
 	end
 	workspace:BulkMoveTo(boss.parts, cframes, Enum.BulkMoveMode.FireCFrameChanged)
+	if boss.custom then
+		attachCustom(boss, boss.torso)
+	end
 end
 
 ----------------------------------------------------------------------
@@ -716,6 +805,9 @@ local function setRage(boss, on)
 		eye.Color = on and EYE_RAGE or boss.def.eye
 	end
 	boss.rageLight.Enabled = on
+	if boss.rageHighlight then
+		boss.rageHighlight.Enabled = on
+	end
 end
 
 local function setState(boss, state)
