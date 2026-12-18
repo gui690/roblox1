@@ -30,6 +30,28 @@ PALETTES = {
         "gold": (0.92, 0.74, 0.32), "gold2": (0.70, 0.50, 0.20), "dark": (0.04, 0.03, 0.08),
         "crystal": (0.75, 0.45, 1.0), "glow": (0.47, 1.0, 1.0), "lava": (0.75, 0.35, 1.0),
     },
+    "colosso": {
+        "wood": (0.42, 0.27, 0.15), "wood2": (0.33, 0.21, 0.12), "wood3": (0.25, 0.16, 0.09),
+        "moss": (0.30, 0.62, 0.18), "moss2": (0.20, 0.48, 0.14), "leaf": (0.42, 0.78, 0.22),
+        "stone": (0.45, 0.45, 0.42), "dark": (0.06, 0.05, 0.03),
+        "glow": (0.45, 1.0, 0.35), "lava": (0.35, 1.0, 0.30),
+    },
+    "monarca": {
+        "ice": (0.62, 0.85, 1.0), "ice2": (0.82, 0.95, 1.0), "ice3": (0.38, 0.62, 0.92),
+        "robe": (0.16, 0.30, 0.68), "robe2": (0.24, 0.42, 0.82), "skin": (0.72, 0.85, 0.98),
+        "hair": (0.55, 0.78, 1.0), "gold": (0.95, 0.76, 0.25), "dark": (0.05, 0.08, 0.18),
+        "glow": (0.55, 0.95, 1.0), "lava": (0.70, 0.95, 1.0),
+    },
+    "devastador": {
+        "rock": (0.14, 0.09, 0.08), "rock2": (0.22, 0.13, 0.11), "rock3": (0.08, 0.05, 0.05),
+        "horn": (0.95, 0.72, 0.18), "horn2": (0.75, 0.50, 0.12), "bone": (0.85, 0.75, 0.60),
+        "dark": (0.04, 0.02, 0.02), "glow": (1.0, 0.85, 0.2), "lava": (1.0, 0.25, 0.03),
+    },
+    "abismo": {
+        "void": (0.10, 0.05, 0.20), "void2": (0.17, 0.09, 0.32), "void3": (0.05, 0.03, 0.10),
+        "shell": (0.30, 0.16, 0.50), "eye": (0.95, 0.85, 1.0), "pupil": (0.03, 0.01, 0.06),
+        "dark": (0.02, 0.01, 0.04), "glow": (0.85, 0.40, 1.0), "lava": (0.65, 0.25, 1.0),
+    },
 }
 PALETTE = PALETTES[STYLE]
 NAMES = list(PALETTE)
@@ -365,7 +387,244 @@ def cosmic():
             chunk(ag, (x + dx, 1.0, -1.8), (1.1, 1.4, 1.1), "void3", bevel=0.3)
 
 
-{"yeti": yeti, "magma": magma, "cosmic": cosmic}[STYLE]()
+# ======================= COLOSSO DA NATUREZA =======================
+def rune(group, rpos, size, facing=-1):
+    x, y, z = rpos
+    chunk(group, (x, y, z), (size, size, 0.3), "glow", rot=(0, 0, math.pi / 4), bevel=0, jitter=0)
+    chunk(group, (x, y, z + facing * 0.05), (size * 0.55, size * 0.55, 0.32), "moss2", rot=(0, 0, math.pi / 4), bevel=0, jitter=0)
+
+
+def colosso():
+    W = ["wood", "wood2", "wood3", "wood2"]
+    M = ["moss", "moss2", "leaf"]
+    for side, lg, _ in SIDES:
+        x = side * LEG_X
+        chunk(lg, (x, 3.5, 0), (3.6, 3.4, 3.6), "wood2", bevel=0.25, jitter=0.1)
+        chunk(lg, (x, 1.6, 0), (3.2, 2.6, 3.2), "wood", bevel=0.25, jitter=0.1)
+        # raízes no lugar dos pés
+        for a in range(5):
+            ang = math.radians(-150 + a * 30)
+            rcone(lg, (x, 0.9, -0.3), (math.cos(ang), -0.35, math.sin(ang) * 0.9 - 0.4), 2.6, 0.55, 0.08, "wood3", 6)
+        tufts(lg, (x, 4.6, 0), 1.5, 5, M)
+        rune(lg, (x, 3.4, -1.85), 0.9)
+    chunk("body", (0, 5.6, 0.2), (6.2, 3.0, 4.6), "wood2", bevel=0.25, jitter=0.1)
+    chunk("body", (0, 7.6, -0.2), (7.2, 3.8, 5.2), "wood", bevel=0.25, jitter=0.1)
+    chunk("body", (0, 10.1, -0.2), (9.8, 5.0, 6.2), "wood", rot=(-0.12, 0, 0), bevel=0.22, jitter=0.12)
+    chunk("body", (0, 11.8, 1.3), (8.4, 3.2, 5.0), "wood2", bevel=0.25, jitter=0.1)
+    # cascas soltas
+    for _ in range(14):
+        sx = random.uniform(-4.2, 4.2)
+        sy = random.uniform(5.5, 12)
+        chunk("body", (sx, sy, -3.0 + random.uniform(-0.2, 0.3)), (random.uniform(1, 2), random.uniform(1.2, 2.4), 0.5), random.choice(W), bevel=0.2, jitter=0.15)
+    rune("body", (0, 9.6, -3.5), 2.2)
+    for sx in (-1, 1):
+        rune("body", (sx * 2.8, 7.2, -2.9), 0.9)
+    # musgo nos ombros e costas
+    tufts("body", (0, 12.8, 0.8), 3.4, 18, M)
+    tufts("body", (0, 9.0, 2.6), 2.8, 10, M)
+    # pedras grudadas
+    for p in ((-3.4, 12.6, 1.4), (3.2, 12.4, 2.2), (0, 7.2, 3.0)):
+        chunk("body", p, (2.0, 1.7, 1.8), "stone", bevel=0.3, jitter=0.4)
+    # cabeça de tronco com galhos (chifres)
+    chunk("body", (0, 12.6, -2.6), (4.4, 4.2, 4.0), "wood2", bevel=0.25)
+    chunk("body", (0, 13.9, -4.5), (4.6, 0.9, 0.9), "wood3", bevel=0.2)
+    chunk("body", (0, 12.9, -4.6), (3.2, 1.1, 0.4), "dark", bevel=0.1, jitter=0)
+    for sx in (-1, 1):
+        chunk("body", (sx * 0.95, 12.95, -4.8), (1.1, 0.6, 0.3), "glow", rot=(0, sx * -0.15, 0), bevel=0.1, jitter=0)
+    chunk("body", (0, 11.2, -4.5), (2.6, 0.6, 0.5), "glow", bevel=0.1, jitter=0)  # boca brilhando
+    tufts("body", (0, 15.0, -2.4), 2.2, 10, M)
+    for sx in (-1, 1):
+        p = R(sx * 1.6, 14.6, -2.4)
+        p = cone("body", p, Vector((sx * 0.7, 0.2, 1.0)), 2.6, 0.55, 0.32, "wood", 6)
+        q = cone("body", p, Vector((sx * 1.0, 0.1, 0.6)), 2.0, 0.32, 0.12, "wood", 6)
+        cone("body", p, Vector((sx * 0.1, -0.2, 1.0)), 1.6, 0.25, 0.06, "wood2", 6)
+        tufts("body", ((q.x), 16.0, -(q.y)), 1.0, 3, M)
+    for side, _, ag in SIDES:
+        x = side * ARM_X
+        chunk(ag, (x, 10.9, 0), (4.6, 4.4, 4.6), "wood", bevel=0.22, jitter=0.12)
+        tufts(ag, (x, 12.7, 0.2), 2.2, 9, M)
+        chunk(ag, (x + side * 0.4, 12.9, -0.2), (2.4, 1.6, 2.2), "stone", bevel=0.3, jitter=0.3)
+        chunk(ag, (x, 8.0, 0), (3.2, 3.6, 3.2), "wood2", bevel=0.25, jitter=0.1)
+        chunk(ag, (x, 5.4, -0.2), (4.0, 3.4, 4.0), "wood", bevel=0.25, jitter=0.1)
+        chunk(ag, (x, 2.8, -0.4), (5.2, 3.6, 5.0), "wood2", bevel=0.22, jitter=0.12)
+        rune(ag, (x, 5.6, -2.25), 1.2)
+        rune(ag, (x, 2.8, -2.95), 1.5)
+        for dx in (-1.5, 0, 1.5):
+            rcone(ag, (x + dx, 1.2, -1.6), (0, -1, -0.5), 1.8, 0.5, 0.1, "wood3", 6)
+        tufts(ag, (x, 4.2, 1.6), 1.4, 4, M)
+
+
+# ======================= MONARCA DO GELO =======================
+def monarca():
+    for side, lg, _ in SIDES:
+        x = side * LEG_X * 0.8
+        # vestido em placas de gelo no lugar das pernas
+        chunk(lg, (x, 3.6, 0), (3.4, 3.2, 3.6), "robe", bevel=0.25, jitter=0.04)
+        chunk(lg, (x * 1.1, 1.6, 0), (4.0, 3.0, 4.4), "robe2", bevel=0.25, jitter=0.04)
+        for a in range(4):
+            ang = math.radians(-135 + a * 90)
+            rcone(lg, (x + math.cos(ang) * 1.2, 2.4, math.sin(ang) * 1.2), (math.cos(ang) * 0.3, -1, math.sin(ang) * 0.3), 2.6, 0.9, 0.05, "ice", 4)
+        chunk(lg, (x, 3.0, -2.1), (2.2, 2.6, 0.4), "ice2", bevel=0.25)
+    chunk("body", (0, 5.6, 0.2), (6.0, 2.8, 4.6), "robe", bevel=0.3)
+    chunk("body", (0, 5.4, 0.2), (6.4, 0.8, 5.0), "gold", bevel=0.2, jitter=0)
+    chunk("body", (0, 7.6, -0.1), (5.0, 3.4, 4.0), "robe2", bevel=0.3)
+    chunk("body", (0, 10.0, -0.1), (7.4, 4.2, 4.8), "robe", rot=(-0.1, 0, 0), bevel=0.3)
+    # corpete de gelo com joia
+    chunk("body", (0, 9.6, -2.6), (4.2, 3.8, 0.6), "ice2", rot=(-0.1, 0, 0), bevel=0.3)
+    chunk("body", (0, 10.2, -3.0), (1.2, 1.2, 0.5), "glow", rot=(0, 0, math.pi / 4), bevel=0.2, jitter=0)
+    chunk("body", (0, 10.2, -2.85), (1.8, 1.8, 0.4), "gold", rot=(0, 0, math.pi / 4), bevel=0.2, jitter=0)
+    # gola alta de cristais
+    for a in range(9):
+        ang = math.radians(200 + a * 17.5)
+        rcone("body", (math.cos(ang) * 3.0, 11.8, math.sin(ang) * 1.6 + 0.8), (math.cos(ang) * 0.5, 1, math.sin(ang) * 0.3 + 0.3), 3.2, 0.5, 0.04, "ice", 4)
+    # cabeça (rosto azul-claro, cabelo de gelo)
+    chunk("body", (0, 13.0, -1.6), (3.2, 3.6, 3.2), "skin", bevel=0.35)
+    chunk("body", (0, 13.6, -0.6), (3.8, 3.4, 3.0), "hair", bevel=0.35)
+    chunk("body", (0, 12.0, 1.0), (3.6, 4.4, 1.6), "hair", rot=(0.2, 0, 0), bevel=0.35)
+    for sx in (-1, 1):
+        chunk("body", (sx * 0.72, 13.15, -3.22), (0.8, 0.5, 0.2), "glow", rot=(0, sx * -0.12, 0), bevel=0.1, jitter=0)
+        chunk("body", (sx * 1.8, 12.6, -1.6), (0.8, 3.6, 2.4), "hair", bevel=0.35)
+    chunk("body", (0, 12.2, -3.2), (1.0, 0.25, 0.2), "ice3", bevel=0, jitter=0)
+    # coroa
+    torus("body", (0, 15.0, -1.4), 1.8, 0.3, "gold")
+    for a in range(7):
+        ang = math.radians(a * 51.4)
+        h = 1.6 if a % 2 == 0 else 1.0
+        rcone("body", (math.cos(ang) * 1.7, 15.1, -1.4 + math.sin(ang) * 1.7), (0, 1, 0), h, 0.32, 0.03, "gold", 4)
+    rcone("body", (0, 15.2, -3.2), (0, 1, -0.1), 2.4, 0.45, 0.04, "ice2", 4)
+    chunk("body", (0, 15.4, -3.15), (0.7, 0.7, 0.4), "glow", rot=(0, 0, math.pi / 4), bevel=0, jitter=0)
+    # asas de cristal
+    for sx in (-1, 1):
+        for k, (L, a) in enumerate(((7.5, 0.45), (6.2, 0.85), (4.6, 1.25), (3.4, 1.6))):
+            d = Vector((sx * math.cos(a - 0.25), -0.2, math.sin(a)))
+            base = R(sx * 1.4, 11.2 - k * 0.5, 2.4)
+            cone("body", base, Vector((d.x, d.y + 0.45, d.z)), L, 0.8, 0.02, "ice", 4)
+            cone("body", base + Vector((0, 0.15, 0)), Vector((d.x, d.y + 0.45, d.z)), L * 0.6, 0.3, 0.02, "lava", 4)
+    for side, _, ag in SIDES:
+        x = side * ARM_X
+        chunk(ag, (x, 11.0, 0), (3.6, 3.2, 3.6), "robe2", bevel=0.3)
+        crystals(ag, (x, 12.4, 0), (side * 0.6, 1, 0), 5, 2.2, "ice")
+        chunk(ag, (x + side * 0.3, 12.2, 0), (4.2, 1.0, 4.2), "gold", rot=(0, 0, side * 0.25), bevel=0.25)
+        chunk(ag, (x, 8.2, 0), (2.6, 3.4, 2.6), "skin", bevel=0.3)
+        chunk(ag, (x, 5.6, -0.2), (3.2, 3.2, 3.2), "ice3", bevel=0.3)
+        chunk(ag, (x, 6.6, -0.2), (3.6, 0.7, 3.6), "gold", bevel=0.2, jitter=0)
+        # mãos de garra de gelo
+        chunk(ag, (x, 3.2, -0.4), (4.0, 3.0, 4.0), "ice", bevel=0.3)
+        for dx in (-1.3, 0, 1.3):
+            rcone(ag, (x + dx, 2.0, -1.6), (0, -0.8, -1), 2.4, 0.5, 0.03, "ice2", 4)
+        crystals(ag, (x, 4.0, 1.6), (0, 0.4, 1), 3, 1.6, "ice2")
+
+
+# ======================= DEVASTADOR INFERNAL =======================
+def devastador():
+    RK = ["rock", "rock2", "rock3", "rock2"]
+    for side, lg, _ in SIDES:
+        x = side * LEG_X
+        plated(lg, (x, 3.5, 0), (3.8, 3.4, 3.8), RK)
+        plated(lg, (x, 1.6, 0), (3.3, 2.6, 3.3), RK)
+        chunk(lg, (x, 0.6, -0.6), (4.4, 1.3, 5.0), "rock3", bevel=0.25)
+        for dx in (-1.2, 0, 1.2):
+            rcone(lg, (x + dx, 0.5, -3.0), (0, -0.2, -1), 1.1, 0.36, 0.05, "bone")
+        rcone(lg, (x + side * 1.6, 3.6, 0), (side, 0.3, 0), 1.4, 0.45, 0.04, "horn", 6)
+    plated("body", (0, 5.6, 0.2), (6.4, 3.0, 4.8), RK)
+    plated("body", (0, 7.6, -0.3), (7.4, 3.6, 5.4), RK)
+    plated("body", (0, 10.2, -0.2), (10.4, 5.0, 6.4), RK, rot=(-0.15, 0, 0))
+    plated("body", (0, 12.0, 1.4), (9.0, 3.0, 5.0), RK)
+    # costelas de osso no peito
+    for k in range(3):
+        for sx in (-1, 1):
+            chunk("body", (sx * 1.9, 8.6 + k * 1.25, -3.1 - k * 0.15), (2.8, 0.45, 0.5), "bone", rot=(0, 0, sx * 0.25), bevel=0.2, jitter=0)
+    chunk("body", (0, 10.0, -3.35), (1.4, 4.4, 0.6), "bone", bevel=0.2, jitter=0)
+    # cabeça
+    plated("body", (0, 12.8, -2.6), (4.4, 3.8, 3.8), RK)
+    chunk("body", (0, 13.9, -4.55), (4.8, 1.0, 1.0), "rock3")
+    chunk("body", (0, 11.4, -4.5), (3.6, 1.6, 1.4), "rock2")
+    chunk("body", (0, 11.5, -5.2), (2.6, 0.45, 0.2), "lava", bevel=0, jitter=0)
+    for sx in (-1, 1):
+        chunk("body", (sx * 1.05, 13.25, -4.75), (1.25, 0.55, 0.3), "glow", rot=(0, sx * -0.2, 0), bevel=0.1, jitter=0)
+        rcone("body", (sx * 0.7, 11.2, -5.2), (0, 1, -0.2), 0.8, 0.24, 0.03, "bone")
+    # chifres dourados enormes em espiral
+    for sx in (-1, 1):
+        p = R(sx * 2.0, 14.0, -2.6)
+        p = cone("body", p, Vector((sx * 1.0, 0.0, 0.5)), 2.4, 0.95, 0.75, "horn2", 8)
+        p = cone("body", p, Vector((sx * 0.6, 0.1, 1.0)), 2.4, 0.75, 0.5, "horn", 8)
+        p = cone("body", p, Vector((-sx * 0.2, -0.1, 1.0)), 2.0, 0.5, 0.28, "horn", 8)
+        cone("body", p, Vector((-sx * 0.7, -0.3, 0.4)), 1.4, 0.28, 0.03, "horn", 8)
+    # chamas
+    crystals("body", (0, 14.8, -1.6), (0, 0, 1), 7, 2.4, "lava", 0.35)
+    crystals("body", (0, 12.8, 2.8), (0, 0.6, 1), 8, 2.8, "lava", 0.45)
+    crystals("body", (0, 9.4, 3.2), (0, 0.3, 1), 5, 2.0, "lava", 0.4)
+    # pedras flutuando em volta dos ombros
+    for side, _, ag in SIDES:
+        x = side * ARM_X
+        plated(ag, (x, 11.0, 0), (4.6, 4.2, 4.6), RK)
+        crystals(ag, (x, 13.0, 0.2), (side * 0.3, 0, 1), 6, 2.4, "lava", 0.4)
+        for k in range(3):
+            rcone(ag, (x + side * (1.2 + k * 0.4), 12.6 - k * 1.2, -0.6 + k * 0.6), (side, 0.5, 0), 1.8, 0.55, 0.04, "horn", 6)
+        chunk(ag, (x + side * 2.2, 14.4, 1.0), (1.4, 1.3, 1.4), "rock2", bevel=0.25, jitter=0.5)
+        plated(ag, (x, 8.0, 0), (3.4, 3.6, 3.4), RK)
+        plated(ag, (x, 5.4, -0.2), (4.2, 3.4, 4.2), RK)
+        plated(ag, (x, 2.8, -0.4), (5.2, 3.6, 5.2), RK)
+        chunk(ag, (x, 6.6, -0.2), (4.6, 0.8, 4.6), "horn2", bevel=0.2, jitter=0)
+        for dx in (-1.5, 0, 1.5):
+            chunk(ag, (x + dx, 1.0, -2.0), (1.2, 1.5, 1.2), "rock3", bevel=0.25)
+            rcone(ag, (x + dx, 1.2, -2.6), (0, -0.5, -1), 1.4, 0.4, 0.03, "bone")
+
+
+# ======================= ABISMO CÓSMICO =======================
+def abismo():
+    for side, lg, _ in SIDES:
+        x = side * LEG_X
+        chunk(lg, (x, 3.4, 0), (3.2, 3.2, 3.2), "void2", bevel=0.3)
+        chunk(lg, (x, 1.6, 0), (2.6, 2.4, 2.6), "void3", bevel=0.3)
+        # pernas de garra (3 pontas)
+        for a in (-0.6, 0, 0.6):
+            rcone(lg, (x, 1.2, 0), (math.sin(a), -0.6, -math.cos(a)), 3.0, 0.55, 0.03, "shell", 5)
+        rcone(lg, (x, 1.2, 0.2), (0, -0.6, 1), 2.0, 0.45, 0.03, "shell", 5)
+        torus(lg, (x, 3.0, 0), 1.75, 0.2, "lava", rot=(math.pi / 2, 0, 0))
+    chunk("body", (0, 5.6, 0.2), (5.6, 2.8, 4.2), "void3", bevel=0.3)
+    chunk("body", (0, 7.6, -0.2), (6.6, 3.6, 5.0), "void", bevel=0.3)
+    chunk("body", (0, 10.4, -0.2), (9.0, 5.4, 6.0), "void", rot=(-0.12, 0, 0), bevel=0.3)
+    # carapaça em placas
+    for k in range(4):
+        chunk("body", (0, 8.0 + k * 1.6, 2.8 + k * 0.1), (7.4 - k * 0.8, 1.4, 1.4), "shell", rot=(0.3, 0, 0), bevel=0.3, jitter=0)
+    # olho gigante no peito
+    blob("body", (0, 10.4, -3.0), (4.4, 4.4, 1.8), "dark", sub=3)
+    blob("body", (0, 10.4, -3.4), (3.6, 3.6, 1.4), "eye", sub=3)
+    blob("body", (0, 10.4, -4.0), (1.9, 1.9, 0.6), "glow", sub=3)
+    chunk("body", (0, 10.4, -4.25), (0.5, 1.6, 0.3), "pupil", bevel=0, jitter=0)
+    for sx in (-1, 1):  # pálpebras
+        chunk("body", (0, 10.4 + sx * 2.2, -3.6), (5.0, 0.9, 1.4), "shell", rot=(sx * 0.3, 0, 0), bevel=0.3, jitter=0)
+    # cabeça pontuda (capuz)
+    chunk("body", (0, 13.6, -1.0), (4.6, 3.2, 4.4), "void2", bevel=0.3)
+    rcone("body", (0, 14.8, -1.0), (0, 1, 0.15), 4.4, 2.0, 0.03, "void2", 4)
+    for sx in (-1, 0, 1):
+        chunk("body", (sx * 1.0, 13.4, -3.25), (0.6, 0.6, 0.3), "glow", rot=(0, 0, math.pi / 4), bevel=0, jitter=0)
+    # auréola dupla
+    torus("body", (0, 17.6, 0.4), 4.6, 0.28, "glow", rot=(math.radians(70), 0, 0))
+    torus("body", (0, 17.6, 0.4), 3.6, 0.14, "lava", rot=(math.radians(70), 0, 0))
+    # espinhos das costas
+    for k in range(5):
+        a = math.radians(-60 + k * 30)
+        rcone("body", (math.sin(a) * 3.2, 12.6, 2.6), (math.sin(a), 0.7, 0.6), 4.0 - abs(k - 2) * 0.6, 0.6, 0.03, "shell", 5)
+    for side, _, ag in SIDES:
+        x = side * ARM_X
+        chunk(ag, (x, 11.0, 0), (3.8, 3.6, 3.8), "void2", bevel=0.3)
+        rcone(ag, (x + side * 1.0, 12.6, 0), (side * 0.4, 1, 0.1), 2.8, 0.7, 0.03, "shell", 5)
+        rcone(ag, (x + side * 0.2, 12.6, 1.2), (side * 0.2, 1, 0.6), 2.0, 0.5, 0.03, "shell", 5)
+        chunk(ag, (x, 8.0, 0), (2.8, 3.4, 2.8), "void3", bevel=0.3)
+        chunk(ag, (x, 5.4, -0.2), (3.6, 3.2, 3.6), "void", bevel=0.3)
+        torus(ag, (x, 6.4, -0.2), 2.1, 0.18, "lava", rot=(math.pi / 2, 0, 0))
+        chunk(ag, (x, 3.2, -0.4), (4.0, 3.0, 4.0), "void2", bevel=0.3)
+        # garras longas curvas
+        for dx in (-1.4, 0, 1.4):
+            p = R(x + dx, 2.0, -1.6)
+            p = cone(ag, p, R(0, -0.4, -1), 2.2, 0.55, 0.35, "shell", 5)
+            cone(ag, p, R(0, -1, -0.3), 1.8, 0.35, 0.02, "glow", 5)
+        blob(ag, (x, 3.4, -2.2), (1.4, 1.4, 0.6), "glow", sub=2)
+
+
+{"yeti": yeti, "magma": magma, "cosmic": cosmic, "colosso": colosso, "monarca": monarca, "devastador": devastador, "abismo": abismo}[STYLE]()
 
 # ---------------- juntar por grupo ----------------
 def join(objs, name):

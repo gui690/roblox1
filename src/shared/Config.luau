@@ -136,6 +136,71 @@ Config.Zones = {
 		fruitValue = 300,
 		respawn = 9,
 	},
+	-- zonas 5..8: maiores (160x130), com os chefes gigantes
+	{
+		name = "Floresta Ancestral",
+		price = 2e6,
+		center = Vector3.new(0, 0, -565),
+		size = Vector3.new(160, 0, 130),
+		ground = Color3.fromRGB(70, 150, 60),
+		groundMaterial = Enum.Material.Grass,
+		trunk = Color3.fromRGB(85, 55, 35),
+		leaves = { Color3.fromRGB(40, 120, 45), Color3.fromRGB(120, 200, 60), Color3.fromRGB(230, 90, 170) },
+		fruit = "Fruta Rúnica",
+		fruitColor = Color3.fromRGB(120, 255, 110),
+		fruitNeon = true,
+		treeHP = 30000,
+		fruitValue = 2000,
+		respawn = 9,
+	},
+	{
+		name = "Recife Glacial",
+		price = 3e7,
+		center = Vector3.new(0, 0, -705),
+		size = Vector3.new(160, 0, 130),
+		ground = Color3.fromRGB(225, 215, 170),
+		groundMaterial = Enum.Material.Sand,
+		trunk = Color3.fromRGB(120, 170, 210),
+		leaves = { Color3.fromRGB(150, 230, 255), Color3.fromRGB(90, 200, 230), Color3.fromRGB(255, 160, 200) },
+		fruit = "Pérola Gelada",
+		fruitColor = Color3.fromRGB(200, 245, 255),
+		fruitNeon = true,
+		treeHP = 200000,
+		fruitValue = 15000,
+		respawn = 10,
+	},
+	{
+		name = "Abismo Estelar",
+		price = 4e8,
+		center = Vector3.new(0, 0, -845),
+		size = Vector3.new(160, 0, 130),
+		ground = Color3.fromRGB(40, 25, 70),
+		groundMaterial = Enum.Material.Slate,
+		trunk = Color3.fromRGB(20, 15, 40),
+		leaves = { Color3.fromRGB(150, 60, 255), Color3.fromRGB(60, 200, 255), Color3.fromRGB(255, 90, 220) },
+		fruit = "Fruta do Vazio",
+		fruitColor = Color3.fromRGB(170, 80, 255),
+		fruitNeon = true,
+		treeHP = 1.5e6,
+		fruitValue = 120000,
+		respawn = 10,
+	},
+	{
+		name = "Terras Infernais",
+		price = 5e9,
+		center = Vector3.new(0, 0, -985),
+		size = Vector3.new(160, 0, 130),
+		ground = Color3.fromRGB(60, 30, 25),
+		groundMaterial = Enum.Material.Basalt,
+		trunk = Color3.fromRGB(25, 15, 15),
+		leaves = { Color3.fromRGB(255, 60, 20), Color3.fromRGB(255, 160, 30), Color3.fromRGB(180, 20, 20) },
+		fruit = "Fruta Infernal",
+		fruitColor = Color3.fromRGB(255, 70, 20),
+		fruitNeon = true,
+		treeHP = 1.2e7,
+		fruitValue = 1e6,
+		respawn = 11,
+	},
 }
 
 ----------------------------------------------------------------------
@@ -143,8 +208,8 @@ Config.Zones = {
 -- Cada zona tem 1 ovo e 9 criaturas (uma por raridade). Os nomes/modelos vêm
 -- de Shared/Creatures (se existir); aqui ficam só os números.
 ----------------------------------------------------------------------
-Config.ZoneFruitXP = { 10, 300, 9000, 270000 } -- XP de uma fruta Normal de cada zona
-Config.ZonePetCPS = { 25, 1500, 90000, 5000000 } -- renda ($/s) do pet Comum de cada zona
+Config.ZoneFruitXP = { 10, 300, 9000, 270000, 8.1e6, 2.43e8, 7.3e9, 2.2e11 } -- XP de uma fruta Normal de cada zona
+Config.ZonePetCPS = { 25, 1500, 90000, 5000000, 3e8, 1.8e10, 1e12, 6e13 } -- renda ($/s) do pet Comum de cada zona
 for i, zone in ipairs(Config.Zones) do
 	zone.fruitValue = Config.ZoneFruitXP[i] or zone.fruitValue
 end
@@ -244,7 +309,8 @@ for z = 1, #Config.Zones do
 		def.egg = z
 		def.cps = (Config.ZonePetCPS[z] or 1) * Config.Rarities[def.rarity].mult
 		-- quanto mais rara, MAIOR a criatura
-		def.size = (def.size or 1) * (Config.Rarities[def.rarity].size or 1)
+		-- (o tamanho do catálogo só dá ±10% de variação; quem manda é a raridade)
+		def.size = (Config.Rarities[def.rarity].size or 1) * math.clamp((def.size or 1) / (0.6 + r * 0.18), 0.9, 1.1)
 		Config.Pets[def.key] = def
 		table.insert(egg.pets, { def.key, 0 })
 	end
@@ -284,7 +350,7 @@ end
 -- sozinho (Config.Nest, melhorado com moedas).
 ----------------------------------------------------------------------
 Config.EggMaxLevel = 25
-Config.EggXPBase = { 50, 1500, 45000, 1350000 } -- XP do nível 1 -> 2 de cada ovo
+Config.EggXPBase = { 50, 1500, 45000, 1350000, 4e7, 1.2e9, 3.6e10, 1.1e12 } -- XP do nível 1 -> 2 de cada ovo
 Config.EggXPGrowth = 1.6 -- cada nível pede x1.6
 Config.EggInvMax = 50
 
@@ -467,10 +533,10 @@ Config.NestSlots = #Config.NestSlotCosts
 ----------------------------------------------------------------------
 Config.StrengthDamageDiv = 50
 -- Força mínima para cortar em cada zona (mesma ordem de Config.Zones)
-Config.ZoneStrength = { 0, 1000, 15000, 200000 }
+Config.ZoneStrength = { 0, 1000, 15000, 200000, 2.5e6, 3e7, 4e8, 5e9 }
 -- ⚡ Velocidade mínima para cada zona (precisa de Força E Velocidade).
 -- WalkSpeedFor: 1000 -> ~25, 3000 -> ~42, 8000 -> 60 (perto da velocidade do boss da zona).
-Config.ZoneSpeed = { 0, 1000, 3000, 8000 }
+Config.ZoneSpeed = { 0, 1000, 3000, 8000, 20000, 50000, 120000, 300000 }
 -- Vida das árvores com a Força (substitui Zones[i].treeHP). Pensado para
 -- 8 a 15 golpes ao chegar na Força pedida com o machado "da época":
 --   zona 1: Madeira, Força 0      -> 1 dano      -> 10 golpes
@@ -480,7 +546,7 @@ Config.ZoneSpeed = { 0, 1000, 3000, 8000 }
 -- Cada machado acima do "da época" corta ~4x mais: 2 machados acima = 1 golpe.
 --   zona 1: Madeira 10 golpes, Pedra 3, Ferro 1 | zona 2 (Pedra, 1K Força): 12 / Ferro 4 / Ouro 1
 --   zona 3 (Ouro, 15K): 11 / Diamante 3 / Lava 1  | zona 4 (Diamante, 200K): 12 / Lava 3 / Cristal 1
-Config.ZoneTreeHP = { 10, 1000, 200000, 12000000 }
+Config.ZoneTreeHP = { 10, 1000, 200000, 12000000, 7e8, 4e10, 2.5e12, 1.5e14 }
 for i, zone in ipairs(Config.Zones) do
 	zone.treeHP = Config.ZoneTreeHP[i] or zone.treeHP
 end
@@ -557,6 +623,10 @@ Config.BossModels = {
 	yeti = { id = 0, yaw = 180, height = 16.32, center = Vector3.new(0.12, 8.02, 0.15) },
 	magma = { id = 0, yaw = 180, height = 17.28, center = Vector3.new(0.00, 8.49, 0.18) },
 	cosmic = { id = 0, yaw = 180, height = 17.04, center = Vector3.new(0.00, 8.19, -0.64) },
+	colosso = { id = 0, yaw = 180, height = 18.73, center = Vector3.new(-0.02, 8.91, 0.58) },
+	monarca = { id = 0, yaw = 180, height = 17.70, center = Vector3.new(0.00, 8.74, 0.17) },
+	devastador = { id = 0, yaw = 180, height = 19.92, center = Vector3.new(0.00, 9.79, 0.27) },
+	abismo = { id = 0, yaw = 180, height = 22.73, center = Vector3.new(0.00, 10.82, 0.41) },
 }
 Config.BossSpeedMult = 1.25
 Config.BossSpeedZone1 = 250

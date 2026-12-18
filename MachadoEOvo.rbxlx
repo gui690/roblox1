@@ -55501,6 +55501,71 @@ Config.Zones = {
 		fruitValue = 300,
 		respawn = 9,
 	},
+	-- zonas 5..8: maiores (160x130), com os chefes gigantes
+	{
+		name = "Floresta Ancestral",
+		price = 2e6,
+		center = Vector3.new(0, 0, -565),
+		size = Vector3.new(160, 0, 130),
+		ground = Color3.fromRGB(70, 150, 60),
+		groundMaterial = Enum.Material.Grass,
+		trunk = Color3.fromRGB(85, 55, 35),
+		leaves = { Color3.fromRGB(40, 120, 45), Color3.fromRGB(120, 200, 60), Color3.fromRGB(230, 90, 170) },
+		fruit = "Fruta Rúnica",
+		fruitColor = Color3.fromRGB(120, 255, 110),
+		fruitNeon = true,
+		treeHP = 30000,
+		fruitValue = 2000,
+		respawn = 9,
+	},
+	{
+		name = "Recife Glacial",
+		price = 3e7,
+		center = Vector3.new(0, 0, -705),
+		size = Vector3.new(160, 0, 130),
+		ground = Color3.fromRGB(225, 215, 170),
+		groundMaterial = Enum.Material.Sand,
+		trunk = Color3.fromRGB(120, 170, 210),
+		leaves = { Color3.fromRGB(150, 230, 255), Color3.fromRGB(90, 200, 230), Color3.fromRGB(255, 160, 200) },
+		fruit = "Pérola Gelada",
+		fruitColor = Color3.fromRGB(200, 245, 255),
+		fruitNeon = true,
+		treeHP = 200000,
+		fruitValue = 15000,
+		respawn = 10,
+	},
+	{
+		name = "Abismo Estelar",
+		price = 4e8,
+		center = Vector3.new(0, 0, -845),
+		size = Vector3.new(160, 0, 130),
+		ground = Color3.fromRGB(40, 25, 70),
+		groundMaterial = Enum.Material.Slate,
+		trunk = Color3.fromRGB(20, 15, 40),
+		leaves = { Color3.fromRGB(150, 60, 255), Color3.fromRGB(60, 200, 255), Color3.fromRGB(255, 90, 220) },
+		fruit = "Fruta do Vazio",
+		fruitColor = Color3.fromRGB(170, 80, 255),
+		fruitNeon = true,
+		treeHP = 1.5e6,
+		fruitValue = 120000,
+		respawn = 10,
+	},
+	{
+		name = "Terras Infernais",
+		price = 5e9,
+		center = Vector3.new(0, 0, -985),
+		size = Vector3.new(160, 0, 130),
+		ground = Color3.fromRGB(60, 30, 25),
+		groundMaterial = Enum.Material.Basalt,
+		trunk = Color3.fromRGB(25, 15, 15),
+		leaves = { Color3.fromRGB(255, 60, 20), Color3.fromRGB(255, 160, 30), Color3.fromRGB(180, 20, 20) },
+		fruit = "Fruta Infernal",
+		fruitColor = Color3.fromRGB(255, 70, 20),
+		fruitNeon = true,
+		treeHP = 1.2e7,
+		fruitValue = 1e6,
+		respawn = 11,
+	},
 }
 
 ----------------------------------------------------------------------
@@ -55508,8 +55573,8 @@ Config.Zones = {
 -- Cada zona tem 1 ovo e 9 criaturas (uma por raridade). Os nomes/modelos vêm
 -- de Shared/Creatures (se existir); aqui ficam só os números.
 ----------------------------------------------------------------------
-Config.ZoneFruitXP = { 10, 300, 9000, 270000 } -- XP de uma fruta Normal de cada zona
-Config.ZonePetCPS = { 25, 1500, 90000, 5000000 } -- renda ($/s) do pet Comum de cada zona
+Config.ZoneFruitXP = { 10, 300, 9000, 270000, 8.1e6, 2.43e8, 7.3e9, 2.2e11 } -- XP de uma fruta Normal de cada zona
+Config.ZonePetCPS = { 25, 1500, 90000, 5000000, 3e8, 1.8e10, 1e12, 6e13 } -- renda ($/s) do pet Comum de cada zona
 for i, zone in ipairs(Config.Zones) do
 	zone.fruitValue = Config.ZoneFruitXP[i] or zone.fruitValue
 end
@@ -55609,7 +55674,8 @@ for z = 1, #Config.Zones do
 		def.egg = z
 		def.cps = (Config.ZonePetCPS[z] or 1) * Config.Rarities[def.rarity].mult
 		-- quanto mais rara, MAIOR a criatura
-		def.size = (def.size or 1) * (Config.Rarities[def.rarity].size or 1)
+		-- (o tamanho do catálogo só dá ±10% de variação; quem manda é a raridade)
+		def.size = (Config.Rarities[def.rarity].size or 1) * math.clamp((def.size or 1) / (0.6 + r * 0.18), 0.9, 1.1)
 		Config.Pets[def.key] = def
 		table.insert(egg.pets, { def.key, 0 })
 	end
@@ -55649,7 +55715,7 @@ end
 -- sozinho (Config.Nest, melhorado com moedas).
 ----------------------------------------------------------------------
 Config.EggMaxLevel = 25
-Config.EggXPBase = { 50, 1500, 45000, 1350000 } -- XP do nível 1 -> 2 de cada ovo
+Config.EggXPBase = { 50, 1500, 45000, 1350000, 4e7, 1.2e9, 3.6e10, 1.1e12 } -- XP do nível 1 -> 2 de cada ovo
 Config.EggXPGrowth = 1.6 -- cada nível pede x1.6
 Config.EggInvMax = 50
 
@@ -55832,10 +55898,10 @@ Config.NestSlots = #Config.NestSlotCosts
 ----------------------------------------------------------------------
 Config.StrengthDamageDiv = 50
 -- Força mínima para cortar em cada zona (mesma ordem de Config.Zones)
-Config.ZoneStrength = { 0, 1000, 15000, 200000 }
+Config.ZoneStrength = { 0, 1000, 15000, 200000, 2.5e6, 3e7, 4e8, 5e9 }
 -- ⚡ Velocidade mínima para cada zona (precisa de Força E Velocidade).
 -- WalkSpeedFor: 1000 -> ~25, 3000 -> ~42, 8000 -> 60 (perto da velocidade do boss da zona).
-Config.ZoneSpeed = { 0, 1000, 3000, 8000 }
+Config.ZoneSpeed = { 0, 1000, 3000, 8000, 20000, 50000, 120000, 300000 }
 -- Vida das árvores com a Força (substitui Zones[i].treeHP). Pensado para
 -- 8 a 15 golpes ao chegar na Força pedida com o machado "da época":
 --   zona 1: Madeira, Força 0      -> 1 dano      -> 10 golpes
@@ -55845,7 +55911,7 @@ Config.ZoneSpeed = { 0, 1000, 3000, 8000 }
 -- Cada machado acima do "da época" corta ~4x mais: 2 machados acima = 1 golpe.
 --   zona 1: Madeira 10 golpes, Pedra 3, Ferro 1 | zona 2 (Pedra, 1K Força): 12 / Ferro 4 / Ouro 1
 --   zona 3 (Ouro, 15K): 11 / Diamante 3 / Lava 1  | zona 4 (Diamante, 200K): 12 / Lava 3 / Cristal 1
-Config.ZoneTreeHP = { 10, 1000, 200000, 12000000 }
+Config.ZoneTreeHP = { 10, 1000, 200000, 12000000, 7e8, 4e10, 2.5e12, 1.5e14 }
 for i, zone in ipairs(Config.Zones) do
 	zone.treeHP = Config.ZoneTreeHP[i] or zone.treeHP
 end
@@ -55922,6 +55988,10 @@ Config.BossModels = {
 	yeti = { id = 0, yaw = 180, height = 16.32, center = Vector3.new(0.12, 8.02, 0.15) },
 	magma = { id = 0, yaw = 180, height = 17.28, center = Vector3.new(0.00, 8.49, 0.18) },
 	cosmic = { id = 0, yaw = 180, height = 17.04, center = Vector3.new(0.00, 8.19, -0.64) },
+	colosso = { id = 0, yaw = 180, height = 18.73, center = Vector3.new(-0.02, 8.91, 0.58) },
+	monarca = { id = 0, yaw = 180, height = 17.70, center = Vector3.new(0.00, 8.74, 0.17) },
+	devastador = { id = 0, yaw = 180, height = 19.92, center = Vector3.new(0.00, 9.79, 0.27) },
+	abismo = { id = 0, yaw = 180, height = 22.73, center = Vector3.new(0.00, 10.82, 0.41) },
 }
 Config.BossSpeedMult = 1.25
 Config.BossSpeedZone1 = 250
@@ -56069,7 +56139,7 @@ local function rgb(r, g, b)
 end
 local WHITE = rgb(255, 255, 255)
 
-Creatures.ZoneNames = { "Floresta Verde", "Bosque Nevado", "Vulcão", "Jardim Cósmico" }
+Creatures.ZoneNames = { "Floresta Verde", "Bosque Nevado", "Vulcão", "Jardim Cósmico", "Floresta Ancestral", "Recife Glacial", "Abismo Estelar", "Terras Infernais" }
 
 Creatures.Zones = {
 	{ -- 1. Floresta Verde
@@ -56116,6 +56186,50 @@ Creatures.Zones = {
 		{ key = "estrela_viva", name = "Estrela Viva", rarity = 8, plan = "star", shape = "star", size = 1.7, glow = true, c = rgb(255, 220, 40), a = rgb(120, 230, 255), c2 = WHITE, p = {} },
 		{ key = "dragao_celestial", name = "Dragão Celestial", rarity = 9, plan = "quad", shape = "dragon", size = 2.4, glow = true, c = rgb(130, 200, 255), a = rgb(230, 250, 255), c2 = rgb(255, 255, 255), p = { horn = "horns", wings = "bat", tail = "croc", spikes = 6, neck = 0.6, snout = 1.4, stars = true, eyesGlow = true, fangs = true } },
 	},
+	{ -- 5. Floresta Ancestral
+		{ key = "flor_viva", name = "Flor Viva", rarity = 1, plan = "blob", size = 0.85, c = rgb(240, 80, 200), a = rgb(255, 220, 60), c2 = rgb(80, 180, 60), p = {} },
+		{ key = "cogumelo_gigante", name = "Cogumelo Gigante", rarity = 2, plan = "blob", size = 0.95, c = rgb(230, 50, 45), a = rgb(255, 255, 255), c2 = rgb(245, 230, 200), p = { spots = true } },
+		{ key = "bola_espinhos", name = "Bola de Espinhos", rarity = 3, plan = "blob", size = 1, c = rgb(90, 190, 60), a = rgb(255, 90, 170), c2 = rgb(60, 150, 50), p = { spikes = true } },
+		{ key = "pilha_pedras", name = "Pilha de Pedras", rarity = 4, plan = "biped", size = 1.15, c = rgb(120, 110, 100), a = rgb(255, 210, 90), c2 = rgb(90, 85, 80), p = { rocky = true, w = 1.2 } },
+		{ key = "lamina_voadora", name = "Lâmina Voadora", rarity = 5, plan = "star", shape = "star", size = 1.25, glow = true, c = rgb(150, 155, 165), a = rgb(200, 80, 255), c2 = rgb(90, 95, 110), p = {} },
+		{ key = "espectro_sombrio", name = "Espectro Sombrio", rarity = 6, plan = "blob", shape = "star", size = 1.4, glow = true, c = rgb(60, 40, 110), a = rgb(190, 110, 255), c2 = rgb(120, 80, 200), p = {} },
+		{ key = "golem_cristal", name = "Golem de Cristal", rarity = 7, plan = "biped", size = 1.6, glow = true, c = rgb(90, 160, 240), a = rgb(170, 240, 255), c2 = rgb(60, 110, 200), p = { rocky = true, core = true, eyesGlow = true, w = 1.2 } },
+		{ key = "torreta_viajante", name = "Torreta Viajante", rarity = 8, plan = "quad", size = 1.8, glow = true, c = rgb(150, 100, 70), a = rgb(255, 200, 80), c2 = rgb(200, 80, 50), p = { legH = 1.4, ears = "none", tail = "short", w = 1.2 } },
+		{ key = "raio_luminoso", name = "Raio Luminoso", rarity = 9, plan = "quad", size = 2.1, glow = true, c = rgb(255, 225, 60), a = rgb(255, 255, 200), c2 = rgb(255, 245, 160), p = { horn = "antler", legH = 1.4, neck = 0.5, tail = "short", ears = "point", eyesGlow = true } },
+	},
+	{ -- 6. Recife Glacial
+		{ key = "slime_arcoiris", name = "Slime Arco-íris", rarity = 1, plan = "blob", size = 0.85, c = rgb(255, 150, 220), a = rgb(255, 230, 80), c2 = rgb(150, 220, 255), p = {} },
+		{ key = "caranguejo_gigante", name = "Caranguejo Gigante", rarity = 2, plan = "quad", size = 0.95, c = rgb(220, 50, 40), a = rgb(255, 230, 200), c2 = rgb(250, 120, 90), p = { legH = 0.5, flat = true, ears = "none", tail = "short" } },
+		{ key = "garrafa_viva", name = "Garrafa Viva", rarity = 3, plan = "blob", size = 1, glow = true, c = rgb(60, 140, 230), a = rgb(140, 240, 255), c2 = rgb(150, 110, 70), p = {} },
+		{ key = "planta_carnivora", name = "Planta Carnívora", rarity = 4, plan = "blob", size = 1.15, c = rgb(70, 160, 50), a = rgb(220, 40, 60), c2 = rgb(255, 240, 220), p = {} },
+		{ key = "agua_viva", name = "Água-viva Venenosa", rarity = 5, plan = "blob", shape = "star", size = 1.25, glow = true, c = rgb(120, 160, 255), a = rgb(230, 120, 255), c2 = rgb(200, 230, 255), p = {} },
+		{ key = "tubarao_areia", name = "Tubarão de Areia", rarity = 6, plan = "quad", size = 1.45, c = rgb(215, 180, 110), a = rgb(255, 245, 220), c2 = rgb(240, 225, 190), p = { legH = 0.4, len = 1.6, flat = true, tail = "croc", snout = 1.8, fangs = true, ears = "none" } },
+		{ key = "mimico", name = "Mímico", rarity = 7, plan = "blob", size = 1.6, glow = true, c = rgb(150, 95, 50), a = rgb(255, 200, 60), c2 = rgb(220, 60, 80), p = {} },
+		{ key = "aranha_fantasma", name = "Aranha Fantasma", rarity = 8, plan = "quad", size = 1.8, glow = true, c = rgb(220, 230, 245), a = rgb(120, 220, 255), c2 = rgb(160, 175, 200), p = { legH = 1.2, flat = true, ears = "none", eyesGlow = true, tail = "short" } },
+		{ key = "tartaruga_ancia", name = "Tartaruga Anciã", rarity = 9, plan = "quad", size = 2.2, glow = true, c = rgb(90, 140, 90), a = rgb(80, 230, 255), c2 = rgb(110, 90, 60), p = { legH = 0.7, w = 1.4, len = 1.3, ears = "none", tail = "short", head = 0.9 } },
+	},
+	{ -- 7. Abismo Estelar
+		{ key = "caramujo_gigante", name = "Caramujo Gigante", rarity = 1, plan = "blob", size = 0.85, c = rgb(240, 200, 170), a = rgb(90, 200, 255), c2 = rgb(230, 130, 200), p = {} },
+		{ key = "esfera_elemental", name = "Esfera Elemental", rarity = 2, plan = "star", shape = "star", size = 0.95, glow = true, c = rgb(255, 120, 40), a = rgb(255, 230, 80), c2 = rgb(90, 220, 255), p = {} },
+		{ key = "morcego_cosmico", name = "Morcego Cósmico", rarity = 3, plan = "bird", shape = "star", size = 1.05, glow = true, c = rgb(60, 70, 150), a = rgb(120, 220, 255), c2 = rgb(150, 110, 220), p = { spread = true } },
+		{ key = "borboleta_eterea", name = "Borboleta Etérea", rarity = 4, plan = "bird", shape = "star", size = 1.15, glow = true, c = rgb(90, 160, 255), a = rgb(255, 140, 230), c2 = rgb(255, 230, 120), p = { spread = true } },
+		{ key = "armadura_viva", name = "Armadura Viva", rarity = 5, plan = "biped", size = 1.35, glow = true, c = rgb(110, 100, 105), a = rgb(255, 200, 70), c2 = rgb(70, 60, 70), p = { horn = "horns", w = 1.15, eyesGlow = true } },
+		{ key = "lobo_astral", name = "Lobo Astral", rarity = 6, plan = "quad", size = 1.5, glow = true, c = rgb(90, 140, 230), a = rgb(170, 240, 255), c2 = rgb(30, 40, 90), p = { ears = "point", tail = "bushy", snout = 1.3, fangs = true, legH = 1.1, stars = true, eyesGlow = true } },
+		{ key = "garra_tempestade", name = "Garra da Tempestade", rarity = 7, plan = "quad", size = 1.65, glow = true, c = rgb(40, 90, 140), a = rgb(120, 240, 255), c2 = rgb(20, 40, 70), p = { legH = 0.6, flat = true, tail = "croc", spikes = 4, ears = "none", fangs = true } },
+		{ key = "besta_vazio", name = "Besta do Vazio", rarity = 8, plan = "quad", size = 1.9, glow = true, c = rgb(45, 25, 75), a = rgb(200, 80, 255), c2 = rgb(80, 40, 130), p = { ears = "point", tail = "long", snout = 1.4, fangs = true, legH = 1.1, spikes = 5, horn = "horns", eyesGlow = true } },
+		{ key = "fenix_sombria", name = "Fênix Sombria", rarity = 9, plan = "bird", shape = "star", size = 2.3, glow = true, c = rgb(50, 25, 70), a = rgb(255, 60, 200), c2 = rgb(170, 60, 255), p = { crest = 3, fan = true, spread = true, flames = true } },
+	},
+	{ -- 8. Terras Infernais
+		{ key = "diabrete", name = "Diabrete", rarity = 1, plan = "biped", size = 0.85, c = rgb(200, 50, 40), a = rgb(255, 200, 60), c2 = rgb(120, 30, 25), p = { horn = "horns", w = 0.9 } },
+		{ key = "morcego_brasa", name = "Morcego de Brasa", rarity = 2, plan = "bird", shape = "star", size = 0.95, glow = true, c = rgb(60, 30, 30), a = rgb(255, 120, 20), c2 = rgb(120, 50, 30), p = { spread = true } },
+		{ key = "escorpiao_lava", name = "Escorpião de Lava", rarity = 3, plan = "quad", size = 1.05, c = rgb(70, 40, 35), a = rgb(255, 110, 20), c2 = rgb(120, 60, 40), p = { legH = 0.5, flat = true, tail = "croc", ears = "none", spikes = 3 } },
+		{ key = "cerbero", name = "Cérbero", rarity = 4, plan = "quad", size = 1.2, glow = true, c = rgb(40, 30, 30), a = rgb(255, 90, 20), c2 = rgb(90, 60, 55), p = { ears = "point", tail = "flame", fangs = true, snout = 1.2, eyesGlow = true, legH = 1.05, mane = true } },
+		{ key = "golem_obsidiana", name = "Golem de Obsidiana", rarity = 5, plan = "biped", size = 1.35, glow = true, c = rgb(35, 25, 45), a = rgb(255, 70, 30), c2 = rgb(60, 45, 75), p = { rocky = true, core = true, eyesGlow = true, w = 1.25 } },
+		{ key = "salamandra_real", name = "Salamandra Real", rarity = 6, plan = "quad", size = 1.5, glow = true, c = rgb(255, 120, 30), a = rgb(255, 220, 70), c2 = rgb(200, 50, 20), p = { legH = 0.45, len = 1.4, flat = true, tail = "croc", snout = 1.1, spots = true, ears = "none", horn = "horns" } },
+		{ key = "hidra_fogo", name = "Hidra de Fogo", rarity = 7, plan = "serpent", size = 1.65, glow = true, c = rgb(150, 30, 25), a = rgb(255, 160, 30), c2 = rgb(90, 20, 20), p = { frill = true, segs = 7, bands = true } },
+		{ key = "behemoth", name = "Behemoth Flamejante", rarity = 8, plan = "quad", size = 1.95, glow = true, c = rgb(80, 35, 30), a = rgb(255, 100, 20), c2 = rgb(140, 70, 50), p = { lava = true, horn = "tusk", tuskLen = 1.6, w = 1.4, len = 1.3, legH = 1.1, mane = true, tail = "short", head = 1.2 } },
+		{ key = "dragao_apocalipse", name = "Dragão do Apocalipse", rarity = 9, plan = "quad", shape = "dragon", size = 2.4, glow = true, c = rgb(35, 15, 15), a = rgb(255, 60, 10), c2 = rgb(120, 25, 15), p = { lava = true, horn = "horns", wings = "bat", tail = "croc", spikes = 7, neck = 0.6, snout = 1.4, fangs = true, eyesGlow = true } },
+	},
 }
 
 Creatures.Eggs = {
@@ -56123,6 +56237,10 @@ Creatures.Eggs = {
 	{ key = "ovo_neve", name = "Ovo Nevado", style = "ice", colors = { base = rgb(175, 220, 255), spot = rgb(110, 185, 255), glow = rgb(190, 240, 255) } },
 	{ key = "ovo_vulcao", name = "Ovo Vulcânico", style = "lava", colors = { base = rgb(58, 42, 42), spot = rgb(255, 110, 30), glow = rgb(255, 140, 40) } },
 	{ key = "ovo_cosmico", name = "Ovo Cósmico", style = "cosmic", colors = { base = rgb(55, 30, 110), spot = rgb(80, 225, 255), glow = rgb(150, 90, 255) } },
+	{ key = "ovo_ancestral", name = "Ovo Ancestral", style = "leaf", colors = { base = rgb(120, 85, 50), spot = rgb(110, 240, 90), glow = rgb(120, 255, 100) } },
+	{ key = "ovo_recife", name = "Ovo do Recife", style = "ice", colors = { base = rgb(235, 245, 255), spot = rgb(80, 200, 240), glow = rgb(150, 240, 255) } },
+	{ key = "ovo_abismo", name = "Ovo do Abismo", style = "cosmic", colors = { base = rgb(25, 15, 50), spot = rgb(200, 80, 255), glow = rgb(190, 90, 255) } },
+	{ key = "ovo_infernal", name = "Ovo Infernal", style = "lava", colors = { base = rgb(45, 20, 18), spot = rgb(255, 60, 15), glow = rgb(255, 90, 20) } },
 }
 
 -- índice por chave: ByKey[key] = criatura (+ .zone)
@@ -57756,6 +57874,67 @@ local BOSSES = {
 		eye = Color3.fromRGB(120, 255, 255),
 		light = Color3.fromRGB(190, 90, 255),
 		style = "cosmic",
+	},
+	-- chefes gigantes das zonas 5..8
+	{
+		name = "Colosso da Natureza",
+		speed = 17,
+		damage = 60,
+		scale = 1.6,
+		nameColor = Color3.fromRGB(140, 255, 110),
+		body = Color3.fromRGB(105, 70, 40),
+		bodyMat = Enum.Material.Wood,
+		limb = Color3.fromRGB(85, 55, 32),
+		accent = Color3.fromRGB(90, 255, 80),
+		accentMat = Enum.Material.Neon,
+		eye = Color3.fromRGB(120, 255, 90),
+		light = Color3.fromRGB(110, 255, 90),
+		style = "colosso",
+	},
+	{
+		name = "Monarca do Gelo",
+		speed = 17.5,
+		damage = 70,
+		scale = 1.8,
+		nameColor = Color3.fromRGB(160, 230, 255),
+		body = Color3.fromRGB(45, 80, 175),
+		bodyMat = Enum.Material.SmoothPlastic,
+		limb = Color3.fromRGB(160, 215, 255),
+		accent = Color3.fromRGB(180, 240, 255),
+		accentMat = Enum.Material.Ice,
+		eye = Color3.fromRGB(140, 245, 255),
+		light = Color3.fromRGB(140, 220, 255),
+		style = "monarca",
+	},
+	{
+		name = "Abismo Cósmico",
+		speed = 18,
+		damage = 85,
+		scale = 1.9,
+		nameColor = Color3.fromRGB(210, 120, 255),
+		body = Color3.fromRGB(28, 15, 52),
+		bodyMat = Enum.Material.SmoothPlastic,
+		limb = Color3.fromRGB(75, 40, 125),
+		accent = Color3.fromRGB(170, 70, 255),
+		accentMat = Enum.Material.Neon,
+		eye = Color3.fromRGB(220, 110, 255),
+		light = Color3.fromRGB(180, 80, 255),
+		style = "abismo",
+	},
+	{
+		name = "Devastador Infernal",
+		speed = 18.5,
+		damage = 100,
+		scale = 2.1,
+		nameColor = Color3.fromRGB(255, 110, 40),
+		body = Color3.fromRGB(38, 24, 22),
+		bodyMat = Enum.Material.Basalt,
+		limb = Color3.fromRGB(28, 18, 18),
+		accent = Color3.fromRGB(255, 60, 10),
+		accentMat = Enum.Material.Neon,
+		eye = Color3.fromRGB(255, 220, 50),
+		light = Color3.fromRGB(255, 80, 20),
+		style = "devastador",
 	},
 }
 
@@ -62800,6 +62979,54 @@ local THEMES = {
 		banner = Color3.fromRGB(120, 45, 190),
 		checker = Color3.fromRGB(105, 70, 165),
 		edge = Color3.fromRGB(80, 240, 255),
+	},
+	{ -- Floresta Ancestral
+		wall = { Color3.fromRGB(120, 85, 55), Color3.fromRGB(95, 66, 42) },
+		wallMat = Enum.Material.Wood,
+		cap = Color3.fromRGB(70, 160, 60),
+		capMat = Enum.Material.Grass,
+		gate = Color3.fromRGB(150, 145, 130),
+		gateMat = Enum.Material.Cobblestone,
+		accent = Color3.fromRGB(120, 255, 100),
+		banner = Color3.fromRGB(40, 110, 45),
+		checker = Color3.fromRGB(85, 170, 70),
+		edge = Color3.fromRGB(120, 255, 100),
+	},
+	{ -- Recife Glacial
+		wall = { Color3.fromRGB(150, 205, 235), Color3.fromRGB(110, 175, 215) },
+		wallMat = Enum.Material.Ice,
+		cap = Color3.fromRGB(240, 250, 255),
+		capMat = Enum.Material.Snow,
+		gate = Color3.fromRGB(235, 225, 190),
+		gateMat = Enum.Material.Sandstone,
+		accent = Color3.fromRGB(150, 240, 255),
+		banner = Color3.fromRGB(40, 110, 190),
+		checker = Color3.fromRGB(235, 225, 185),
+		edge = Color3.fromRGB(150, 240, 255),
+	},
+	{ -- Abismo Estelar
+		wall = { Color3.fromRGB(45, 28, 80), Color3.fromRGB(30, 18, 58) },
+		wallMat = Enum.Material.Slate,
+		cap = Color3.fromRGB(120, 50, 200),
+		capMat = Enum.Material.SmoothPlastic,
+		gate = Color3.fromRGB(70, 45, 120),
+		gateMat = Enum.Material.Slate,
+		accent = Color3.fromRGB(190, 90, 255),
+		banner = Color3.fromRGB(80, 30, 150),
+		checker = Color3.fromRGB(55, 35, 95),
+		edge = Color3.fromRGB(190, 90, 255),
+	},
+	{ -- Terras Infernais
+		wall = { Color3.fromRGB(70, 35, 30), Color3.fromRGB(50, 25, 22) },
+		wallMat = Enum.Material.Basalt,
+		cap = Color3.fromRGB(40, 20, 18),
+		capMat = Enum.Material.CrackedLava,
+		gate = Color3.fromRGB(60, 35, 30),
+		gateMat = Enum.Material.Basalt,
+		accent = Color3.fromRGB(255, 60, 10),
+		banner = Color3.fromRGB(150, 25, 15),
+		checker = Color3.fromRGB(80, 45, 38),
+		edge = Color3.fromRGB(255, 70, 10),
 	},
 }
 local function themeOf(index)
