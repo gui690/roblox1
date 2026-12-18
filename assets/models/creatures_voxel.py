@@ -14,7 +14,7 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 
 V0 = V = 0.2
-VOXH = float(os.environ.get("VOXH", "14"))  # cubinhos de altura por criatura (menor = mais pixelado)
+VOXH = float(os.environ.get("VOXH", "24"))  # cubinhos de altura por criatura (menor = mais pixelado)
 WHITE, BLACK = (255, 255, 255), (25, 22, 28)
 
 
@@ -693,11 +693,20 @@ for idx, (key, fn) in enumerate(CREATURES):
 
 # ---------------- textura e malhas ----------------
 PW = len(COLORS)
-img = bpy.data.images.new("voxel_palette", width=PW * 4, height=4)
-px = []
-for _ in range(4):
-    for c in COLORS:
-        px += [c[0] / 255, c[1] / 255, c[2] / 255, 1.0] * 4
+# cada cor vira um quadradinho 8x8 com uma borda mais escura (para ver cada cubo)
+TS, COLS = 8, 32
+ROWS = (PW + COLS - 1) // COLS
+TW, TH = COLS * TS, ROWS * TS
+img = bpy.data.images.new("voxel_palette", width=TW, height=TH)
+px = [0.0] * (TW * TH * 4)
+for ci, c in enumerate(COLORS):
+    cx, cy = (ci % COLS) * TS, (ci // COLS) * TS
+    for y in range(TS):
+        for x in range(TS):
+            edge = x == 0 or y == 0 or x == TS - 1 or y == TS - 1
+            f = (0.78 if edge else 1.0) / 255
+            o = ((cy + y) * TW + cx + x) * 4
+            px[o:o + 4] = [c[0] * f, c[1] * f, c[2] * f, 1.0]
 img.pixels = px
 img.filepath_raw = os.path.join(OUT, "voxel_palette.png")
 img.file_format = "PNG"
@@ -744,13 +753,14 @@ for name, ox, cells, VM in meshes:
         return v
 
     for (i, j, k), ci in cells.items():
-        u = (ci * 4 + 2) / (PW * 4)
+        u0, v0 = (ci % COLS) * TS / TW, (ci // COLS) * TS / TH
+        u1, v1 = u0 + TS / TW, v0 + TS / TH
         for (dx, dy, dz), corners in DIRS:
             if (i + dx, j + dy, k + dz) in cells:
                 continue
             f = bm.faces.new([vert(i + a, j + b, k + c) for a, b, c in corners])
-            for lp in f.loops:
-                lp[uv].uv = (u, 0.5)
+            for lp, (uu, vv) in zip(f.loops, ((u0, v0), (u1, v0), (u1, v1), (u0, v1))):
+                lp[uv].uv = (uu, vv)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     me = bpy.data.meshes.new(name)
     bm.to_mesh(me)
