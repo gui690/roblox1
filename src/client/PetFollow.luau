@@ -185,7 +185,7 @@ function PetFollow.Init()
 				local groundY = base.Position.Y - (humanoid and (humanoid.HipHeight + root.Size.Y / 2) or 3)
 				local alpha = 1 - math.exp(-dt * 8)
 				for _, pet in ipairs(entry.pets) do
-					local target = flat * CFrame.new(OFFSET * math.max(1, pet.scale or 1))
+					local target = flat * CFrame.new(OFFSET * math.max(1, (pet.scale or 1) * (pet.def.size or 1)))
 					local hop = moving and math.abs(math.sin(t * 10 + pet.phase)) * 1.2 or math.sin(t * 2 + pet.phase) * 0.25 + 0.25
 					local y = groundY + PetModels.GroundOffset(pet.def, pet.size) + hop
 					if pet.def.shape == "dragon" or pet.def.shape == "star" or (pet.def.shape == "bird" and pet.def.glow) then

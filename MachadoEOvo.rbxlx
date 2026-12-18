@@ -55393,17 +55393,19 @@ Config.RarityOrder = { "Comum", "Incomum", "Raro", "Épico", "Lendário", "Míti
 -- mult = renda do pet (x renda do Comum da zona); power = poder (dano) do pet equipado
 -- UserIds com painel de ADM (o dono do jogo e o Studio já são ADM)
 Config.Admins = {}
+-- altura (studs) de um pet Comum; o jogador R15 tem ~5. Raridade multiplica (size).
+Config.PetBaseHeight = 4.5
 
 Config.Rarities = {
 	["Comum"] = { color = Color3.fromRGB(205, 210, 215), power = 0.05, mult = 1, rank = 1, size = 1 },
-	["Incomum"] = { color = Color3.fromRGB(90, 230, 90), power = 0.1, mult = 3, rank = 2, size = 1.15 },
-	["Raro"] = { color = Color3.fromRGB(70, 170, 255), power = 0.2, mult = 10, rank = 3, size = 1.35 },
-	["Épico"] = { color = Color3.fromRGB(190, 80, 255), power = 0.4, mult = 40, rank = 4, size = 1.6 },
-	["Lendário"] = { color = Color3.fromRGB(255, 190, 40), power = 0.8, mult = 150, rank = 5, size = 1.9 },
-	["Mítico"] = { color = Color3.fromRGB(255, 70, 70), power = 1.6, mult = 600, rank = 6, size = 2.3 },
-	["Secreto"] = { color = Color3.fromRGB(255, 80, 200), power = 3, mult = 2500, rank = 7, size = 2.8 },
-	["Supremo"] = { color = Color3.fromRGB(190, 255, 40), power = 6, mult = 12000, rank = 8, size = 3.4 },
-	["Celestial"] = { color = Color3.fromRGB(120, 230, 255), power = 12, mult = 60000, rank = 9, size = 4.2 },
+	["Incomum"] = { color = Color3.fromRGB(90, 230, 90), power = 0.1, mult = 3, rank = 2, size = 1.2 },
+	["Raro"] = { color = Color3.fromRGB(70, 170, 255), power = 0.2, mult = 10, rank = 3, size = 1.5 },
+	["Épico"] = { color = Color3.fromRGB(190, 80, 255), power = 0.4, mult = 40, rank = 4, size = 2 },
+	["Lendário"] = { color = Color3.fromRGB(255, 190, 40), power = 0.8, mult = 150, rank = 5, size = 3 },
+	["Mítico"] = { color = Color3.fromRGB(255, 70, 70), power = 1.6, mult = 600, rank = 6, size = 3.8 },
+	["Secreto"] = { color = Color3.fromRGB(255, 80, 200), power = 3, mult = 2500, rank = 7, size = 4.6 },
+	["Supremo"] = { color = Color3.fromRGB(190, 255, 40), power = 6, mult = 12000, rank = 8, size = 5.4 },
+	["Celestial"] = { color = Color3.fromRGB(120, 230, 255), power = 12, mult = 60000, rank = 9, size = 6.2 },
 }
 
 ----------------------------------------------------------------------
@@ -55811,8 +55813,8 @@ Config.PlotSize = 84 -- largura do terreno
 Config.PlotDepth = 220 -- profundidade (sobra terreno atrás do cercado para ele crescer)
 
 -- Comprimento do cercado (para o fundo do terreno) em cada nível do cercado
-Config.PenLengthBase = 30
-Config.PenLengthPerLevel = 10
+Config.PenLengthBase = 40
+Config.PenLengthPerLevel = 9
 function Config.PenLength(level)
 	return Config.PenLengthBase + (math.max(1, level or 1) - 1) * Config.PenLengthPerLevel
 end
@@ -55973,7 +55975,7 @@ Config.ColorMutations = {
 }
 Config.SizeMutations = {
 	{ key = "grande", name = "Grande", chance = 10, mult = 2, scale = 1.4, emoji = "🐘" },
-	{ key = "gigante", name = "Gigante", chance = 3, mult = 5, scale = 1.9, emoji = "🦣" },
+	{ key = "gigante", name = "Gigante", chance = 3, mult = 5, scale = 1.75, emoji = "🦣" },
 	{ key = "enorme", name = "Enorme", chance = 0.8, mult = 15, scale = 2.6, emoji = "🏔️" },
 	{ key = "colossal", name = "Colossal", chance = 0.15, mult = 50, scale = 3.4, emoji = "🌋" },
 }
@@ -56668,6 +56670,14 @@ local WHITE = Color3.fromRGB(255, 255, 255)
 local NEON = Enum.Material.Neon
 local SMOOTH = Enum.Material.SmoothPlastic
 local roundOff -- definida abaixo
+local Config
+local function cfg()
+	if Config == nil then
+		local ok, result = pcall(require, script.Parent.Config)
+		Config = ok and result or false
+	end
+	return Config or nil
+end
 local LEGACY_RARITY = { ["Comum"] = 1, ["Incomum"] = 2, ["Raro"] = 3, ["Épico"] = 4, ["Lendário"] = 5, ["Mítico"] = 6, ["Secreto"] = 7, ["Supremo"] = 8, ["Celestial"] = 9 }
 
 -- contexto de construção (uma construção por vez, sem yields)
@@ -57280,7 +57290,8 @@ local function customMesh(def, spec)
 		clone:Destroy()
 	end
 	model.PrimaryPart = root
-	local target = 2.6 * (def.size or spec.size or 1)
+	local c0 = cfg()
+	local target = (c0 and c0.PetBaseHeight or 2.6) * (def.size or spec.size or 1)
 	pcall(function()
 		model:ScaleTo(target / height)
 	end)
@@ -57342,6 +57353,13 @@ local function buildRaw(def)
 	end
 	roundOff(model, root)
 	model.PrimaryPart = root
+	local c0 = cfg()
+	local boost = (c0 and c0.PetBaseHeight or 2.6) / 2.6
+	if boost ~= 1 then
+		pcall(function()
+			model:ScaleTo(boost)
+		end)
+	end
 	return model, root, spec
 end
 
@@ -57426,14 +57444,6 @@ end
 PetModels.ApplyGolden = applyGolden
 
 -- Mutações de cor/tamanho (Config.ColorMutations / Config.SizeMutations)
-local Config
-local function cfg()
-	if Config == nil then
-		local ok, result = pcall(require, script.Parent.Config)
-		Config = ok and result or false
-	end
-	return Config or nil
-end
 
 local function emitter(root, name, c1, c2, rate, size)
 	local e = Instance.new("ParticleEmitter")
@@ -65117,8 +65127,8 @@ local function addPenPet(plot, pet, cpsText)
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "FarmGui"
 	gui.Size = UDim2.fromOffset(70, 20)
-	gui.StudsOffsetWorldSpace = Vector3.new(0, 2.6 * (def.size or 1) * scale + 0.8, 0)
-	gui.MaxDistance = 35
+	gui.StudsOffsetWorldSpace = Vector3.new(0, model:GetExtentsSize().Y * 0.6 + 1.5, 0)
+	gui.MaxDistance = 80
 	gui.LightInfluence = 0
 	gui.Parent = root
 	local text = label(gui, "Cps", UDim2.fromScale(1, 1), UDim2.fromScale(0, 0), Color3.fromRGB(120, 255, 120), 2)
@@ -69487,7 +69497,7 @@ function PetFollow.Init()
 				local groundY = base.Position.Y - (humanoid and (humanoid.HipHeight + root.Size.Y / 2) or 3)
 				local alpha = 1 - math.exp(-dt * 8)
 				for _, pet in ipairs(entry.pets) do
-					local target = flat * CFrame.new(OFFSET * math.max(1, pet.scale or 1))
+					local target = flat * CFrame.new(OFFSET * math.max(1, (pet.scale or 1) * (pet.def.size or 1)))
 					local hop = moving and math.abs(math.sin(t * 10 + pet.phase)) * 1.2 or math.sin(t * 2 + pet.phase) * 0.25 + 0.25
 					local y = groundY + PetModels.GroundOffset(pet.def, pet.size) + hop
 					if pet.def.shape == "dragon" or pet.def.shape == "star" or (pet.def.shape == "bird" and pet.def.glow) then

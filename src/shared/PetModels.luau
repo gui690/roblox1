@@ -11,6 +11,14 @@ local WHITE = Color3.fromRGB(255, 255, 255)
 local NEON = Enum.Material.Neon
 local SMOOTH = Enum.Material.SmoothPlastic
 local roundOff -- definida abaixo
+local Config
+local function cfg()
+	if Config == nil then
+		local ok, result = pcall(require, script.Parent.Config)
+		Config = ok and result or false
+	end
+	return Config or nil
+end
 local LEGACY_RARITY = { ["Comum"] = 1, ["Incomum"] = 2, ["Raro"] = 3, ["Épico"] = 4, ["Lendário"] = 5, ["Mítico"] = 6, ["Secreto"] = 7, ["Supremo"] = 8, ["Celestial"] = 9 }
 
 -- contexto de construção (uma construção por vez, sem yields)
@@ -623,7 +631,8 @@ local function customMesh(def, spec)
 		clone:Destroy()
 	end
 	model.PrimaryPart = root
-	local target = 2.6 * (def.size or spec.size or 1)
+	local c0 = cfg()
+	local target = (c0 and c0.PetBaseHeight or 2.6) * (def.size or spec.size or 1)
 	pcall(function()
 		model:ScaleTo(target / height)
 	end)
@@ -685,6 +694,13 @@ local function buildRaw(def)
 	end
 	roundOff(model, root)
 	model.PrimaryPart = root
+	local c0 = cfg()
+	local boost = (c0 and c0.PetBaseHeight or 2.6) / 2.6
+	if boost ~= 1 then
+		pcall(function()
+			model:ScaleTo(boost)
+		end)
+	end
 	return model, root, spec
 end
 
@@ -769,14 +785,6 @@ end
 PetModels.ApplyGolden = applyGolden
 
 -- Mutações de cor/tamanho (Config.ColorMutations / Config.SizeMutations)
-local Config
-local function cfg()
-	if Config == nil then
-		local ok, result = pcall(require, script.Parent.Config)
-		Config = ok and result or false
-	end
-	return Config or nil
-end
 
 local function emitter(root, name, c1, c2, rate, size)
 	local e = Instance.new("ParticleEmitter")

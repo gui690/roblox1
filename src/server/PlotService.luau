@@ -1811,8 +1811,8 @@ local function addPenPet(plot, pet, cpsText)
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "FarmGui"
 	gui.Size = UDim2.fromOffset(70, 20)
-	gui.StudsOffsetWorldSpace = Vector3.new(0, 2.6 * (def.size or 1) * scale + 0.8, 0)
-	gui.MaxDistance = 35
+	gui.StudsOffsetWorldSpace = Vector3.new(0, model:GetExtentsSize().Y * 0.6 + 1.5, 0)
+	gui.MaxDistance = 80
 	gui.LightInfluence = 0
 	gui.Parent = root
 	local text = label(gui, "Cps", UDim2.fromScale(1, 1), UDim2.fromScale(0, 0), Color3.fromRGB(120, 255, 120), 2)

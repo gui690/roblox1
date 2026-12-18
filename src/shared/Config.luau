@@ -28,17 +28,19 @@ Config.RarityOrder = { "Comum", "Incomum", "Raro", "Épico", "Lendário", "Míti
 -- mult = renda do pet (x renda do Comum da zona); power = poder (dano) do pet equipado
 -- UserIds com painel de ADM (o dono do jogo e o Studio já são ADM)
 Config.Admins = {}
+-- altura (studs) de um pet Comum; o jogador R15 tem ~5. Raridade multiplica (size).
+Config.PetBaseHeight = 4.5
 
 Config.Rarities = {
 	["Comum"] = { color = Color3.fromRGB(205, 210, 215), power = 0.05, mult = 1, rank = 1, size = 1 },
-	["Incomum"] = { color = Color3.fromRGB(90, 230, 90), power = 0.1, mult = 3, rank = 2, size = 1.15 },
-	["Raro"] = { color = Color3.fromRGB(70, 170, 255), power = 0.2, mult = 10, rank = 3, size = 1.35 },
-	["Épico"] = { color = Color3.fromRGB(190, 80, 255), power = 0.4, mult = 40, rank = 4, size = 1.6 },
-	["Lendário"] = { color = Color3.fromRGB(255, 190, 40), power = 0.8, mult = 150, rank = 5, size = 1.9 },
-	["Mítico"] = { color = Color3.fromRGB(255, 70, 70), power = 1.6, mult = 600, rank = 6, size = 2.3 },
-	["Secreto"] = { color = Color3.fromRGB(255, 80, 200), power = 3, mult = 2500, rank = 7, size = 2.8 },
-	["Supremo"] = { color = Color3.fromRGB(190, 255, 40), power = 6, mult = 12000, rank = 8, size = 3.4 },
-	["Celestial"] = { color = Color3.fromRGB(120, 230, 255), power = 12, mult = 60000, rank = 9, size = 4.2 },
+	["Incomum"] = { color = Color3.fromRGB(90, 230, 90), power = 0.1, mult = 3, rank = 2, size = 1.2 },
+	["Raro"] = { color = Color3.fromRGB(70, 170, 255), power = 0.2, mult = 10, rank = 3, size = 1.5 },
+	["Épico"] = { color = Color3.fromRGB(190, 80, 255), power = 0.4, mult = 40, rank = 4, size = 2 },
+	["Lendário"] = { color = Color3.fromRGB(255, 190, 40), power = 0.8, mult = 150, rank = 5, size = 3 },
+	["Mítico"] = { color = Color3.fromRGB(255, 70, 70), power = 1.6, mult = 600, rank = 6, size = 3.8 },
+	["Secreto"] = { color = Color3.fromRGB(255, 80, 200), power = 3, mult = 2500, rank = 7, size = 4.6 },
+	["Supremo"] = { color = Color3.fromRGB(190, 255, 40), power = 6, mult = 12000, rank = 8, size = 5.4 },
+	["Celestial"] = { color = Color3.fromRGB(120, 230, 255), power = 12, mult = 60000, rank = 9, size = 6.2 },
 }
 
 ----------------------------------------------------------------------
@@ -446,8 +448,8 @@ Config.PlotSize = 84 -- largura do terreno
 Config.PlotDepth = 220 -- profundidade (sobra terreno atrás do cercado para ele crescer)
 
 -- Comprimento do cercado (para o fundo do terreno) em cada nível do cercado
-Config.PenLengthBase = 30
-Config.PenLengthPerLevel = 10
+Config.PenLengthBase = 40
+Config.PenLengthPerLevel = 9
 function Config.PenLength(level)
 	return Config.PenLengthBase + (math.max(1, level or 1) - 1) * Config.PenLengthPerLevel
 end
@@ -608,7 +610,7 @@ Config.ColorMutations = {
 }
 Config.SizeMutations = {
 	{ key = "grande", name = "Grande", chance = 10, mult = 2, scale = 1.4, emoji = "🐘" },
-	{ key = "gigante", name = "Gigante", chance = 3, mult = 5, scale = 1.9, emoji = "🦣" },
+	{ key = "gigante", name = "Gigante", chance = 3, mult = 5, scale = 1.75, emoji = "🦣" },
 	{ key = "enorme", name = "Enorme", chance = 0.8, mult = 15, scale = 2.6, emoji = "🏔️" },
 	{ key = "colossal", name = "Colossal", chance = 0.15, mult = 50, scale = 3.4, emoji = "🌋" },
 }
