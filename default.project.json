@@ -3,14 +3,29 @@
   "tree": {
     "$className": "DataModel",
     "ReplicatedStorage": {
-      "Shared": { "$path": "src/shared" }
+      "Shared": {
+        "$path": "src/shared"
+      },
+      "PetMeshes": {
+        "$path": "assets/PetMeshes"
+      },
+      "EggMeshes": {
+        "$path": "assets/EggMeshes"
+      },
+      "TreeMeshes": {
+        "$path": "assets/TreeMeshes"
+      }
     },
     "ServerScriptService": {
-      "Server": { "$path": "src/server" }
+      "Server": {
+        "$path": "src/server"
+      }
     },
     "StarterPlayer": {
       "StarterPlayerScripts": {
-        "Client": { "$path": "src/client" }
+        "Client": {
+          "$path": "src/client"
+        }
       }
     },
     "Lighting": {
@@ -18,11 +33,17 @@
         "ClockTime": 14.5,
         "Brightness": 2.5,
         "GlobalShadows": true,
-        "OutdoorAmbient": [0.55, 0.55, 0.6]
+        "OutdoorAmbient": [
+          0.55,
+          0.55,
+          0.6
+        ]
       }
     },
     "Players": {
-      "$properties": { "CharacterAutoLoads": true }
+      "$properties": {
+        "CharacterAutoLoads": true
+      }
     }
   }
 }
