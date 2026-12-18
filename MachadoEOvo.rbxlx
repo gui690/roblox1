@@ -36634,6 +36634,7 @@ local function init(model)
 		phase = 0,
 		seed = math.random() * 10,
 		limbs = {},
+		custom = model:GetAttribute("CustomMesh") == true,
 	}
 	local list = {}
 	for _, part in ipairs(model:GetDescendants()) do
@@ -36659,9 +36660,33 @@ local function init(model)
 			tailZ, tailY = p.Z, p.Y
 		end
 	end
+	-- modelos do Blender (CustomMesh): cada membro é uma peça só, então gira
+	-- pela ponta presa ao corpo (topo da perna, raiz da asa, base da cauda)
+	local custom = model:GetAttribute("CustomMesh") == true
+	local tailFront, tailFrontY = nil, 0
+	for _, l in ipairs(list) do
+		if l.kind == "tail" then
+			local z = l.off.Position.Z - l.part.Size.Z / 2
+			if not tailFront or z < tailFront then
+				tailFront, tailFrontY = z, l.off.Position.Y
+			end
+		end
+	end
 	for _, l in ipairs(list) do
 		local p = l.off.Position
-		if l.kind == "leg" then
+		local half = l.part.Size / 2
+		if custom and l.kind == "leg" then
+			l.sign = (p.X >= 0) == (p.Z >= 0) and 1 or -1
+			if l.part.Name == "Arm" then
+				l.sign = p.X >= 0 and -1 or 1
+			end
+			l.pivot = Vector3.new(p.X, p.Y + half.Y * 0.8, p.Z)
+		elseif custom and l.kind == "wing" then
+			l.sign = p.X >= 0 and 1 or -1
+			l.pivot = Vector3.new(p.X - l.sign * half.X * 0.9, p.Y, p.Z)
+		elseif custom then
+			l.pivot = Vector3.new(0, tailFrontY, tailFront or p.Z)
+		elseif l.kind == "leg" then
 			local diag = ((p.X >= 0) == (p.Z >= 0)) and 1 or -1
 			if l.part.Name == "Arm" or l.part.Name == "Hand" then
 				diag = p.X >= 0 and -1 or 1
@@ -36738,7 +36763,7 @@ local function step(dt)
 		for _, l in ipairs(st.limbs) do
 			local rot
 			if l.kind == "leg" then
-				rot = CFrame.Angles(sw * 0.6 * w * l.sign, 0, 0)
+				rot = CFrame.Angles(sw * (st.custom and 0.45 or 0.6) * w * l.sign, 0, 0)
 			elseif l.kind == "wing" then
 				rot = CFrame.Angles(0, 0, flap * l.sign)
 			else

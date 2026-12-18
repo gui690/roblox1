@@ -437,7 +437,7 @@ scene.camera = cam
 for k, ox in groups_ox.items():
     # frente da criatura = -Y no Blender (vira +Z... depois do import)
     target = Vector((ox, 0, 3.2))
-    pos = target + Vector((9, -15, 5))
+    pos = target + Vector(tuple(float(v) for v in os.environ.get("CAM", "9,-15,5").split(",")))
     cam.location = pos
     cam.rotation_euler = (target - pos).to_track_quat("-Z", "Y").to_euler()
     scene.render.filepath = os.path.join(OUT, f"{k}.png")
