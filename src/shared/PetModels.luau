@@ -521,29 +521,79 @@ end
 -- Modelo 3D próprio (importado no Studio): ReplicatedStorage.PetMeshes.<chave do pet>
 -- Pode ser um Model ou uma MeshPart. Ele é centralizado num Root invisível, virado para -Z
 -- e escalado para a altura do pet de blocos (~2.6 * size). Sem modelo, usa o de blocos.
+-- Também aceita um arquivo com várias criaturas (ex.: criaturas.rbxm do Blender): peças
+-- chamadas <chave>__<Parte>; Leg/Arm/Wing/Tail são animadas e Glow vira neon.
+local LIMB_NAMES = { "Leg", "Arm", "Wing", "Tail", "Glow" }
+local prefixed -- [chave] = { peças }
+local function prefixedParts(folder, key)
+	if not prefixed then
+		prefixed = {}
+		for _, d in ipairs(folder:GetDescendants()) do
+			if d:IsA("BasePart") then
+				local k = string.match(d.Name, "^(.-)__")
+				if k and k ~= "" then
+					prefixed[k] = prefixed[k] or {}
+					table.insert(prefixed[k], d)
+				end
+			end
+		end
+	end
+	return prefixed[key]
+end
+
 local function customMesh(def, spec)
 	local folder = game:GetService("ReplicatedStorage"):FindFirstChild("PetMeshes")
-	local src = folder and def and def.key and folder:FindFirstChild(def.key)
-	if not src or not (src:IsA("Model") or src:IsA("BasePart")) then
+	if not folder or not def or not def.key then
+		return nil
+	end
+	local src = folder:FindFirstChild(def.key)
+	local clone, parts = nil, {}
+	if src and (src:IsA("Model") or src:IsA("BasePart")) then
+		clone = src:Clone()
+		if clone:IsA("BasePart") then
+			table.insert(parts, clone)
+		else
+			for _, d in ipairs(clone:GetDescendants()) do
+				if d:IsA("BasePart") then
+					table.insert(parts, d)
+				end
+			end
+		end
+	else
+		for _, d in ipairs(prefixedParts(folder, def.key) or {}) do
+			local c = d:Clone()
+			local part = string.match(d.Name, "__(.+)$") or ""
+			for _, n in ipairs(LIMB_NAMES) do
+				if string.sub(part, 1, #n) == n then
+					c.Name = n
+					break
+				end
+			end
+			if c.Name == "Glow" then
+				c.Material = NEON
+				c.Color = spec.a or WHITE
+				pcall(function()
+					c.TextureID = ""
+				end)
+				for _, sa in ipairs(c:GetChildren()) do
+					if sa:IsA("SurfaceAppearance") then
+						sa:Destroy()
+					end
+				end
+			elseif c.Name == string.match(c.Name, "^.-__.+$") then
+				c.Name = "Body"
+			end
+			table.insert(parts, c)
+		end
+	end
+	if #parts == 0 then
+		if clone then
+			clone:Destroy()
+		end
 		return nil
 	end
 	local model = Instance.new("Model")
 	model.Name = def.name or spec.name or "Pet"
-	local clone = src:Clone()
-	local parts = {}
-	if clone:IsA("BasePart") then
-		table.insert(parts, clone)
-	else
-		for _, d in ipairs(clone:GetDescendants()) do
-			if d:IsA("BasePart") then
-				table.insert(parts, d)
-			end
-		end
-	end
-	if #parts == 0 then
-		clone:Destroy()
-		return nil
-	end
 	-- caixa envolvente
 	local mn, mx = Vector3.new(math.huge, math.huge, math.huge), Vector3.new(-math.huge, -math.huge, -math.huge)
 	for _, p in ipairs(parts) do
@@ -569,7 +619,9 @@ local function customMesh(def, spec)
 		p.Anchored, p.CanCollide, p.Massless = false, false, true
 		p.Parent = model
 	end
-	clone:Destroy()
+	if clone then
+		clone:Destroy()
+	end
 	model.PrimaryPart = root
 	local target = 2.6 * (def.size or spec.size or 1)
 	pcall(function()
