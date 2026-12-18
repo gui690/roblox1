@@ -373,9 +373,102 @@ function TreeFx.Hit(position, ratio)
 		})
 	end
 
+	-- impacto: pisca branco no tronco, faíscas neon e um anel que se expande
+	if tree then
+		local hl = Instance.new("Highlight")
+		hl.FillColor = Color3.new(1, 1, 1)
+		hl.FillTransparency = 0.35
+		hl.OutlineTransparency = 1
+		hl.DepthMode = Enum.HighlightDepthMode.Occluded
+		hl.Parent = tree
+		task.delay(0.08, hl.Destroy, hl)
+	end
+	local sparkColor = Color3.fromRGB(255, 225, 120)
+	for _ = 1, 5 do
+		local dir = (toward + randomHorizontal() * 1.1 + Vector3.new(0, rand(0.2, 1), 0)).Unit
+		TreeFx.Bit({
+			pos = hitPos,
+			vel = dir * rand(22, 32),
+			size = Vector3.new(0.18, 0.18, 0.18),
+			color = sparkColor,
+			material = Enum.Material.Neon,
+			life = rand(0.18, 0.3),
+			drag = 4,
+			shrink = true,
+		})
+	end
+	local ring = Instance.new("Part")
+	ring.Shape = Enum.PartType.Cylinder
+	ring.Anchored = true
+	ring.CanCollide = false
+	ring.CanQuery = false
+	ring.CanTouch = false
+	ring.CastShadow = false
+	ring.Material = Enum.Material.Neon
+	ring.Color = sparkColor
+	ring.Transparency = 0.25
+	ring.Size = Vector3.new(0.1, 1, 1)
+	ring.CFrame = CFrame.lookAt(hitPos, hitPos + toward) * CFrame.Angles(0, math.rad(90), 0)
+	ring.Parent = fxFolder()
+	TweenService:Create(ring, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = Vector3.new(0.1, 4.5 * s, 4.5 * s),
+		Transparency = 1,
+	}):Play()
+	task.delay(0.25, ring.Destroy, ring)
+
 	-- "toc" seco de madeira, com altura variada
 	sound3d(hitPos, "rbxasset://sounds/action_jump_land.mp3", 1.1, rand(1.45, 1.8))
 	sound3d(hitPos, "rbxasset://sounds/swordslash.wav", 0.25, rand(0.75, 0.95))
+end
+
+----------------------------------------------------------------------
+-- Combo "xN" (golpes seguidos do jogador local; zera após 1,5 s sem acertar)
+----------------------------------------------------------------------
+local combo, lastHit, comboGui, comboLabel, comboScale = 0, 0, nil, nil, nil
+
+function TreeFx.Combo()
+	local now = os.clock()
+	combo = (now - lastHit <= 1.5) and combo + 1 or 1
+	lastHit = now
+	if not comboGui then
+		comboGui = Instance.new("ScreenGui")
+		comboGui.Name = "ComboGui"
+		comboGui.ResetOnSpawn = false
+		comboGui.IgnoreGuiInset = true
+		comboLabel = Instance.new("TextLabel")
+		comboLabel.AnchorPoint = Vector2.new(0.5, 0.5)
+		comboLabel.Position = UDim2.fromScale(0.62, 0.42)
+		comboLabel.Size = UDim2.fromOffset(220, 70)
+		comboLabel.BackgroundTransparency = 1
+		comboLabel.Font = Enum.Font.FredokaOne
+		comboLabel.TextScaled = true
+		comboLabel.TextColor3 = Color3.fromRGB(255, 220, 90)
+		comboLabel.TextStrokeTransparency = 0
+		comboLabel.Rotation = -8
+		comboScale = Instance.new("UIScale")
+		comboScale.Parent = comboLabel
+		comboLabel.Parent = comboGui
+		comboGui.Parent = player:WaitForChild("PlayerGui")
+	end
+	if combo < 2 then
+		comboLabel.Visible = false
+		return combo
+	end
+	comboLabel.Visible = true
+	comboLabel.Text = "x" .. combo
+	comboLabel.TextTransparency = 0
+	comboLabel.TextStrokeTransparency = 0
+	-- cor esquenta com o combo (amarelo -> laranja -> vermelho)
+	comboLabel.TextColor3 = Color3.fromRGB(255, 220, 90):Lerp(Color3.fromRGB(255, 70, 40), math.min(combo / 25, 1))
+	comboScale.Scale = 1.6 + math.min(combo, 20) * 0.02
+	TweenService:Create(comboScale, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	local mine = combo
+	task.delay(1.5, function()
+		if combo == mine and comboLabel then
+			TweenService:Create(comboLabel, TweenInfo.new(0.3), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+		end
+	end)
+	return combo
 end
 
 -- a árvore bateu no chão: nuvem de poeira e um baque

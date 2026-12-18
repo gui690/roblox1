@@ -194,6 +194,8 @@ function Effects.Handle(kind, position, amount, ui)
 	if kind == "Damage" and position then
 		floatingText(position, "-" .. Format.Short(amount), Color3.fromRGB(255, 240, 120), { pop = 2, hold = 0.07, size = 150 })
 		AnimationController.HitFeedback(1)
+		AnimationController.HitStop(0.05)
+		TreeFx.Combo()
 	elseif kind == "Growth" and position then
 		floatingText(position, "+" .. Format.Short(amount) .. " XP", Color3.fromRGB(140, 255, 140), { pop = 1.6, hold = 0.03, size = 170 })
 		playCoin()

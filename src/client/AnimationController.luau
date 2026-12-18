@@ -53,6 +53,7 @@ local CARRY_PITCH = 2.95
 local CARRY_ROLL = 0.38
 
 local swingStart = -math.huge
+local freezeUntil, frozenT = 0, 0 -- hit-stop
 local rigs = setmetatable({}, { __mode = "k" }) -- [Model] = rig
 
 -- shake / FOV
@@ -199,7 +200,7 @@ local function stepCharacter(character, dt, isLocal, now)
 
 	local swingW, sp, sr, lean, yaw = 0, 0, 0, 0, 0
 	if isLocal then
-		local t = now - swingStart
+		local t = now < freezeUntil and frozenT or now - swingStart
 		if t >= 0 and t <= SWING_TIME then
 			sp, sr, lean, yaw = sampleSwing(t)
 			swingW = math.clamp(t / 0.03, 0, 1) * math.clamp((SWING_TIME - t) / 0.08, 0, 1)
@@ -341,6 +342,19 @@ function AnimationController.HitFeedback(intensity)
 	intensity = intensity or 1
 	trauma = math.min(1, trauma + 0.45 * intensity)
 	fovPunch = math.min(fovPunch + 1.6 * intensity, 4)
+end
+
+-- congela o golpe por alguns centésimos no impacto (sensação de "peso")
+function AnimationController.HitStop(duration)
+	local now = os.clock()
+	local t = now - swingStart
+	if t < 0 or t > SWING_TIME or now < freezeUntil then
+		return
+	end
+	duration = duration or 0.05
+	frozenT = t
+	freezeUntil = now + duration
+	swingStart += duration
 end
 
 function AnimationController.Init()

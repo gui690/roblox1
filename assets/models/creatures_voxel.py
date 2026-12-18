@@ -681,7 +681,25 @@ for idx, (key, fn) in enumerate(CREATURES):
                             r = h3(i, j, k)
                             f = 0.86 if r < 0.25 else 1.12 if r > 0.75 else 1.0
                             cc = tuple(v * f for v in cc)
-                        grid[(i, j, k)] = (s.part, col_index(cc))
+                        # tons: lado (normal), topo (+claro), baixo (+escuro)
+                        grid[(i, j, k)] = (s.part, (col_index(cc), col_index(tuple(v * 1.1 for v in cc)), col_index(tuple(v * 0.85 for v in cc))))
+    # limpeza da escadinha: tira cubos soltos (só encostam pela quina) e tapa buracos de 1 cubo
+    N6 = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
+    for cell in [c for c in grid if not any((c[0] + d[0], c[1] + d[1], c[2] + d[2]) in grid for d in N6)]:
+        del grid[cell]
+    holes = {}
+    for c in grid:
+        for d in N6:
+            n = (c[0] + d[0], c[1] + d[1], c[2] + d[2])
+            if n not in grid:
+                holes[n] = holes.get(n, 0) + 1
+    for n, cnt in holes.items():
+        if cnt >= 5:
+            for d in N6:
+                m = (n[0] + d[0], n[1] + d[1], n[2] + d[2])
+                if m in grid:
+                    grid[n] = grid[m]
+                    break
     ks = list(grid)
     BBOX[key] = (min(c[1] for c in ks) * V, max(c[1] for c in ks) * V)
     parts = {}
@@ -752,12 +770,13 @@ for name, ox, cells, VM in meshes:
             vcache[key] = v
         return v
 
-    for (i, j, k), ci in cells.items():
-        u0, v0 = (ci % COLS) * TS / TW, (ci // COLS) * TS / TH
-        u1, v1 = u0 + TS / TW, v0 + TS / TH
+    for (i, j, k), tones in cells.items():
         for (dx, dy, dz), corners in DIRS:
             if (i + dx, j + dy, k + dz) in cells:
                 continue
+            ci = tones[1] if dy > 0 else tones[2] if dy < 0 else tones[0]
+            u0, v0 = (ci % COLS) * TS / TW, (ci // COLS) * TS / TH
+            u1, v1 = u0 + TS / TW, v0 + TS / TH
             f = bm.faces.new([vert(i + a, j + b, k + c) for a, b, c in corners])
             for lp, (uu, vv) in zip(f.loops, ((u0, v0), (u1, v0), (u1, v1), (u0, v1))):
                 lp[uv].uv = (uu, vv)
