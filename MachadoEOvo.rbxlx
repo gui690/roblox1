@@ -12918,6 +12918,293 @@ return EggPlacer
         </Item>
         <Item class="ModuleScript" referent="39">
           <Properties>
+            <string name="Name">Hotbar</string>
+            <string name="Source"><![CDATA[--!nocheck
+-- Barra de itens própria (substitui a mochila padrão do Roblox):
+-- cada item (machado, ovo, criatura) aparece com o próprio modelo 3D como ícone.
+-- Clique ou teclas 1..9 / 0 para segurar e guardar.
+local Players = game:GetService("Players")
+local StarterGui = game:GetService("StarterGui")
+local UserInputService = game:GetService("UserInputService")
+
+local player = Players.LocalPlayer
+local Hotbar = {}
+
+local SLOT = 74
+local KEYS = {
+	[Enum.KeyCode.One] = 1, [Enum.KeyCode.Two] = 2, [Enum.KeyCode.Three] = 3,
+	[Enum.KeyCode.Four] = 4, [Enum.KeyCode.Five] = 5, [Enum.KeyCode.Six] = 6,
+	[Enum.KeyCode.Seven] = 7, [Enum.KeyCode.Eight] = 8, [Enum.KeyCode.Nine] = 9,
+	[Enum.KeyCode.Zero] = 10,
+}
+
+local bar, list
+local slots = {} -- tool -> { frame, order }
+local ordered = {}
+local nextOrder = 0
+local pending = false
+
+local function humanoid()
+	local c = player.Character
+	return c and c:FindFirstChildOfClass("Humanoid")
+end
+
+-- ordem: machado primeiro, depois ovos, depois criaturas (na ordem em que chegaram)
+local function groupOf(tool)
+	if tool.Name == "Machado" then
+		return 0
+	elseif tool:GetAttribute("EggId") then
+		return 1
+	elseif tool:GetAttribute("PetUid") then
+		return 2
+	end
+	return 3
+end
+
+-- cópia visual da Tool para o ícone; a câmera é posicionada a partir da Handle
+local function buildIcon(tool, vp)
+	local model = Instance.new("Model")
+	for _, c in ipairs(tool:GetChildren()) do
+		if c:IsA("BasePart") or c:IsA("Model") then
+			local ok, copy = pcall(function()
+				return c:Clone()
+			end)
+			if ok and copy then
+				copy.Parent = model
+			end
+		end
+	end
+	model.Parent = vp
+	local handle = tool:FindFirstChild("Handle")
+	local _, size = model:GetBoundingBox()
+	local center = model:GetBoundingBox().Position
+	local ref = handle and handle.CFrame.Rotation or CFrame.new()
+	local dirLocal = tool.Name == "Machado" and Vector3.new(1, 0.25, 0.15) or Vector3.new(0.55, 0.35, -1)
+	local dir = ref:VectorToWorldSpace(dirLocal.Unit)
+	local radius = math.max(0.5, size.Magnitude / 2)
+	local cam = Instance.new("Camera")
+	cam.FieldOfView = 40
+	cam.CFrame = CFrame.lookAt(center + dir * (radius / math.tan(math.rad(20)) * 1.05), center, ref.UpVector)
+	cam.Parent = vp
+	vp.CurrentCamera = cam
+end
+
+local function shortName(tool)
+	return (tool.Name:gsub("^[^%w%a]+%s*", ""))
+end
+
+local function makeSlot(tool)
+	local frame = Instance.new("TextButton")
+	frame.Name = "Slot"
+	frame.Size = UDim2.fromOffset(SLOT, SLOT)
+	frame.BackgroundColor3 = Color3.fromRGB(35, 38, 58)
+	frame.BackgroundTransparency = 0.15
+	frame.AutoButtonColor = true
+	frame.Text = ""
+	Instance.new("UICorner").Parent = frame
+	local stroke = Instance.new("UIStroke")
+	stroke.Name = "Stroke"
+	stroke.Thickness = 2
+	stroke.Color = Color3.fromRGB(90, 95, 130)
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	stroke.Parent = frame
+
+	local vp = Instance.new("ViewportFrame")
+	vp.Size = UDim2.new(1, -8, 1, -18)
+	vp.Position = UDim2.fromOffset(4, 2)
+	vp.BackgroundTransparency = 1
+	vp.Ambient = Color3.fromRGB(190, 190, 200)
+	vp.LightColor = Color3.new(1, 1, 1)
+	vp.LightDirection = Vector3.new(-1, -1.5, -0.6)
+	vp.Parent = frame
+	pcall(buildIcon, tool, vp)
+
+	local name = Instance.new("TextLabel")
+	name.Size = UDim2.new(1, -4, 0, 16)
+	name.Position = UDim2.new(0, 2, 1, -17)
+	name.BackgroundTransparency = 1
+	name.Font = Enum.Font.FredokaOne
+	name.TextScaled = true
+	name.TextColor3 = Color3.new(1, 1, 1)
+	name.Text = shortName(tool)
+	name.Parent = frame
+	local ns = Instance.new("UIStroke")
+	ns.Thickness = 1.5
+	ns.Parent = name
+
+	local key = Instance.new("TextLabel")
+	key.Name = "Key"
+	key.Size = UDim2.fromOffset(18, 18)
+	key.Position = UDim2.fromOffset(4, 3)
+	key.BackgroundTransparency = 1
+	key.Font = Enum.Font.FredokaOne
+	key.TextScaled = true
+	key.TextColor3 = Color3.fromRGB(255, 230, 140)
+	key.Text = ""
+	key.ZIndex = 2
+	key.Parent = frame
+	local ks = Instance.new("UIStroke")
+	ks.Thickness = 1.5
+	ks.Parent = key
+
+	frame.Activated:Connect(function()
+		local h = humanoid()
+		if not h then
+			return
+		end
+		if tool.Parent == player.Character then
+			h:UnequipTools()
+		else
+			h:EquipTool(tool)
+		end
+	end)
+	frame.Parent = list
+	return frame
+end
+
+local function refresh()
+	pending = false
+	local present = {}
+	for _, container in ipairs({ player:FindFirstChildOfClass("Backpack"), player.Character }) do
+		if container then
+			for _, t in ipairs(container:GetChildren()) do
+				if t:IsA("Tool") then
+					present[t] = true
+				end
+			end
+		end
+	end
+	for tool, s in pairs(slots) do
+		if not present[tool] then
+			s.frame:Destroy()
+			slots[tool] = nil
+		end
+	end
+	for tool in pairs(present) do
+		local s = slots[tool]
+		if not s then
+			nextOrder += 1
+			s = { frame = makeSlot(tool), order = groupOf(tool) * 100000 + nextOrder }
+			slots[tool] = s
+		end
+	end
+	ordered = {}
+	for tool, s in pairs(slots) do
+		table.insert(ordered, tool)
+	end
+	table.sort(ordered, function(a, b)
+		return slots[a].order < slots[b].order
+	end)
+	for i, tool in ipairs(ordered) do
+		local s = slots[tool]
+		s.frame.LayoutOrder = i
+		s.frame.Key.Text = i <= 10 and tostring(i % 10) or ""
+		local held = tool.Parent == player.Character
+		local stroke = s.frame.Stroke
+		stroke.Color = held and Color3.fromRGB(255, 220, 80) or Color3.fromRGB(90, 95, 130)
+		stroke.Thickness = held and 3.5 or 2
+	end
+	bar.Visible = #ordered > 0
+	local w = math.min(#ordered, 10) * (SLOT + 6) + 10
+	bar.Size = UDim2.fromOffset(math.max(w, SLOT + 16), SLOT + 14)
+end
+
+local function schedule()
+	if not pending then
+		pending = true
+		task.defer(refresh)
+	end
+end
+
+local function watch(container)
+	if not container then
+		return
+	end
+	container.ChildAdded:Connect(schedule)
+	container.ChildRemoved:Connect(schedule)
+	schedule()
+end
+
+function Hotbar.Init()
+	task.spawn(function()
+		for _ = 1, 20 do
+			if pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.Backpack, false) then
+				break
+			end
+			task.wait(0.5)
+		end
+	end)
+
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "Hotbar"
+	gui.ResetOnSpawn = false
+	gui.DisplayOrder = 5
+	gui.Parent = player:WaitForChild("PlayerGui")
+
+	bar = Instance.new("ScrollingFrame")
+	bar.Name = "Bar"
+	bar.AnchorPoint = Vector2.new(0.5, 1)
+	bar.Position = UDim2.new(0.5, 0, 1, -8)
+	bar.Size = UDim2.fromOffset(SLOT + 16, SLOT + 14)
+	bar.BackgroundColor3 = Color3.fromRGB(20, 22, 34)
+	bar.BackgroundTransparency = 0.35
+	bar.ScrollingDirection = Enum.ScrollingDirection.X
+	bar.ScrollBarThickness = 4
+	bar.AutomaticCanvasSize = Enum.AutomaticSize.X
+	bar.CanvasSize = UDim2.new()
+	bar.Visible = false
+	bar.Parent = gui
+	Instance.new("UICorner").Parent = bar
+	list = bar
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = Enum.FillDirection.Horizontal
+	layout.Padding = UDim.new(0, 6)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.VerticalAlignment = Enum.VerticalAlignment.Center
+	layout.Parent = bar
+	local pad = Instance.new("UIPadding")
+	pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 5), UDim.new(0, 5)
+	pad.Parent = bar
+
+	watch(player:FindFirstChildOfClass("Backpack") or player:WaitForChild("Backpack", 10))
+	player.ChildAdded:Connect(function(c)
+		if c:IsA("Backpack") then
+			watch(c)
+		end
+	end)
+	local function onCharacter(c)
+		watch(c)
+	end
+	if player.Character then
+		onCharacter(player.Character)
+	end
+	player.CharacterAdded:Connect(onCharacter)
+
+	UserInputService.InputBegan:Connect(function(input, processed)
+		if processed then
+			return
+		end
+		local n = KEYS[input.KeyCode]
+		local tool = n and ordered[n]
+		if tool and slots[tool] then
+			local h = humanoid()
+			if h then
+				if tool.Parent == player.Character then
+					h:UnequipTools()
+				else
+					h:EquipTool(tool)
+				end
+			end
+		end
+	end)
+end
+
+return Hotbar
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="40">
+          <Properties>
             <string name="Name">Jumpscare</string>
             <string name="Source"><![CDATA[--!nocheck
 -- "Susto" (jumpscare) de desenho animado na primeira vez que o jogador é pego por um boss.
@@ -13390,7 +13677,7 @@ return Jumpscare
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="40">
+        <Item class="LocalScript" referent="41">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -13412,6 +13699,7 @@ local AnimationController = require(Client.AnimationController)
 local EggPlacer = require(Client.EggPlacer)
 local PetAnimator = require(Client.PetAnimator)
 local AdminPanel = require(Client.AdminPanel)
+local Hotbar = require(Client.Hotbar)
 
 UI.Init()
 AnimationController.Init()
@@ -13420,6 +13708,7 @@ AxeController.Init()
 EggPlacer.Init()
 PetAnimator.Init()
 AdminPanel.Init()
+Hotbar.Init()
 BossClient.Init()
 Jumpscare.Init()
 
@@ -13455,7 +13744,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="41">
+        <Item class="ModuleScript" referent="42">
           <Properties>
             <string name="Name">PetAnimator</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -13633,7 +13922,7 @@ return PetAnimator
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="42">
+        <Item class="ModuleScript" referent="43">
           <Properties>
             <string name="Name">PetFollow</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -13845,7 +14134,7 @@ return PetFollow
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="43">
+        <Item class="ModuleScript" referent="44">
           <Properties>
             <string name="Name">TreeFx</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -14324,7 +14613,7 @@ return TreeFx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="44">
+        <Item class="ModuleScript" referent="45">
           <Properties>
             <string name="Name">UI</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -17728,7 +18017,7 @@ return UI
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="45">
+        <Item class="ModuleScript" referent="46">
           <Properties>
             <string name="Name">Widgets</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -18249,7 +18538,7 @@ return Widgets
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="46">
+        <Item class="ModuleScript" referent="47">
           <Properties>
             <string name="Name">ZoneWalls</string>
             <string name="Source"><![CDATA[--!nocheck
