@@ -548,8 +548,10 @@ Config.SprintBonus = 0
 --   então só quem treinar acima de 1,25x a exigência da zona foge dele.
 -- Modelos 3D prontos dos bosses (id do asset no Roblox; 0 = usa o boss de blocos).
 -- yaw: gira o modelo (graus) se ele vier virado para o lado errado.
+-- height/center (opcional): altura e centro do modelo nas medidas do boss (escala 1).
 Config.BossModels = {
-	golem = { id = 0, yaw = 0 },
+	-- golem: modelo feito no Blender (assets/models/golem.glb), no layout do rig
+	golem = { id = 0, yaw = 0, height = 17.55, center = Vector3.new(0.05, 8.62, 0.55) },
 	yeti = { id = 0, yaw = 0 },
 	magma = { id = 0, yaw = 0 },
 	cosmic = { id = 0, yaw = 0 },

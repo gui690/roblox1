@@ -641,19 +641,38 @@ local function attachCustom(boss, torso)
 		src.Parent = model
 	end
 	model.Name = "Visual"
+	boss.glowParts = {}
 	local s = boss.def.scale
+	local cfg = (Config.BossModels and Config.BossModels[boss.def.style]) or {}
+	-- height/center: tamanho e centro da caixa do modelo nas coordenadas do rig (escala 1)
+	local height = tonumber(cfg.height) or 15
+	local center = typeof(cfg.center) == "Vector3" and cfg.center or nil
 	local _, size = model:GetBoundingBox()
 	if size.Y > 0 then
 		pcall(function()
-			model:ScaleTo(model:GetScale() * (15 * s) / size.Y)
+			model:ScaleTo(model:GetScale() * (height * s) / size.Y)
 		end)
 	end
 	local bboxCF, bsize = model:GetBoundingBox()
 	local offset = model:GetPivot():ToObjectSpace(bboxCF)
-	local cfg = Config.BossModels and Config.BossModels[boss.def.style]
-	local yaw = math.rad((cfg and tonumber(cfg.yaw)) or 0)
+	local yaw = math.rad(tonumber(cfg.yaw) or 0)
 	local rootCF = CFrame.lookAt(boss.pos, boss.pos + boss.look)
-	model:PivotTo(rootCF * CFrame.Angles(0, yaw, 0) * CFrame.new(0, bsize.Y / 2, 0) * offset:Inverse())
+	local at = center and CFrame.new(center * s) or CFrame.new(0, bsize.Y / 2, 0)
+	model:PivotTo(rootCF * at * CFrame.Angles(0, yaw, 0) * offset:Inverse())
+	-- peças nomeadas como os grupos do rig (body/armL/armR/legL/legR) seguem a animação
+	-- daquele grupo; peças com "Glow" no nome viram neon
+	local groupPart = {}
+	for i, g in ipairs(boss.groups) do
+		groupPart[g] = groupPart[g] or boss.parts[i]
+	end
+	local function groupOf(name)
+		for _, g in ipairs({ "armL", "armR", "legL", "legR", "body" }) do
+			if string.find(name, g, 1, true) then
+				return g
+			end
+		end
+		return nil
+	end
 	for _, d in ipairs(model:GetDescendants()) do
 		if d:IsA("BasePart") then
 			d.Anchored = false
@@ -661,8 +680,23 @@ local function attachCustom(boss, torso)
 			d.CanQuery = false
 			d.CanTouch = false
 			d.Massless = true
+			if string.find(d.Name, "Glow", 1, true) then
+				d.Material = Enum.Material.Neon
+				d.Color = boss.def.eye
+				if d:IsA("MeshPart") then
+					pcall(function()
+						d.TextureID = ""
+					end)
+				end
+				for _, sa in ipairs(d:GetChildren()) do
+					if sa:IsA("SurfaceAppearance") then
+						sa:Destroy()
+					end
+				end
+				table.insert(boss.glowParts, d)
+			end
 			local w = Instance.new("WeldConstraint")
-			w.Part0 = torso
+			w.Part0 = groupPart[groupOf(d.Name) or "body"] or torso
 			w.Part1 = d
 			w.Parent = d
 		elseif d:IsA("Script") or d:IsA("LocalScript") then
@@ -807,6 +841,9 @@ local function setRage(boss, on)
 	boss.rageLight.Enabled = on
 	if boss.rageHighlight then
 		boss.rageHighlight.Enabled = on
+	end
+	for _, g in ipairs(boss.glowParts or {}) do
+		g.Color = on and EYE_RAGE or boss.def.eye
 	end
 end
 
