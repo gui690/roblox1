@@ -552,9 +552,9 @@ Config.SprintBonus = 0
 Config.BossModels = {
 	-- golem: modelo feito no Blender (assets/models/golem.glb), no layout do rig
 	golem = { id = 0, yaw = 180, height = 17.55, center = Vector3.new(0.05, 8.62, 0.55) },
-	yeti = { id = 0, yaw = 0 },
-	magma = { id = 0, yaw = 0 },
-	cosmic = { id = 0, yaw = 0 },
+	yeti = { id = 0, yaw = 180, height = 16.32, center = Vector3.new(0.12, 8.02, 0.15) },
+	magma = { id = 0, yaw = 180, height = 17.28, center = Vector3.new(0.00, 8.49, 0.18) },
+	cosmic = { id = 0, yaw = 180, height = 17.04, center = Vector3.new(0.00, 8.19, -0.64) },
 }
 Config.BossSpeedMult = 1.25
 Config.BossSpeedZone1 = 250

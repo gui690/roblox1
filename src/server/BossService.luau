@@ -680,9 +680,10 @@ local function attachCustom(boss, torso)
 			d.CanQuery = false
 			d.CanTouch = false
 			d.Massless = true
-			if string.find(d.Name, "Glow", 1, true) then
+			local isGlow = string.find(d.Name, "Glow", 1, true) ~= nil
+			if isGlow or string.find(d.Name, "Lava", 1, true) then
 				d.Material = Enum.Material.Neon
-				d.Color = boss.def.eye
+				d.Color = isGlow and boss.def.eye or boss.def.accent
 				if d:IsA("MeshPart") then
 					pcall(function()
 						d.TextureID = ""
@@ -693,7 +694,9 @@ local function attachCustom(boss, torso)
 						sa:Destroy()
 					end
 				end
-				table.insert(boss.glowParts, d)
+				if isGlow then
+					table.insert(boss.glowParts, d)
+				end
 			end
 			local w = Instance.new("WeldConstraint")
 			w.Part0 = groupPart[groupOf(d.Name) or "body"] or torso

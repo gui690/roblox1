@@ -2641,9 +2641,9 @@ Config.SprintBonus = 0
 Config.BossModels = {
 	-- golem: modelo feito no Blender (assets/models/golem.glb), no layout do rig
 	golem = { id = 0, yaw = 180, height = 17.55, center = Vector3.new(0.05, 8.62, 0.55) },
-	yeti = { id = 0, yaw = 0 },
-	magma = { id = 0, yaw = 0 },
-	cosmic = { id = 0, yaw = 0 },
+	yeti = { id = 0, yaw = 180, height = 16.32, center = Vector3.new(0.12, 8.02, 0.15) },
+	magma = { id = 0, yaw = 180, height = 17.28, center = Vector3.new(0.00, 8.49, 0.18) },
+	cosmic = { id = 0, yaw = 180, height = 17.04, center = Vector3.new(0.00, 8.19, -0.64) },
 }
 Config.BossSpeedMult = 1.25
 Config.BossSpeedZone1 = 250
@@ -4994,9 +4994,10 @@ local function attachCustom(boss, torso)
 			d.CanQuery = false
 			d.CanTouch = false
 			d.Massless = true
-			if string.find(d.Name, "Glow", 1, true) then
+			local isGlow = string.find(d.Name, "Glow", 1, true) ~= nil
+			if isGlow or string.find(d.Name, "Lava", 1, true) then
 				d.Material = Enum.Material.Neon
-				d.Color = boss.def.eye
+				d.Color = isGlow and boss.def.eye or boss.def.accent
 				if d:IsA("MeshPart") then
 					pcall(function()
 						d.TextureID = ""
@@ -5007,7 +5008,9 @@ local function attachCustom(boss, torso)
 						sa:Destroy()
 					end
 				end
-				table.insert(boss.glowParts, d)
+				if isGlow then
+					table.insert(boss.glowParts, d)
+				end
 			end
 			local w = Instance.new("WeldConstraint")
 			w.Part0 = groupPart[groupOf(d.Name) or "body"] or torso
