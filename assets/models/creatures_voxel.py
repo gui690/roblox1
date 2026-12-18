@@ -631,7 +631,616 @@ def grifo():
     C((0, hy, hz - 0.5), (0, hy - 0.4, hz - 1.0), 0.25, 0.04, (255, 200, 50))
     eyes(0.55, hy + 0.12, hz - 0.2, 1.0, side=True)
 
-CREATURES = MORE + CREATURES
+
+
+# ======================= criaturas novas (zonas 5..8) =======================
+def face(x, y, z, size=1.0, mouth=None, pupil=BLACK):
+    eyes(x, y, z, size, pupil=pupil)
+    if mouth:
+        B((0, y - 0.35 * size, z + 0.02), (0.22 * size, 0.05, 0.05), mouth, noise=False)
+
+
+def head2(x, hy, hz, hd, sn, c, c2, fangs=False, ears="point", a=None):
+    B((x, hy, hz), (hd, hd * 0.9, hd), c)
+    sz0 = hz - hd - sn * 0.5 + 0.08
+    B((x, hy - hd * 0.3, sz0), (hd * 0.58, hd * 0.45, sn * 0.5 + 0.08), c2)
+    B((x, hy - hd * 0.05, hz - hd - sn + 0.02), (V * 0.5, V * 0.5, V * 0.5), (70, 45, 50), noise=False)
+    for sx in (-1, 1):
+        B((x + sx * hd * 0.95, hy + hd * 0.2, hz - hd * 0.35), (V * 0.6, V, V), BLACK, noise=False)
+        if ears == "point":
+            C((x + sx * hd * 0.6, hy + hd * 0.75, hz + hd * 0.25), (x + sx * hd * 0.8, hy + hd * 1.7, hz + hd * 0.3), hd * 0.33, 0.04, c)
+        if fangs:
+            B((x + sx * hd * 0.3, hy - hd * 0.8, sz0 - sn * 0.3), (0.05, 0.1, 0.05), WHITE, noise=False)
+
+
+def spider_legs(cx, cy, cz, n, span, color, h=1.0, r=0.1):
+    for sx, nx in ((-1, "L"), (1, "R")):
+        for i in range(n):
+            z = cz + (i - (n - 1) / 2) * 0.55
+            part = "Leg" + nx + ("F" if i < n / 2 else "B")
+            knee = (cx + sx * span * 0.6, cy + h * 0.7, z)
+            T([(cx + sx * 0.4, cy, z), knee, (cx + sx * span, 0.1, z + (i - (n - 1) / 2) * 0.25)], [r * 1.2, r, r * 0.6], color, part)
+
+
+def bat_wings(by, c, a, span=2.4):
+    for sx, nx in ((-1, "L"), (1, "R")):
+        part = "Wing" + nx
+        S([(sx * 0.5, by + 0.6, 0.0), (sx * 1.4, by + 1.6, 0.05), (sx * span, by + 1.5, 0.1), (sx * (span - 0.3), by + 0.5, 0.15),
+           (sx * (span - 0.9), by + 0.8, 0.15), (sx * (span - 1.3), by + 0.1, 0.15), (sx * 0.9, by + 0.4, 0.1)], 0.25, c, part)
+        T([(sx * 0.5, by + 0.6, 0.0), (sx * 1.4, by + 1.6, 0.05), (sx * span, by + 1.5, 0.1)], [0.08, 0.07, 0.04], a, part)
+
+
+# ---- zona 5 ----
+def flor_viva():
+    c, a, st = (240, 80, 200), (255, 220, 60), (80, 180, 60)
+    for sx, nx in ((-1, "L"), (1, "R")):
+        T([(sx * 0.2, 0.8, 0), (sx * 0.55, 0.3, -0.1), (sx * 0.8, 0.1, -0.3)], [0.14, 0.12, 0.08], dark(st, 0.2), "Leg" + nx)
+    C((0, 0.6, 0), (0, 2.0, 0), 0.25, 0.2, st)
+    for sx, nx in ((-1, "L"), (1, "R")):
+        S([(sx * 0.2, 1.4, 0), (sx * 0.9, 1.9, -0.1), (sx * 1.3, 1.5, 0), (sx * 0.8, 1.2, 0.05)], 0.18, light(st, 0.15), "Arm" + nx)
+    for i in range(8):
+        ang = i * math.pi / 4
+        E((math.cos(ang) * 0.95, 2.8 + math.sin(ang) * 0.95, 0.05), (0.5, 0.5, 0.18), c if i % 2 else light(c, 0.2))
+    E((0, 2.8, -0.12), (0.62, 0.62, 0.25), (60, 30, 40))
+    eyes(0.25, 2.92, -0.38, 1.0, pupil=a)
+    for sx in (-1, 1):
+        B((sx * 0.25, 3.12, -0.38), (0.18, 0.05, 0.05), BLACK, noise=False, rot=(0, 0, sx * 0.4))
+    B((0, 2.55, -0.38), (0.25, 0.05, 0.05), (255, 120, 140), noise=False)
+
+
+def cogumelo_gigante():
+    cap, stem, glow = (225, 45, 40), (245, 235, 210), (80, 230, 255)
+    for sx, nx in ((-1, "L"), (1, "R")):
+        B((sx * 0.4, 0.25, -0.05), (0.3, 0.25, 0.4), dark(stem, 0.15), "Leg" + nx)
+    E((0, 1.2, 0), (0.75, 0.9, 0.7), stem)
+    E((0, 1.15, -0.45), (0.55, 0.55, 0.3), (40, 30, 45))
+    for sx in (-1, 1):
+        B((sx * 0.22, 1.25, -0.72), (0.12, 0.1, 0.05), glow, "Glow", False)
+    for sx, nx in ((-1, "L"), (1, "R")):
+        C((sx * 0.7, 1.4, 0), (sx * 1.1, 0.8, -0.1), 0.15, 0.13, stem, "Arm" + nx)
+    E((0, 2.35, 0), (1.55, 0.9, 1.45), cap)
+    E((0, 1.9, 0), (1.45, 0.25, 1.35), light(stem, 0.0))
+    rnd = random.Random(3)
+    for _ in range(9):
+        ang = rnd.uniform(0, 6.28)
+        r = rnd.uniform(0.3, 1.2)
+        E((math.cos(ang) * r, 2.35 + 0.85 * math.sqrt(max(0, 1 - (r / 1.5) ** 2)), math.sin(ang) * r), (0.22, 0.12, 0.22), WHITE, noise=False)
+
+
+def bola_espinhos():
+    c, a = (90, 190, 60), (255, 90, 170)
+    for sx, nx in ((-1, "L"), (1, "R")):
+        B((sx * 0.45, 0.2, -0.1), (0.25, 0.2, 0.35), dark(c, 0.3), "Leg" + nx)
+    E((0, 1.35, 0), (1.15, 1.1, 1.1), c)
+    rnd = random.Random(4)
+    for i in range(14):
+        th = math.acos(rnd.uniform(-0.3, 1))
+        ph = rnd.uniform(0, 6.28)
+        d = Vector((math.sin(th) * math.cos(ph), math.cos(th), math.sin(th) * math.sin(ph)))
+        if d.z < -0.6:
+            continue
+        p0 = Vector((0, 1.35, 0)) + d * 1.0
+        C(tuple(p0), tuple(p0 + d * 0.6), 0.16, 0.03, a)
+    eyes(0.38, 1.5, -1.08, 1.2)
+    for sx in (-1, 1):
+        B((sx * 0.38, 1.85, -1.02), (0.2, 0.05, 0.05), BLACK, noise=False, rot=(0, 0, sx * 0.4))
+    B((0, 1.0, -1.08), (0.3, 0.06, 0.05), dark(c, 0.6), noise=False)
+
+
+def pilha_pedras():
+    golem((120, 115, 105), (255, 210, 90), (95, 92, 88))
+    rnd = random.Random(5)
+    for _ in range(5):
+        B((rnd.uniform(-0.9, 0.9), rnd.uniform(1.4, 3.0), rnd.choice((-0.8, 0.8))), (0.3, 0.25, 0.2), (150, 145, 135), rot=(rnd.uniform(-0.4, 0.4), rnd.uniform(-0.4, 0.4), rnd.uniform(-0.4, 0.4)))
+    E((0, 4.25, -0.05), (0.5, 0.3, 0.45), (110, 180, 70))
+
+
+def lamina_voadora():
+    m, a = (160, 165, 175), (200, 80, 255)
+    cy = 1.9
+    # disco de serra vertical
+    E((0, cy, 0), (1.3, 1.3, 0.22), m)
+    for i in range(12):
+        ang = i * math.pi / 6
+        C((math.cos(ang) * 1.2, cy + math.sin(ang) * 1.2, 0), (math.cos(ang + 0.25) * 1.75, cy + math.sin(ang + 0.25) * 1.75, 0), 0.22, 0.03, light(m, 0.2))
+    RING((0, cy, -0.05), 0.95, 0.08, dark(m, 0.3), "Body")
+    E((0, cy, -0.2), (0.5, 0.5, 0.15), (40, 20, 60))
+    E((0, cy, -0.3), (0.28, 0.28, 0.08), a, "Glow", False)
+    B((0, cy, -0.38), (0.08, 0.2, 0.04), BLACK, noise=False)
+    for sx, nx in ((-1, "L"), (1, "R")):
+        C((sx * 1.3, cy, 0), (sx * 2.6, cy, 0), 0.2, 0.04, a, "Wing" + nx)
+        C((sx * 2.0, cy, 0), (sx * 2.4, cy, 0), 0.32, 0.04, a, "Wing" + nx)
+
+
+def espectro_sombrio():
+    c, a = (60, 40, 110), (190, 110, 255)
+    E((0, 2.2, 0), (0.95, 1.0, 0.85), c)
+    C((0, 1.6, 0.1), (0, 0.4, 0.6), 0.85, 0.15, c, "Tail0")
+    C((0, 0.4, 0.6), (0.3, 0.1, 1.2), 0.15, 0.04, light(c, 0.2), "Tail1")
+    for sx in (-1, 1):
+        T([(sx * 0.5, 2.9, 0), (sx * 0.9, 3.5, 0.2), (sx * 0.8, 4.0, 0.5)], [0.16, 0.12, 0.03], dark(c, 0.3))
+    for sx, nx in ((-1, "L"), (1, "R")):
+        T([(sx * 0.8, 2.2, 0), (sx * 1.4, 1.8, -0.3), (sx * 1.5, 1.4, -0.5)], [0.2, 0.15, 0.06], c, "Arm" + nx)
+    for sx in (-1, 1):
+        E((sx * 0.35, 2.35, -0.78), (0.26, 0.32, 0.1), a, "Glow", False)
+        B((sx * 0.35, 2.3, -0.86), (0.08, 0.15, 0.04), WHITE, noise=False)
+    B((0, 1.85, -0.82), (0.3, 0.06, 0.04), a, "Glow", False)
+    rnd = random.Random(6)
+    for _ in range(5):
+        B((rnd.uniform(-0.8, 0.8), rnd.uniform(1.2, 2.8), rnd.uniform(0.4, 0.9)), (0.08, 0.08, 0.08), a, "Glow", False)
+
+
+def golem_cristal():
+    golem((90, 150, 230), (170, 240, 255), (60, 110, 200))
+    rnd = random.Random(9)
+    for x, y, z, dx, dy, dz in ((0, 3.2, 0.5, 0, 1, 0.5), (-1.3, 3.1, 0, -0.5, 1, 0.2), (1.3, 3.1, 0, 0.5, 1, 0.2), (-0.6, 3.3, 0.6, -0.3, 1, 0.4), (0.6, 3.3, 0.6, 0.3, 1, 0.4), (0, 4.0, 0.1, 0, 1, 0)):
+        L = rnd.uniform(0.6, 1.0)
+        part = "ArmL" if x < -1 else "ArmR" if x > 1 else "Body"
+        C((x, y, z), (x + dx * L, y + dy * L, z + dz * L), 0.22, 0.03, (170, 240, 255), part)
+
+
+def torreta_viajante():
+    wood, roof, glow = (150, 105, 70), (200, 80, 50), (255, 200, 80)
+    spider_legs(0, 1.6, 0, 2, 1.7, (70, 55, 50), h=0.6, r=0.13)
+    B((0, 1.6, 0), (0.9, 0.3, 0.9), (90, 85, 85))
+    B((0, 2.55, 0), (0.8, 0.7, 0.8), wood)
+    for k in range(4):
+        y = 3.4 + k * 0.28
+        w = 1.05 - k * 0.27
+        B((0, y, 0), (w, 0.14, w), roof if k % 2 == 0 else dark(roof, 0.2))
+    B((0, 4.6, 0.3), (0.15, 0.35, 0.15), (110, 100, 100))
+    B((0, 2.25, -0.82), (0.25, 0.4, 0.05), dark(wood, 0.4), noise=False)
+    for sx in (-1, 1):
+        B((sx * 0.45, 2.75, -0.82), (0.18, 0.18, 0.05), glow, "Glow", False)
+        B((0.82 * sx, 2.75, 0), (0.05, 0.18, 0.18), glow, "Glow", False)
+
+
+def raio_luminoso():
+    quad((255, 220, 60), (255, 250, 200), (255, 245, 170), L=1.35, W=0.58, H=0.58, legH=1.6, legR=0.2, hd=0.48, sn=0.6, neck=0.7, ears="point", horn="antler", tail="short", stars=(255, 255, 220), hoof=(255, 245, 200))
+    rnd = random.Random(10)
+    for _ in range(4):
+        x = rnd.uniform(-0.4, 0.4)
+        z = rnd.uniform(-0.6, 0.8)
+        T([(x, 2.3, z), (x + 0.3, 2.7, z), (x - 0.1, 2.9, z), (x + 0.2, 3.3, z)], [0.08, 0.07, 0.06, 0.03], (255, 255, 180), "Glow", False)
+
+
+# ---- zona 6 ----
+def slime_arcoiris():
+    cols = [(255, 90, 90), (255, 170, 60), (255, 235, 80), (110, 230, 120), (90, 180, 255), (190, 120, 255)]
+    E((0, 1.2, 0), (1.25, 1.15, 1.2), (255, 160, 220))
+    for i, cc in enumerate(cols):
+        y = 0.35 + i * 0.32
+        r = math.sqrt(max(0.05, 1 - ((y - 1.2) / 1.15) ** 2))
+        E((0, y, 0), (1.27 * r + 0.02, 0.14, 1.22 * r + 0.02), cc, "Body", False)
+    eyes(0.38, 1.4, -1.15, 1.3)
+    B((0, 0.95, -1.18), (0.22, 0.05, 0.05), (120, 40, 80), noise=False)
+    # coroa
+    B((0, 2.45, 0), (0.45, 0.12, 0.45), (255, 205, 60), "Glow", False)
+    for x in (-0.35, 0, 0.35):
+        C((x, 2.5, -0.38), (x, 2.85, -0.38), 0.1, 0.02, (255, 205, 60), "Glow", False)
+
+
+def caranguejo_gigante():
+    c, a = (220, 50, 40), (255, 230, 200)
+    E((0, 1.0, 0), (1.3, 0.5, 0.9), c)
+    E((0, 0.8, -0.1), (1.1, 0.35, 0.75), light(c, 0.25))
+    spider_legs(0, 0.9, 0.2, 3, 1.9, dark(c, 0.1), h=0.4, r=0.1)
+    for sx, nx in ((-1, "L"), (1, "R")):
+        part = "Arm" + nx
+        T([(sx * 0.9, 1.0, -0.6), (sx * 1.4, 1.3, -1.1)], [0.15, 0.13], c, part)
+        E((sx * 1.55, 1.55, -1.45), (0.45, 0.35, 0.35), c, part)
+        C((sx * 1.4, 1.75, -1.7), (sx * 1.3, 2.2, -2.0), 0.15, 0.04, light(c, 0.15), part)
+        C((sx * 1.7, 1.4, -1.75), (sx * 1.7, 1.2, -2.1), 0.12, 0.04, light(c, 0.15), part)
+    for sx in (-1, 1):
+        C((sx * 0.35, 1.3, -0.6), (sx * 0.4, 1.9, -0.7), 0.06, 0.06, c)
+        E((sx * 0.4, 2.0, -0.7), (0.16, 0.16, 0.16), WHITE, noise=False)
+        B((sx * 0.4, 2.0, -0.86), (0.07, 0.07, 0.03), BLACK, noise=False)
+
+
+def garrafa_viva():
+    glass, liq, cork = (150, 210, 240), (80, 230, 255), (160, 115, 70)
+    for sx, nx in ((-1, "L"), (1, "R")):
+        B((sx * 0.35, 0.18, -0.05), (0.22, 0.18, 0.3), (70, 90, 120), "Leg" + nx)
+    C((0, 0.35, 0), (0, 1.9, 0), 0.85, 0.85, glass)
+    C((0, 0.45, 0), (0, 1.45, 0), 0.72, 0.72, liq, "Glow", False)
+    C((0, 1.9, 0), (0, 2.6, 0), 0.85, 0.35, glass)
+    C((0, 2.6, 0), (0, 3.1, 0), 0.35, 0.35, glass)
+    C((0, 3.0, 0), (0, 3.4, 0), 0.38, 0.38, cork)
+    eyes(0.3, 1.95, -0.88, 1.1)
+    B((0, 1.6, -0.88), (0.2, 0.05, 0.04), (40, 60, 90), noise=False)
+    for sx, nx in ((-1, "L"), (1, "R")):
+        C((sx * 0.85, 1.4, 0), (sx * 1.3, 0.9, -0.2), 0.12, 0.1, (70, 90, 120), "Arm" + nx)
+    rnd = random.Random(11)
+    for _ in range(4):
+        B((rnd.uniform(-0.4, 0.4), rnd.uniform(1.6, 2.3), rnd.uniform(-0.3, 0.3)), (0.08, 0.08, 0.08), WHITE, "Glow", False)
+
+
+def planta_carnivora():
+    st, head, mouth = (70, 160, 50), (200, 40, 55), (255, 240, 220)
+    E((0, 0.35, 0), (0.9, 0.35, 0.9), (150, 90, 60))
+    for sx, nx in ((-1, "L"), (1, "R")):
+        S([(sx * 0.2, 0.7, 0), (sx * 1.2, 1.3, -0.2), (sx * 1.6, 0.9, 0), (sx * 0.9, 0.6, 0.1)], 0.18, light(st, 0.1), "Arm" + nx)
+    T([(0, 0.6, 0), (0, 1.5, 0.2), (0, 2.3, -0.1)], [0.25, 0.22, 0.2], st)
+    # cabeça = duas mandíbulas abertas
+    E((0, 3.05, -0.2), (0.95, 0.5, 0.9), head)
+    E((0, 2.35, -0.3), (0.85, 0.35, 0.8), head)
+    E((0, 2.75, -0.55), (0.75, 0.28, 0.6), (120, 20, 40))
+    for i in range(7):
+        x = -0.6 + i * 0.2
+        C((x, 2.6, -1.0), (x, 2.85, -1.0), 0.07, 0.02, mouth, noise=False)
+        C((x + 0.1, 2.95, -1.0), (x + 0.1, 2.7, -1.0), 0.07, 0.02, mouth, noise=False)
+    for sx in (-1, 1):
+        B((sx * 0.4, 3.35, -0.95), (0.13, 0.13, 0.05), (255, 230, 60), "Glow", False)
+    rnd = random.Random(12)
+    for _ in range(6):
+        E((rnd.uniform(-0.7, 0.7), 3.35, rnd.uniform(-0.3, 0.5)), (0.12, 0.08, 0.12), WHITE, noise=False)
+
+
+def agua_viva():
+    c, a = (130, 170, 255), (230, 120, 255)
+    E((0, 2.6, 0), (1.2, 0.9, 1.2), c)
+    E((0, 2.05, 0), (1.25, 0.25, 1.25), light(c, 0.3))
+    E((0, 2.6, 0), (0.6, 0.5, 0.6), a, "Glow", False)
+    eyes(0.38, 2.6, -1.15, 1.2)
+    for i in range(6):
+        ang = i * math.pi / 3
+        x, z = math.cos(ang) * 0.75, math.sin(ang) * 0.75
+        T([(x, 2.0, z), (x * 1.1, 1.3, z * 1.1), (x * 0.9, 0.6, z * 0.9), (x * 1.05, 0.1, z * 1.05)], [0.12, 0.1, 0.08, 0.04], a, "Tail%d" % (i % 3), False)
+
+
+def tubarao_areia():
+    c, b = (215, 180, 110), (250, 240, 215)
+    for sx, nx in ((-1, "L"), (1, "R")):
+        for fz, nz in ((-0.7, "F"), (0.8, "B")):
+            C((sx * 0.5, 0.8, fz), (sx * 0.6, 0.15, fz), 0.18, 0.16, dark(c, 0.15), "Leg" + nx + nz)
+    E((0, 1.1, 0), (0.8, 0.7, 1.7), c)
+    E((0, 0.85, -0.2), (0.65, 0.45, 1.45), b)
+    S([(0, 1.6, -0.1), (0, 2.6, 0.4), (0, 1.7, 0.7)], 0.3, dark(c, 0.15))
+    S([(0, 1.1, 1.5), (0, 2.1, 2.4), (0, 1.15, 2.0), (0, 0.4, 2.4)], 0.3, c, "Tail0")
+    E((0, 1.0, -1.6), (0.65, 0.55, 0.6), c)
+    B((0, 0.8, -2.05), (0.5, 0.18, 0.15), (120, 30, 40), noise=False)
+    for i in range(5):
+        x = -0.4 + i * 0.2
+        C((x, 0.95, -2.1), (x, 0.75, -2.1), 0.07, 0.02, WHITE, noise=False)
+    for sx in (-1, 1):
+        B((sx * 0.55, 1.3, -1.7), (V * 0.6, 0.15, 0.15), BLACK, noise=False)
+        S([(sx * 0.6, 0.9, -0.6), (sx * 1.4, 0.4, -0.2), (sx * 0.7, 0.7, -0.1)], 0.2, dark(c, 0.15))
+
+
+def mimico():
+    wood, gold, mouth = (150, 95, 50), (255, 200, 60), (220, 60, 80)
+    for sx, nx in ((-1, "L"), (1, "R")):
+        for fz, nz in ((-0.5, "F"), (0.5, "B")):
+            C((sx * 0.8, 0.6, fz), (sx * 0.9, 0.1, fz - 0.1), 0.12, 0.08, (70, 45, 30), "Leg" + nx + nz)
+    B((0, 1.2, 0), (1.15, 0.6, 0.8), wood)
+    B((0, 1.2, -0.82), (1.17, 0.12, 0.05), gold)
+    B((0, 2.05, 0.35), (1.15, 0.5, 0.8), wood, rot=(-0.6, 0, 0))
+    B((0, 1.75, -0.4), (1.05, 0.08, 0.55), (110, 20, 30), noise=False)
+    for i in range(9):
+        x = -0.95 + i * 0.24
+        C((x, 1.78, -0.78), (x, 1.5, -0.8), 0.08, 0.02, WHITE, noise=False)
+    T([(0, 1.85, -0.6), (0, 1.6, -1.2), (0, 1.0, -1.35)], [0.2, 0.18, 0.12], mouth, "Tail0")
+    for sx in (-1, 1):
+        E((sx * 0.45, 2.45, -0.05), (0.18, 0.18, 0.1), (255, 230, 60), "Glow", False)
+        B((sx * 1.17, 1.2, 0), (0.05, 0.6, 0.12), gold)
+
+
+def aranha_fantasma():
+    c, a = (225, 232, 245), (120, 220, 255)
+    spider_legs(0, 1.3, 0.1, 4, 2.0, c, h=1.0, r=0.1)
+    E((0, 1.6, 0.6), (0.9, 0.8, 1.0), c)
+    E((0, 1.4, -0.5), (0.6, 0.55, 0.6), light(c, 0.1))
+    for (x, y) in ((-0.25, 1.6), (0.25, 1.6), (-0.4, 1.35), (0.4, 1.35), (-0.12, 1.25), (0.12, 1.25)):
+        B((x, y, -1.05), (0.08, 0.08, 0.05), a, "Glow", False)
+    for sx in (-1, 1):
+        C((sx * 0.2, 1.1, -0.95), (sx * 0.25, 0.75, -1.15), 0.08, 0.02, (190, 200, 220))
+    rnd = random.Random(13)
+    for _ in range(5):
+        B((rnd.uniform(-0.5, 0.5), 2.3, rnd.uniform(0.2, 1.1)), (0.08, 0.05, 0.08), a, "Glow", False)
+
+
+def tartaruga_ancia():
+    skin, shell, glow = (100, 150, 100), (110, 90, 60), (80, 230, 255)
+    for sx, nx in ((-1, "L"), (1, "R")):
+        for fz, nz in ((-0.9, "F"), (0.9, "B")):
+            C((sx * 1.0, 0.8, fz), (sx * 1.1, 0.2, fz), 0.32, 0.3, skin, "Leg" + nx + nz)
+    E((0, 1.4, 0), (1.5, 1.05, 1.6), shell)
+    E((0, 0.75, 0), (1.45, 0.3, 1.55), light(shell, 0.25))
+    for (x, z) in ((0, 0), (-0.7, -0.6), (0.7, -0.6), (-0.7, 0.6), (0.7, 0.6), (0, -1.0), (0, 1.0)):
+        y = 0.8 + 1.05 * math.sqrt(max(0, 1 - (x / 1.5) ** 2 - (z / 1.6) ** 2))
+        B((x, y, z), (0.28, 0.12, 0.28), glow, "Glow", False)
+    rnd = random.Random(14)
+    for _ in range(4):
+        E((rnd.uniform(-0.8, 0.8), 2.3, rnd.uniform(-0.6, 0.6)), (0.25, 0.15, 0.25), (90, 160, 70))
+    C((0, 1.2, -1.5), (0, 1.5, -2.1), 0.32, 0.3, skin)
+    B((0, 1.6, -2.4), (0.45, 0.4, 0.45), skin)
+    eyes(0.25, 1.75, -2.85, 1.0)
+    for sx in (-1, 1):
+        T([(sx * 0.15, 1.3, -2.85), (sx * 0.25, 0.9, -2.95)], [0.06, 0.03], (240, 240, 230), noise=False)
+    C((0, 1.2, 1.6), (0, 0.9, 2.1), 0.15, 0.05, skin, "Tail0")
+
+
+# ---- zona 7 ----
+def caramujo_gigante():
+    lesma((240, 200, 170), (90, 200, 255), (230, 130, 200))
+
+
+def esfera_elemental():
+    c, a, ring = (255, 120, 40), (255, 230, 80), (90, 220, 255)
+    E((0, 1.8, 0), (1.0, 1.0, 1.0), c)
+    E((0, 1.9, 0), (0.7, 0.7, 0.7), a, "Glow", False)
+    E((0, 1.8, -0.45), (0.7, 0.6, 0.6), dark(c, 0.15))
+    eyes(0.3, 1.95, -1.0, 1.2)
+    B((0, 1.55, -1.02), (0.18, 0.05, 0.05), BLACK, noise=False)
+    RING((0, 1.8, 0), 1.6, 0.1, ring, "Glow", axis="y", n=40)
+    rnd = random.Random(15)
+    for _ in range(5):
+        x = rnd.uniform(-0.6, 0.6)
+        C((x, 2.6, rnd.uniform(-0.2, 0.4)), (x * 1.2, 3.3, 0.3), 0.15, 0.03, a, "Glow", False)
+
+
+def morcego(c, a, eye):
+    by = 1.2
+    for sx, nx in ((-1, "L"), (1, "R")):
+        C((sx * 0.25, by - 0.5, 0), (sx * 0.3, 0.15, 0), 0.07, 0.06, dark(c, 0.3), "Leg" + nx, False)
+    E((0, by + 0.5, 0), (0.75, 0.8, 0.65), c)
+    E((0, by + 0.35, -0.3), (0.5, 0.55, 0.35), light(c, 0.2))
+    for sx in (-1, 1):
+        C((sx * 0.35, by + 1.1, 0), (sx * 0.6, by + 1.9, 0.1), 0.22, 0.03, c)
+    eyes(0.28, by + 0.75, -0.62, 1.1, pupil=eye)
+    for sx in (-1, 1):
+        C((sx * 0.12, by + 0.3, -0.62), (sx * 0.12, by + 0.1, -0.66), 0.05, 0.02, WHITE, noise=False)
+    bat_wings(by + 0.3, dark(c, 0.15), a, 2.4)
+
+
+def morcego_cosmico():
+    morcego((60, 70, 150), (120, 220, 255), (40, 120, 200))
+    rnd = random.Random(16)
+    for _ in range(6):
+        sx = rnd.choice((-1, 1))
+        B((sx * rnd.uniform(0.8, 2.0), rnd.uniform(1.8, 2.6), 0.1), (0.07, 0.07, 0.07), (255, 240, 150), "Glow", False)
+
+
+def borboleta_eterea():
+    c, w1, w2 = (60, 90, 200), (90, 170, 255), (255, 140, 230)
+    by = 1.6
+    T([(0, by, 0.8), (0, by, 0), (0, by + 0.1, -0.6)], [0.18, 0.25, 0.3], c)
+    E((0, by + 0.25, -0.85), (0.35, 0.35, 0.35), c)
+    eyes(0.17, by + 0.32, -1.15, 0.8)
+    for sx in (-1, 1):
+        T([(sx * 0.1, by + 0.55, -0.9), (sx * 0.35, by + 1.2, -1.2), (sx * 0.5, by + 1.5, -1.1)], [0.04, 0.04, 0.08], (255, 230, 120), "Glow", False)
+    for sx, nx in ((-1, "L"), (1, "R")):
+        part = "Wing" + nx
+        S([(sx * 0.2, by + 0.2, -0.3), (sx * 1.2, by + 1.8, -0.5), (sx * 2.2, by + 1.9, -0.3), (sx * 2.0, by + 0.8, -0.1), (sx * 0.4, by, -0.1)], 0.2, w1, part)
+        S([(sx * 0.2, by - 0.1, 0.1), (sx * 1.6, by - 0.3, 0.2), (sx * 1.5, by - 1.2, 0.4), (sx * 0.4, by - 0.6, 0.3)], 0.2, w2, part)
+        E((sx * 1.3, by + 1.1, -0.35), (0.3, 0.3, 0.12), (255, 240, 160), part, False)
+        E((sx * 1.0, by - 0.45, 0.25), (0.22, 0.22, 0.12), (120, 240, 255), part, False)
+
+
+def armadura_viva():
+    m, g, glow = (120, 110, 115), (255, 200, 70), (120, 200, 255)
+    golem(m, glow, dark(m, 0.2))
+    B((0, 3.65, -0.15), (0.6, 0.5, 0.55), light(m, 0.1))
+    B((0, 3.7, -0.7), (0.45, 0.08, 0.05), glow, "Glow", False)
+    for sx in (-1, 1):
+        T([(sx * 0.5, 4.0, -0.1), (sx * 0.9, 4.4, 0.1), (sx * 0.8, 4.9, 0.3)], [0.13, 0.1, 0.03], g)
+        B((sx * 1.4, 3.25, 0), (0.55, 0.12, 0.55), g, "Arm" + ("L" if sx < 0 else "R"))
+    B((0, 2.1, -0.8), (0.35, 0.35, 0.05), g)
+    T([(1.5, 0.7, -0.5), (1.5, 0.7, -1.9)], [0.08, 0.05], (200, 210, 220), "ArmR", False)
+
+
+def lobo_astral():
+    quad((90, 140, 230), (170, 240, 255), (40, 55, 120), L=1.45, W=0.6, H=0.55, legH=1.15, legR=0.22, hd=0.5, sn=0.8, ears="point", tail="bushy", mane=(170, 230, 255), fangs=True, stars=(255, 255, 200))
+
+
+def garra(c, a, sting):
+    for sx in (-1, 1):
+        pass
+    E((0, 0.8, 0.2), (0.9, 0.45, 1.2), c)
+    spider_legs(0, 0.8, 0.4, 3, 1.7, dark(c, 0.15), h=0.4, r=0.09)
+    E((0, 0.95, -0.9), (0.55, 0.4, 0.45), c)
+    eyes(0.22, 1.15, -1.3, 0.9, pupil=a)
+    for sx, nx in ((-1, "L"), (1, "R")):
+        part = "Arm" + nx
+        T([(sx * 0.5, 0.9, -0.9), (sx * 1.0, 1.0, -1.5)], [0.14, 0.12], c, part)
+        E((sx * 1.1, 1.15, -1.9), (0.38, 0.3, 0.42), c, part)
+        C((sx * 0.95, 1.3, -2.2), (sx * 0.85, 1.4, -2.6), 0.14, 0.03, a, part)
+        C((sx * 1.25, 1.1, -2.25), (sx * 1.25, 1.0, -2.55), 0.11, 0.03, a, part)
+    T([(0, 1.0, 1.3), (0, 1.8, 1.9), (0, 2.8, 1.8)], [0.25, 0.22, 0.18], c, "Tail0")
+    T([(0, 2.8, 1.8), (0, 3.3, 1.2)], [0.18, 0.12], c, "Tail1")
+    C((0, 3.3, 1.2), (0, 3.0, 0.7), 0.2, 0.03, sting, "Glow", False)
+
+
+def garra_tempestade():
+    garra((40, 90, 140), (120, 240, 255), (120, 240, 255))
+
+
+def besta_vazio():
+    quad((45, 25, 75), (200, 80, 255), (80, 40, 130), L=1.5, W=0.7, H=0.62, legH=1.15, legR=0.25, hd=0.55, sn=0.75, ears="point", horn="horns", tail="long", spikes=5, fangs=True, stars=(200, 80, 255))
+
+
+def fenix_sombria():
+    bird((50, 25, 70), (255, 60, 200), (90, 40, 120), crest=3, fan=(255, 60, 200), flames=(255, 80, 220), spread=(120, 40, 170))
+
+
+# ---- zona 8 ----
+def diabrete():
+    c, a = (200, 50, 40), (255, 200, 60)
+    for sx, nx in ((-1, "L"), (1, "R")):
+        C((sx * 0.3, 1.0, 0), (sx * 0.35, 0.2, -0.05), 0.15, 0.13, dark(c, 0.15), "Leg" + nx)
+        B((sx * 0.35, 0.1, -0.15), (0.18, 0.1, 0.25), BLACK, "Leg" + nx)
+    E((0, 1.5, 0), (0.6, 0.65, 0.5), c)
+    E((0, 2.45, -0.05), (0.62, 0.58, 0.55), c)
+    eyes(0.24, 2.55, -0.58, 1.0, pupil=a)
+    B((0, 2.2, -0.6), (0.22, 0.05, 0.04), BLACK, noise=False)
+    for sx in (-1, 1):
+        T([(sx * 0.35, 2.85, -0.1), (sx * 0.55, 3.35, 0.0), (sx * 0.45, 3.65, 0.2)], [0.12, 0.08, 0.02], (60, 30, 30))
+        C((sx * 0.1, 2.1, -0.58), (sx * 0.1, 1.95, -0.6), 0.04, 0.02, WHITE, noise=False)
+    for sx, nx in ((-1, "L"), (1, "R")):
+        C((sx * 0.55, 1.75, 0), (sx * 0.85, 1.15, -0.2), 0.12, 0.1, c, "Arm" + nx)
+    bat_wings(1.6, (100, 25, 25), (60, 20, 20), 1.4)
+    T([(0, 1.2, 0.45), (0, 0.8, 1.0), (0, 1.1, 1.5)], [0.08, 0.06, 0.04], c, "Tail0")
+    C((0, 1.1, 1.5), (0, 1.3, 1.8), 0.15, 0.02, BLACK, "Tail0")
+
+
+def morcego_brasa():
+    morcego((60, 30, 30), (255, 120, 20), (255, 140, 30))
+    rnd = random.Random(17)
+    for _ in range(5):
+        B((rnd.uniform(-0.5, 0.5), rnd.uniform(1.4, 2.2), 0.55), (0.08, 0.08, 0.05), (255, 140, 30), "Glow", False)
+
+
+def escorpiao_lava():
+    garra((70, 40, 35), (255, 110, 20), (255, 140, 30))
+
+
+def cerbero():
+    c, a, c2 = (40, 30, 30), (255, 90, 20), (90, 60, 55)
+    quad(c, a, c2, L=1.4, W=0.75, H=0.65, legH=1.05, legR=0.25, hd=0.48, sn=0.6, ears="point", tail="flame", lava=a, fangs=True, mane=(70, 40, 35))
+    by, H, L, hd = 1.05 + 0.65 * 0.55, 0.65, 1.4, 0.42
+    for sx in (-1, 1):
+        x = sx * 0.95
+        C((sx * 0.4, by + H * 0.3, -L * 0.7), (x, by + H * 0.9, -L - 0.1), 0.3, 0.26, c)
+        head2(x, by + H + 0.2, -L - 0.35, hd, 0.5, c, c2, fangs=True)
+        for ex in (-1, 1):
+            B((x + ex * hd * 0.95, by + H + 0.2 + hd * 0.2, -L - 0.35 - hd * 0.35), (V * 0.7, V * 0.8, V * 0.8), a, "Glow", False)
+
+
+def golem_obsidiana():
+    golem((35, 25, 45), (255, 70, 30), (60, 45, 75))
+    rnd = random.Random(18)
+    for _ in range(4):
+        x = rnd.uniform(-0.5, 0.5)
+        C((x, 4.1, 0.0), (x * 1.3, 4.7, 0.2), 0.12, 0.03, (255, 110, 30), "Glow", False)
+
+
+def salamandra_real():
+    quad((255, 120, 30), (255, 220, 70), (200, 60, 25), L=1.6, W=0.6, H=0.42, legH=0.45, legR=0.18, hd=0.48, sn=0.45, ears=None, horn="horns", tail="croc", spikes=5, spots=(255, 220, 70), lava=(255, 230, 90))
+
+
+def hidra_fogo():
+    c, a, c2 = (150, 30, 25), (255, 160, 30), (90, 20, 20)
+    serpent(c, a, c2, frill=a, bands=a)
+    for sx in (-1, 1):
+        pts = [(sx * 0.3, 1.6, -0.4), (sx * 1.0, 2.4, -0.8), (sx * 1.3, 3.0, -1.2)]
+        T(pts, [0.42, 0.36, 0.32], c)
+        B((sx * 1.35, 3.25, -1.45), (0.4, 0.33, 0.45), c)
+        B((sx * 1.35, 3.1, -1.95), (0.28, 0.2, 0.25), c)
+        for ex in (-1, 1):
+            B((sx * 1.35 + ex * 0.42, 3.4, -1.6), (V * 0.6, V, V), (255, 220, 60), "Glow", False)
+        C((sx * 1.35, 3.6, -1.3), (sx * 1.5, 4.1, -1.0), 0.1, 0.02, a)
+
+
+def behemoth():
+    quad((80, 35, 30), (255, 100, 20), (140, 70, 50), L=1.55, W=1.0, H=0.95, legH=1.25, legR=0.42, hd=0.72, sn=0.3, ears="big", horn="tusk", trunk=False, mane=(60, 25, 20), tail="flame", lava=(255, 110, 20), spikes=4)
+
+
+def dragao_apocalipse():
+    dragon((40, 18, 18), (255, 70, 15), (110, 30, 20), (255, 90, 20), "inferno")
+
+
+NEW = [
+    ("flor_viva", flor_viva), ("cogumelo_gigante", cogumelo_gigante), ("bola_espinhos", bola_espinhos),
+    ("pilha_pedras", pilha_pedras), ("lamina_voadora", lamina_voadora), ("espectro_sombrio", espectro_sombrio),
+    ("golem_cristal", golem_cristal), ("torreta_viajante", torreta_viajante), ("raio_luminoso", raio_luminoso),
+    ("slime_arcoiris", slime_arcoiris), ("caranguejo_gigante", caranguejo_gigante), ("garrafa_viva", garrafa_viva),
+    ("planta_carnivora", planta_carnivora), ("agua_viva", agua_viva), ("tubarao_areia", tubarao_areia),
+    ("mimico", mimico), ("aranha_fantasma", aranha_fantasma), ("tartaruga_ancia", tartaruga_ancia),
+    ("caramujo_gigante", caramujo_gigante), ("esfera_elemental", esfera_elemental), ("morcego_cosmico", morcego_cosmico),
+    ("borboleta_eterea", borboleta_eterea), ("armadura_viva", armadura_viva), ("lobo_astral", lobo_astral),
+    ("garra_tempestade", garra_tempestade), ("besta_vazio", besta_vazio), ("fenix_sombria", fenix_sombria),
+    ("diabrete", diabrete), ("morcego_brasa", morcego_brasa), ("escorpiao_lava", escorpiao_lava),
+    ("cerbero", cerbero), ("golem_obsidiana", golem_obsidiana), ("salamandra_real", salamandra_real),
+    ("hidra_fogo", hidra_fogo), ("behemoth", behemoth), ("dragao_apocalipse", dragao_apocalipse),
+]
+
+
+# ======================= ovos (um por criatura) =======================
+def EGG(cy, R, h, color, part="Body", noise=True, grow=0.0):
+    R, h = R + grow, h + grow
+
+    def f(p):
+        t = (p.y - cy) / h
+        if abs(t) > 1:
+            return False
+        r = R * math.sqrt(max(0, 1 - t * t)) * (1 - 0.16 * t)
+        return p.x * p.x + p.z * p.z <= r * r
+    add(Vector((-R * 1.2, cy - h, -R * 1.2)), Vector((R * 1.2, cy + h, R * 1.2)), f, color, part, noise)
+
+
+def egg_surface(cy, R, h, ang, t):
+    r = R * math.sqrt(max(0, 1 - t * t)) * (1 - 0.16 * t)
+    return Vector((math.cos(ang) * r, cy + t * h, math.sin(ang) * r)), Vector((math.cos(ang), 0.25 * t, math.sin(ang))).normalized()
+
+
+def make_egg(c, a, c2, rar, seed):
+    rnd = random.Random(seed)
+    cy, R, h = 1.55, 1.05, 1.45
+    EGG(cy, R, h, c)
+    gl = "Glow" if rar >= 5 else "Body"
+    if rar in (1, 3, 5, 7, 9):  # pintas
+        for _ in range(7 + rar):
+            p, n = egg_surface(cy, R, h, rnd.uniform(0, 6.28), rnd.uniform(-0.7, 0.75))
+            s = rnd.uniform(0.18, 0.32)
+            E(tuple(p), (s, s, s), a, "Body", False)
+    if rar in (2, 4, 6, 8):  # listras
+        for k, t in enumerate((-0.45, 0.0, 0.45)):
+            y = cy + t * h
+            r = R * math.sqrt(1 - t * t) * (1 - 0.16 * t)
+            E((0, y, 0), (r + 0.08, 0.13, r + 0.08), a if k != 1 else c2, "Body", False)
+    if rar >= 3:  # cipó / rachaduras em zigue-zague
+        for k in range(2 if rar < 6 else 4):
+            ang0 = rnd.uniform(0, 6.28)
+            pts = []
+            for i in range(6):
+                p, n = egg_surface(cy, R, h, ang0 + (0.25 if i % 2 else -0.25), -0.8 + i * 0.32)
+                pts.append(tuple(p + n * 0.04))
+            T(pts, [0.07] * len(pts), c2 if rar < 5 else a, gl, False)
+    if rar == 4 or rar == 8:  # espinhos
+        for i in range(8):
+            ang = i * math.pi / 4 + rnd.uniform(-0.2, 0.2)
+            p, n = egg_surface(cy, R, h, ang, rnd.uniform(-0.3, 0.5))
+            C(tuple(p), tuple(p + n * 0.5), 0.15, 0.03, c2)
+    if rar >= 6:  # cristais em volta da base
+        for i in range(5):
+            ang = i * 2 * math.pi / 5 + rnd.uniform(-0.2, 0.2)
+            b = Vector((math.cos(ang) * 1.0, 0.2, math.sin(ang) * 1.0))
+            C(tuple(b), tuple(b + Vector((math.cos(ang) * 0.35, 0.9 + rnd.uniform(0, 0.4), math.sin(ang) * 0.35))), 0.2, 0.03, light(a, 0.3), "Glow", False)
+    if rar == 7 or rar == 9:  # asinhas
+        for sx in (-1, 1):
+            S([(sx * 0.9, 2.0, 0.2), (sx * 2.0, 2.9, 0.3), (sx * 2.3, 2.3, 0.35), (sx * 1.9, 1.7, 0.35), (sx * 1.0, 1.5, 0.3)], 0.22, light(c2, 0.4), "Body", False)
+    if rar >= 8:  # anel em órbita
+        RING((0, 1.7, 0), 1.6, 0.08, a, "Glow", axis="y", n=36)
+        for _ in range(4):
+            B((rnd.uniform(-1.3, 1.3), rnd.uniform(0.6, 2.8), rnd.uniform(-1.3, 1.3)), (0.08, 0.08, 0.08), WHITE, "Glow", False)
+    if rar == 9:  # coroa + auréola
+        y = cy + h * 0.93
+        B((0, y, 0), (0.42, 0.1, 0.42), (255, 205, 60), "Glow", False)
+        for x in (-0.32, 0, 0.32):
+            C((x, y, -0.36), (x, y + 0.4, -0.36), 0.09, 0.02, (255, 205, 60), "Glow", False)
+        RING((0, cy + h + 0.45, 0), 0.6, 0.07, (255, 240, 150), "Glow", axis="y", n=24)
+    if rar >= 5:  # brilho interno saindo pelas frestas
+        for _ in range(4):
+            p, n = egg_surface(cy, R, h, rnd.uniform(0, 6.28), rnd.uniform(-0.5, 0.6))
+            B(tuple(p + n * 0.02), (0.1, 0.1, 0.1), light(a, 0.4), "Glow", False)
+
+
+def creature_colors():
+    import re
+    src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "src", "shared", "Creatures.luau")).read()
+    out = []
+    for m in re.finditer(r'key = "(\w+)".*?rarity = (\d+).*?c = (rgb\([^)]*\)|WHITE), a = (rgb\([^)]*\)|WHITE), c2 = (rgb\([^)]*\)|WHITE)', src):
+        def col(s):
+            return (255, 255, 255) if s == "WHITE" else tuple(int(v) for v in s[4:-1].split(","))
+        out.append((m.group(1), int(m.group(2)), col(m.group(3)), col(m.group(4)), col(m.group(5))))
+    return out
+
+
+EGGS = [("egg_" + k, (lambda c=c, a=a, c2=c2, r=r, i=i: make_egg(c, a, c2, r, i))) for i, (k, r, c, a, c2) in enumerate(creature_colors())]
+
+SET = os.environ.get("SET", "old")
+CREATURES = NEW if SET == "new" else EGGS if SET == "eggs" else MORE + CREATURES
+GLB = {"new": "criaturas2.glb", "eggs": "ovos.glb"}.get(SET, "criaturas.glb")
 
 # ---------------- voxelizar ----------------
 COLORS = []
@@ -794,7 +1403,7 @@ print("MAX TRIS", max(tris.items(), key=lambda kv: kv[1]))
 bpy.ops.object.select_all(action="DESELECT")
 for o in final:
     o.select_set(True)
-bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, "criaturas.glb"), export_format="GLB", use_selection=True, export_apply=True)
+bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, GLB), export_format="GLB", use_selection=True, export_apply=True)
 print("PARTS", len(final))
 
 # ---------------- prévia ----------------

@@ -2504,7 +2504,7 @@ function UI.PlayHatch(petKey, isNew, eggIndex, mutationInfo)
 		ZIndex = 51,
 		Parent = overlay,
 	})
-	local eggVf = Widgets.eggViewport(eggDef, { Parent = holder })
+	local eggVf = Widgets.eggViewport(eggDef, { Parent = holder, pet = petKey })
 	eggVf.ZIndex = 52
 	-- tremedeira crescente
 	for i = 1, 14 do

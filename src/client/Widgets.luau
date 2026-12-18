@@ -6,6 +6,7 @@ local TweenService = game:GetService("TweenService")
 
 local PetModels = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("PetModels"))
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local EggModels = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("EggModels"))
 
 local Widgets = {}
 
@@ -470,6 +471,24 @@ function Widgets.eggViewport(eggDef, props)
 		LightDirection = Vector3.new(-1, -1, 1),
 		Parent = props.Parent,
 	})
+	-- ovo voxel da criatura (props.pet) ou do nível (props.level), se os modelos foram importados
+	if props.pet or props.level then
+		local ok, m = pcall(EggModels.Build, eggDef.zone or 1, { pet = props.pet, level = props.level, scale = 1.6 })
+		if ok and m and m.PrimaryPart then
+			for _, d in ipairs(m:GetDescendants()) do
+				if d:IsA("ParticleEmitter") or d:IsA("Light") then
+					d:Destroy()
+				end
+			end
+			m.Name = "Egg"
+			m:PivotTo(CFrame.new())
+			m.Parent = vf
+			local camera = new("Camera", { FieldOfView = 40, Parent = vf })
+			camera.CFrame = CFrame.lookAt(Vector3.new(0, 1, -11), Vector3.zero)
+			vf.CurrentCamera = camera
+			return vf, m
+		end
+	end
 	local model = new("Model", { Name = "Egg", Parent = vf })
 	local egg = new("Part", {
 		Size = Vector3.new(4, 5, 4),

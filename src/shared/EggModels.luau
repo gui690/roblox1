@@ -153,12 +153,93 @@ local DECOR = {
 	end,
 }
 
+-- Ovos voxel por criatura (ReplicatedStorage.EggMeshes, peças "egg_<pet>__Body/Glow")
+local eggPartsCache
+local function eggParts(petKey)
+	if not eggPartsCache then
+		local folder = game:GetService("ReplicatedStorage"):FindFirstChild("EggMeshes")
+		if not folder then
+			return nil
+		end
+		eggPartsCache = {}
+		for _, d in ipairs(folder:GetDescendants()) do
+			if d:IsA("BasePart") then
+				local k = string.match(d.Name, "^egg_(.-)__")
+				if k then
+					eggPartsCache[k] = eggPartsCache[k] or {}
+					table.insert(eggPartsCache[k], d)
+				end
+			end
+		end
+	end
+	return eggPartsCache[petKey]
+end
+
+local function creatureEgg(petKey, height)
+	local src = eggParts(petKey)
+	if not src then
+		return nil
+	end
+	local c = Creatures.ByKey[petKey] or {}
+	local model = Instance.new("Model")
+	for _, d in ipairs(src) do
+		local p = d:Clone()
+		p.Anchored = true
+		p.CanCollide, p.CanQuery, p.CanTouch = false, false, false
+		if string.match(d.Name, "__Glow") then
+			p.Material = Enum.Material.Neon
+			p.Color = c.a or WHITE
+			pcall(function()
+				(p :: any).TextureID = ""
+			end)
+		end
+		p.Parent = model
+	end
+	local cf, size = model:GetBoundingBox()
+	local root = Instance.new("Part")
+	root.Name = "Root"
+	root.Size = Vector3.new(1, 1, 1)
+	root.Transparency = 1
+	root.Anchored = true
+	root.CanCollide, root.CanQuery, root.CanTouch = false, false, false
+	root.CFrame = CFrame.new(cf.Position)
+	root.Parent = model
+	model.PrimaryPart = root
+	pcall(function()
+		model:ScaleTo(height / math.max(0.1, size.Y))
+	end)
+	for _, p in ipairs(model:GetChildren()) do
+		if p ~= root and p:IsA("BasePart") then
+			p.Anchored = false
+			local w = Instance.new("WeldConstraint")
+			w.Part0, w.Part1, w.Parent = root, p, p
+		end
+	end
+	return model, root
+end
+
+-- criatura cujo ovo aparece para a zona/nível (o visual "evolui" com o nível: 1 -> Comum ... 25 -> a mais rara)
+function EggModels.PetForLevel(zoneIndex, level)
+	local list = Creatures.Zones[zoneIndex] or Creatures.Zones[1]
+	local r = math.clamp(math.ceil((tonumber(level) or 1) / 25 * #list), 1, #list)
+	for _, c in ipairs(list) do
+		if c.rarity == r then
+			return c.key
+		end
+	end
+	return list[r] and list[r].key
+end
+
 function EggModels.Build(zoneIndex, opts)
 	opts = type(opts) == "table" and opts or {}
 	local egg = Creatures.Eggs[zoneIndex] or Creatures.Eggs[1]
 	local col = egg.colors
-	-- modelo importado (ReplicatedStorage.EggMeshes) no lugar do feito por código
-	local custom, customRoot = CustomMeshes.Get("EggMeshes", { egg.key }, 3 * (opts.scale or 1), true)
+	-- ovo da criatura (opts.pet) ou o do nível atual; senão o modelo do ovo da zona
+	local petKey = opts.pet or EggModels.PetForLevel(zoneIndex, opts.level or 1)
+	local custom, customRoot = creatureEgg(petKey, 3 * (opts.scale or 1))
+	if not custom then
+		custom, customRoot = CustomMeshes.Get("EggMeshes", { egg.key }, 3 * (opts.scale or 1), true)
+	end
 	local model = custom or Instance.new("Model")
 	model.Name = egg.name
 	M, S = model, opts.scale or 1
