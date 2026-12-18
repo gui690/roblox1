@@ -1198,6 +1198,48 @@ local function buildZones(map)
 end
 
 ----------------------------------------------------------------------
+-- Textura de quadradinhos (estilo pixel) por cima das peças grandes do mapa.
+-- A imagem é semitransparente, então funciona sobre qualquer cor.
+local PIXEL_SKIP = {
+	[Enum.Material.Neon] = true,
+	[Enum.Material.Glass] = true,
+	[Enum.Material.ForceField] = true,
+	[Enum.Material.Metal] = true,
+}
+local function pixelTextures(root)
+	local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
+	local id = Config.PixelTextureId
+	if not id or id == "" then
+		return
+	end
+	local faces = { Enum.NormalId.Top, Enum.NormalId.Front, Enum.NormalId.Back, Enum.NormalId.Left, Enum.NormalId.Right }
+	local count = 0
+	for _, p in ipairs(root:GetDescendants()) do
+		if count > 6000 then
+			break
+		end
+		if p:IsA("Part") and p.Shape == Enum.PartType.Block and p.Transparency < 0.5 and not PIXEL_SKIP[p.Material] then
+			local sz = p.Size
+			local big = math.max(sz.X, sz.Z) >= 3
+			if big and sz.Y >= 0.3 then
+				for i, face in ipairs(faces) do
+					-- laterais só em peças altas
+					if i == 1 or sz.Y >= 2 then
+						local t = Instance.new("Texture")
+						t.Name = "Pixel"
+						t.Texture = id
+						t.Face = face
+						t.StudsPerTileU = Config.PixelTextureStuds or 12
+						t.StudsPerTileV = Config.PixelTextureStuds or 12
+						t.Parent = p
+						count += 1
+					end
+				end
+			end
+		end
+	end
+end
+
 function MapBuilder.Build()
 	local map = workspace:FindFirstChild("Map")
 	if map then
@@ -1233,6 +1275,7 @@ function MapBuilder.Build()
 
 	local prompts, sellPad, leaderboard = buildPlaza(map)
 	buildZones(map)
+	pixelTextures(map)
 
 	return {
 		Map = map,

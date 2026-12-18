@@ -13,7 +13,8 @@ os.makedirs(OUT, exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 
-V = float(os.environ.get("VOX", "0.27"))  # tamanho do cubinho (maior = mais pixelado)
+V0 = V = 0.2
+VOXH = float(os.environ.get("VOXH", "14"))  # cubinhos de altura por criatura (menor = mais pixelado)
 WHITE, BLACK = (255, 255, 255), (25, 22, 28)
 
 
@@ -348,7 +349,7 @@ def quad(c, a, c2, L=1.4, W=0.72, H=0.68, legH=1.1, legR=0.27, hd=0.5, sn=0.5, n
     B((0, hy, hz), (hd, hd * 0.9, hd), c)
     sz0 = hz - hd - sn * 0.5 + 0.08
     B((0, hy - hd * 0.3, sz0), (hd * 0.58, hd * 0.45, sn * 0.5 + 0.08), c2 if c2 != c else light(c, 0.2))
-    B((0, hy - hd * 0.05, hz - hd - sn + 0.02), (hd * 0.22, hd * 0.15, 0.08), BLACK, noise=False)
+    B((0, hy - hd * 0.05, hz - hd - sn + 0.02), (V * 0.5, V * 0.5, V * 0.5), (70, 45, 50), noise=False)
     side = sn > 0.35 if sideEyes is None else sideEyes
     if side:
         eyes(hd, hy + hd * 0.2, hz - hd * 0.35, 1.0, side=True)
@@ -653,6 +654,12 @@ BBOX = {}
 for idx, (key, fn) in enumerate(CREATURES):
     if ONLY and key not in ONLY:
         continue
+    # cada criatura fica com ~VOXH cubinhos de altura (estilo pixel)
+    V = V0
+    SHAPES.clear()
+    fn()
+    H = max(sh.hi.y for sh in SHAPES) - min(0.0, min(sh.lo.y for sh in SHAPES))
+    V = H / VOXH
     SHAPES.clear()
     fn()
     grid = {}  # cell -> (part, colorindex)
@@ -672,7 +679,7 @@ for idx, (key, fn) in enumerate(CREATURES):
                         cc = s.color
                         if s.noise:
                             r = h3(i, j, k)
-                            f = 0.9 if r < 0.2 else 1.08 if r > 0.8 else 1.0
+                            f = 0.86 if r < 0.25 else 1.12 if r > 0.75 else 1.0
                             cc = tuple(v * f for v in cc)
                         grid[(i, j, k)] = (s.part, col_index(cc))
     ks = list(grid)
@@ -681,7 +688,7 @@ for idx, (key, fn) in enumerate(CREATURES):
     for cell, (part, ci) in grid.items():
         parts.setdefault(part, {})[cell] = ci
     for part, cells in parts.items():
-        meshes.append((f"{key}__{part}", idx * 14.0, cells))
+        meshes.append((f"{key}__{part}", idx * 14.0, cells, V))
     print(key, {p: len(c) for p, c in parts.items()})
 
 # ---------------- textura e malhas ----------------
@@ -722,7 +729,7 @@ DIRS = [((1, 0, 0), [(1, 0, 0), (1, 1, 0), (1, 1, 1), (1, 0, 1)]),
         ((0, 0, -1), [(0, 0, 0), (0, 1, 0), (1, 1, 0), (1, 0, 0)])]
 final = []
 tris = {}
-for name, ox, cells in meshes:
+for name, ox, cells, VM in meshes:
     bm = bmesh.new()
     uv = bm.loops.layers.uv.new()
     vcache = {}
@@ -732,7 +739,7 @@ for name, ox, cells in meshes:
         v = vcache.get(key)
         if v is None:
             # rig -> Blender, virado 180° (o importador do Studio vira de volta)
-            v = bm.verts.new((ox - i * V, k * V, j * V))
+            v = bm.verts.new((ox - i * VM, k * VM, j * VM))
             vcache[key] = v
         return v
 
