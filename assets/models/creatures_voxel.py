@@ -371,10 +371,11 @@ for idx, (key, fn) in enumerate(CREATURES):
 
 # ---------------- textura e malhas ----------------
 PW = len(COLORS)
-img = bpy.data.images.new("voxel_palette", width=PW, height=1)
+img = bpy.data.images.new("voxel_palette", width=PW * 4, height=4)
 px = []
-for c in COLORS:
-    px += [c[0] / 255, c[1] / 255, c[2] / 255, 1.0]
+for _ in range(4):
+    for c in COLORS:
+        px += [c[0] / 255, c[1] / 255, c[2] / 255, 1.0] * 4
 img.pixels = px
 img.filepath_raw = os.path.join(OUT, "voxel_palette.png")
 img.file_format = "PNG"
@@ -421,7 +422,7 @@ for name, ox, cells in meshes:
         return v
 
     for (i, j, k), ci in cells.items():
-        u = (ci + 0.5) / PW
+        u = (ci * 4 + 2) / (PW * 4)
         for (dx, dy, dz), corners in DIRS:
             if (i + dx, j + dy, k + dz) in cells:
                 continue
