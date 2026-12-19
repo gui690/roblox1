@@ -53,7 +53,8 @@ local GATE_ROWS = { -6, 88 } -- z dos portões das colunas de terrenos (Config.P
 -- Corredor das zonas
 local GATE_DEPTH = 10 -- faixa do portal entre uma zona e outra
 local TIER_W = 5 -- largura de cada degrau do penhasco
-local TIER_H = { 11, 19, 28 } -- altura base de cada degrau (o 1º não dá para pular)
+local TIER_H = { 18, 32, 48 } -- altura base de cada degrau (o 1º não dá para pular)
+local BARRIER_H = 400 -- barreiras invisíveis em volta do mapa
 
 local function block(parent, name, size, cf, color, material, props)
 	local p = Instance.new("Part")
@@ -414,8 +415,8 @@ local function buildScenery(map)
 
 	-- anéis em volta da praça/ninhos: o lado norte fica aberto para o corredor
 	local rings = {
-		{ minX = -342, maxX = 342, minZ = -120, maxZ = 434, step = 44, size = { 55, 75 }, levels = { 3, 5 }, gap = 140 },
-		{ minX = -420, maxX = 420, minZ = -185, maxZ = 510, step = 60, size = { 80, 110 }, levels = { 5, 7 }, gap = 200 },
+		{ minX = -342, maxX = 342, minZ = -120, maxZ = 434, step = 44, size = { 55, 75 }, levels = { 4, 6 }, gap = 170 },
+		{ minX = -420, maxX = 420, minZ = -185, maxZ = 510, step = 60, size = { 80, 110 }, levels = { 6, 8 }, gap = 230 },
 	}
 	for _, ring in ipairs(rings) do
 		for _, spot in ipairs(ringSpots(ring.minX, ring.maxX, ring.minZ, ring.maxZ, ring.step)) do
@@ -442,19 +443,19 @@ local function buildScenery(map)
 	for z = PLAY_MIN_Z - 34, north - 40, -44 do
 		for _, s in ipairs({ -1, 1 }) do
 			local w = rng:NextInteger(50, 66)
-			mountain(folder, s * (wallOuter + w / 2 - 8 + rng:NextNumber(0, 6)), z + rng:NextNumber(-6, 6), w, rng:NextInteger(50, 66), rng:NextInteger(4, 6), rng)
+			mountain(folder, s * (wallOuter + w / 2 - 8 + rng:NextNumber(0, 6)), z + rng:NextNumber(-6, 6), w, rng:NextInteger(50, 66), rng:NextInteger(5, 7), rng)
 		end
 	end
 	for z = PLAY_MIN_Z - 95, north - 60, -62 do
 		for _, s in ipairs({ -1, 1 }) do
-			mountain(folder, s * rng:NextNumber(150, 160), z + rng:NextNumber(-8, 8), rng:NextInteger(80, 110), rng:NextInteger(80, 110), rng:NextInteger(5, 7), rng)
+			mountain(folder, s * (wallOuter + rng:NextNumber(55, 65)), z + rng:NextNumber(-8, 8), rng:NextInteger(80, 110), rng:NextInteger(80, 110), rng:NextInteger(6, 8), rng)
 		end
 	end
 	-- fundo do corredor (norte)
-	for x = -132, 132, 44 do
+	for x = -(half + 24), half + 24, 44 do
 		mountain(folder, x + rng:NextNumber(-5, 5), north - 50 + rng:NextNumber(-6, 6), rng:NextInteger(55, 75), rng:NextInteger(55, 75), rng:NextInteger(4, 6), rng)
 	end
-	for x = -198, 198, 66 do
+	for x = -(half + 90), half + 90, 66 do
 		mountain(folder, x + rng:NextNumber(-6, 6), north - 125 + rng:NextNumber(-8, 8), rng:NextInteger(90, 115), rng:NextInteger(90, 115), rng:NextInteger(6, 7), rng)
 	end
 
@@ -1314,6 +1315,64 @@ local function pixelTextures(root)
 	end
 end
 
+-- Barreiras invisíveis em volta de toda a área jogável (ninguém pula para fora)
+local function barrier(folder, x1, z1, x2, z2)
+	local a, b = Vector3.new(x1, 0, z1), Vector3.new(x2, 0, z2)
+	local len = (b - a).Magnitude
+	if len < 0.5 then
+		return
+	end
+	local mid = (a + b) / 2 + Vector3.new(0, BARRIER_H / 2 - 10, 0)
+	local p = block(folder, "InvisibleBarrier", Vector3.new(2, BARRIER_H, len + 2), CFrame.lookAt(mid, mid + (b - a)), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic)
+	p.Transparency = 1
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+end
+
+local function buildBarriers(map)
+	local folder = Instance.new("Folder")
+	folder.Name = "InvisibleBarriers"
+	folder.Parent = map
+	local E = PLAY_MAX_X + 10 -- lado de fora dos pinheiros da borda
+	local SX = SOUTH_X + 9
+	local SZ = PLAY_MAX_Z + 13
+	local NZ = PLAY_MIN_Z - 9
+	local zones = Config.Zones
+	local first = zones[1]
+	local fx = first.size.X / 2
+	local entry = first.center.Z + first.size.Z / 2 + GATE_DEPTH -- onde começam os penhascos do corredor
+	for _, s in ipairs({ -1, 1 }) do
+		-- praça e terrenos
+		barrier(folder, s * fx, NZ, s * E, NZ)
+		barrier(folder, s * E, NZ, s * E, MAIN_MAX_Z + 10)
+		barrier(folder, s * E, MAIN_MAX_Z + 10, s * SX, MAIN_MAX_Z + 10)
+		barrier(folder, s * SX, MAIN_MAX_Z + 10, s * SX, SZ)
+		barrier(folder, s * fx, NZ, s * fx, entry)
+		-- corredor: paredes no pé dos penhascos de cada zona, e degraus onde a largura muda
+		for i, zone in ipairs(zones) do
+			local hx = zone.size.X / 2
+			local zSouth = zone.center.Z + zone.size.Z / 2 + GATE_DEPTH
+			local zNorth = zone.center.Z - zone.size.Z / 2
+			barrier(folder, s * hx, zSouth, s * hx, zNorth)
+			local nextZone = zones[i + 1]
+			if nextZone and nextZone.size.X ~= zone.size.X then
+				barrier(folder, s * hx, zNorth, s * nextZone.size.X / 2, zNorth)
+			end
+		end
+	end
+	barrier(folder, -SX, SZ, SX, SZ)
+	local last = zones[#zones]
+	local lz = last.center.Z - last.size.Z / 2
+	barrier(folder, -last.size.X / 2, lz, last.size.X / 2, lz)
+	-- teto invisível bem alto
+	local ceil = block(folder, "InvisibleCeiling", Vector3.new(E * 2 + 40, 2, SZ - lz + 40), CFrame.new(0, BARRIER_H - 10, (SZ + lz) / 2), Color3.new(1, 1, 1))
+	ceil.Transparency = 1
+	ceil.CanQuery = false
+	ceil.CanTouch = false
+	ceil.CastShadow = false
+end
+
 function MapBuilder.Build()
 	local map = workspace:FindFirstChild("Map")
 	if map then
@@ -1350,6 +1409,7 @@ function MapBuilder.Build()
 	local prompts, sellPad, leaderboard = buildPlaza(map)
 	buildZones(map)
 	pixelTextures(map)
+	buildBarriers(map)
 
 	return {
 		Map = map,

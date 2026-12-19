@@ -86,14 +86,15 @@ Config.Auras = {
 
 ----------------------------------------------------------------------
 -- Zonas de árvores: um corredor reto saindo da praça para o norte
--- (128 de largura x 100 de comprimento cada, com um portal de 10 entre elas)
+-- (zonas 1-4: 176x150, zonas 5-8: 216x180, com um portal de 10 entre elas;
+-- os centros são calculados logo depois da tabela)
 ----------------------------------------------------------------------
 Config.Zones = {
 	{
 		name = "Floresta Verde",
 		price = 0,
 		center = Vector3.new(0, 0, -110),
-		size = Vector3.new(128, 0, 100),
+		size = Vector3.new(176, 0, 150),
 		ground = Color3.fromRGB(80, 200, 70),
 		groundMaterial = Enum.Material.Grass,
 		trunk = Color3.fromRGB(120, 80, 45),
@@ -109,7 +110,7 @@ Config.Zones = {
 		name = "Bosque Nevado",
 		price = 500,
 		center = Vector3.new(0, 0, -220),
-		size = Vector3.new(128, 0, 100),
+		size = Vector3.new(176, 0, 150),
 		ground = Color3.fromRGB(235, 245, 255),
 		groundMaterial = Enum.Material.Snow,
 		trunk = Color3.fromRGB(95, 70, 50),
@@ -125,7 +126,7 @@ Config.Zones = {
 		name = "Vulcão",
 		price = 10000,
 		center = Vector3.new(0, 0, -330),
-		size = Vector3.new(128, 0, 100),
+		size = Vector3.new(176, 0, 150),
 		ground = Color3.fromRGB(70, 58, 56),
 		groundMaterial = Enum.Material.Basalt,
 		trunk = Color3.fromRGB(40, 30, 30),
@@ -141,7 +142,7 @@ Config.Zones = {
 		name = "Jardim Cósmico",
 		price = 150000,
 		center = Vector3.new(0, 0, -440),
-		size = Vector3.new(128, 0, 100),
+		size = Vector3.new(176, 0, 150),
 		ground = Color3.fromRGB(85, 55, 140),
 		groundMaterial = Enum.Material.Slate,
 		trunk = Color3.fromRGB(30, 25, 60),
@@ -153,12 +154,12 @@ Config.Zones = {
 		fruitValue = 300,
 		respawn = 9,
 	},
-	-- zonas 5..8: maiores (160x130), com os chefes gigantes
+	-- zonas 5..8: maiores (216x180), com os chefes gigantes
 	{
 		name = "Floresta Ancestral",
 		price = 2e6,
 		center = Vector3.new(0, 0, -565),
-		size = Vector3.new(160, 0, 130),
+		size = Vector3.new(216, 0, 180),
 		ground = Color3.fromRGB(70, 150, 60),
 		groundMaterial = Enum.Material.Grass,
 		trunk = Color3.fromRGB(85, 55, 35),
@@ -174,7 +175,7 @@ Config.Zones = {
 		name = "Recife Glacial",
 		price = 3e7,
 		center = Vector3.new(0, 0, -705),
-		size = Vector3.new(160, 0, 130),
+		size = Vector3.new(216, 0, 180),
 		ground = Color3.fromRGB(225, 215, 170),
 		groundMaterial = Enum.Material.Sand,
 		trunk = Color3.fromRGB(120, 170, 210),
@@ -190,7 +191,7 @@ Config.Zones = {
 		name = "Abismo Estelar",
 		price = 4e8,
 		center = Vector3.new(0, 0, -845),
-		size = Vector3.new(160, 0, 130),
+		size = Vector3.new(216, 0, 180),
 		ground = Color3.fromRGB(40, 25, 70),
 		groundMaterial = Enum.Material.Slate,
 		trunk = Color3.fromRGB(20, 15, 40),
@@ -206,7 +207,7 @@ Config.Zones = {
 		name = "Terras Infernais",
 		price = 5e9,
 		center = Vector3.new(0, 0, -985),
-		size = Vector3.new(160, 0, 130),
+		size = Vector3.new(216, 0, 180),
 		ground = Color3.fromRGB(60, 30, 25),
 		groundMaterial = Enum.Material.Basalt,
 		trunk = Color3.fromRGB(25, 15, 15),
@@ -219,6 +220,15 @@ Config.Zones = {
 		respawn = 11,
 	},
 }
+
+-- centros em fila para o norte: cada zona começa 10 studs (o portal) depois da anterior
+do
+	local south = -60
+	for _, zone in ipairs(Config.Zones) do
+		zone.center = Vector3.new(0, 0, south - zone.size.Z / 2)
+		south -= zone.size.Z + 10
+	end
+end
 
 ----------------------------------------------------------------------
 -- Criaturas, ovos e pets

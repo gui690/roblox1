@@ -756,10 +756,10 @@ function TreeService.Init(services)
 
 	local rng = Random.new(42)
 	for zoneIndex, zone in ipairs(Config.Zones) do
-		for gx = -1, 1 do
-			for gz = -1, 1 do
-				-- grade 3x3 proporcional ao tamanho da zona (88x100 -> ±25.5 x ±31)
-				local offset = Vector3.new(gx * zone.size.X * 0.29 + rng:NextNumber(-3, 3), 0.4, gz * zone.size.Z * 0.31 + rng:NextNumber(-3, 3))
+		-- grade 4x4 proporcional ao tamanho da zona
+		for gx = -1.5, 1.5 do
+			for gz = -1.5, 1.5 do
+				local offset = Vector3.new(gx * zone.size.X * 0.2 + rng:NextNumber(-3, 3), 0.4, gz * zone.size.Z * 0.2 + rng:NextNumber(-3, 3))
 				local tree = buildTree(zoneIndex, zone.center + offset, rng)
 				rollTreeFruit(tree)
 				-- vida balanceada pela Força (Config.ZoneTreeHP), se existir
