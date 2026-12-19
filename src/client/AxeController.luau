@@ -193,7 +193,85 @@ local function onCharacter(character)
 	character.ChildAdded:Connect(hookTool)
 end
 
+-- Botão "BALANÇO AUTOMÁTICO": com o machado na mão, bate sozinho na árvore mais próxima
+local auto = false
+local autoGui, autoBtn
+local function axeInHand()
+	local c = player.Character
+	local t = c and c:FindFirstChild("Machado")
+	return (t and t:IsA("Tool")) and t or nil
+end
+local function refreshAuto()
+	if not autoBtn then
+		return
+	end
+	autoBtn.Visible = axeInHand() ~= nil
+	autoBtn.BackgroundColor3 = auto and Color3.fromRGB(60, 200, 90) or Color3.fromRGB(225, 50, 50)
+	autoBtn.Title.Text = auto and "BALANÇO AUTOMÁTICO: LIGADO" or "BALANÇO AUTOMÁTICO"
+	autoBtn.Sub.Text = auto and "Clique para parar" or "Clique para começar"
+end
+local function buildAuto()
+	autoGui = Instance.new("ScreenGui")
+	autoGui.Name = "AutoSwing"
+	autoGui.ResetOnSpawn = false
+	autoGui.Parent = player:WaitForChild("PlayerGui")
+	autoBtn = Instance.new("TextButton")
+	autoBtn.Name = "Auto"
+	autoBtn.AnchorPoint = Vector2.new(0.5, 1)
+	autoBtn.Position = UDim2.new(0.5, 0, 1, -112)
+	autoBtn.Size = UDim2.fromOffset(300, 62)
+	autoBtn.Text = ""
+	autoBtn.Visible = false
+	autoBtn.Parent = autoGui
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 14)
+	corner.Parent = autoBtn
+	local st = Instance.new("UIStroke")
+	st.Thickness = 4
+	st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	st.Color = Color3.fromRGB(30, 15, 15)
+	st.Parent = autoBtn
+	for _, info in ipairs({ { "Title", 0.05, 0.55 }, { "Sub", 0.6, 0.34 } }) do
+		local l = Instance.new("TextLabel")
+		l.Name = info[1]
+		l.BackgroundTransparency = 1
+		l.Size = UDim2.new(1, -16, info[3], 0)
+		l.Position = UDim2.new(0, 8, info[2], 0)
+		l.Font = Enum.Font.FredokaOne
+		l.TextScaled = true
+		l.TextColor3 = Color3.new(1, 1, 1)
+		l.Parent = autoBtn
+		local ls = Instance.new("UIStroke")
+		ls.Thickness = 2.5
+		ls.Parent = l
+	end
+	autoBtn.Activated:Connect(function()
+		auto = not auto
+		refreshAuto()
+	end)
+	task.spawn(function()
+		while autoGui.Parent do
+			task.wait(Config.ChopCooldown)
+			local tool = axeInHand()
+			if auto and tool and not holding and targetModel() then
+				swing(tool)
+			end
+		end
+	end)
+	refreshAuto()
+end
+
 function AxeController.Init()
+	buildAuto()
+	local function watchChar(c)
+		c.ChildAdded:Connect(refreshAuto)
+		c.ChildRemoved:Connect(refreshAuto)
+		refreshAuto()
+	end
+	if player.Character then
+		watchChar(player.Character)
+	end
+	player.CharacterAdded:Connect(watchChar)
 	if player.Character then
 		onCharacter(player.Character)
 	end

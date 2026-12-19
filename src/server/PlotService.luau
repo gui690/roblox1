@@ -1810,13 +1810,33 @@ local function addPenPet(plot, pet, cpsText)
 
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "FarmGui"
-	gui.Size = UDim2.fromOffset(70, 20)
-	gui.StudsOffsetWorldSpace = Vector3.new(0, model:GetExtentsSize().Y * 0.6 + 1.5, 0)
-	gui.MaxDistance = 80
+	gui.Size = UDim2.fromOffset(170, 58)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, model:GetExtentsSize().Y * 0.6 + 2, 0)
+	gui.MaxDistance = 90
 	gui.LightInfluence = 0
 	gui.Parent = root
-	local text = label(gui, "Cps", UDim2.fromScale(1, 1), UDim2.fromScale(0, 0), Color3.fromRGB(120, 255, 120), 2)
+	-- "+$X/s" (amarelo) / nome (cor da raridade) / mutação
+	local text = label(gui, "Cps", UDim2.fromScale(1, 0.42), UDim2.fromScale(0, 0), Color3.fromRGB(255, 225, 60), 3)
 	text.Text = cpsText
+	local rar = Config.Rarities[def.rarity]
+	local nameL = label(gui, "PetName", UDim2.fromScale(1, 0.32), UDim2.fromScale(0, 0.42), rar and rar.color or Color3.new(1, 1, 1), 2.5)
+	nameL.Text = def.name or ""
+	local mutText = {}
+	local cm = pet.m and Config.ColorMutationByKey[pet.m]
+	local sm = type(pet.s) == "string" and Config.SizeMutationByKey[pet.s]
+	if pet.golden and not cm then
+		cm = Config.ColorMutationByKey.dourado
+	end
+	if sm then
+		table.insert(mutText, ("%s +%d%%"):format(sm.name, math.floor((sm.mult - 1) * 100)))
+	end
+	if cm then
+		table.insert(mutText, cm.name)
+	end
+	if #mutText > 0 then
+		local mutL = label(gui, "Mutation", UDim2.fromScale(1, 0.26), UDim2.fromScale(0, 0.74), cm and cm.color or Color3.fromRGB(255, 150, 60), 2)
+		mutL.Text = table.concat(mutText, " • ")
+	end
 
 	game:GetService("CollectionService"):AddTag(model, "PenPet")
 	model.Parent = plot.petsFolder

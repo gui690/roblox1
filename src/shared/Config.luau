@@ -65,6 +65,23 @@ Config.Axes = {
 	{ name = "Machado de Lava", damage = 1000, price = 40000000, color = Color3.fromRGB(255, 90, 20), neon = true },
 	{ name = "Machado de Cristal", damage = 4000, price = 600000000, color = Color3.fromRGB(200, 120, 255), neon = true },
 	{ name = "Machado Cósmico", damage = 16000, price = 10e9, color = Color3.fromRGB(40, 20, 90), neon = true },
+	{ name = "Machado Rúnico", damage = 64000, price = 1.5e11, color = Color3.fromRGB(90, 255, 80), neon = true },
+	{ name = "Machado Glacial", damage = 256000, price = 2.5e12, color = Color3.fromRGB(150, 235, 255), neon = true },
+	{ name = "Machado do Vazio", damage = 1e6, price = 4e13, color = Color3.fromRGB(170, 60, 255), neon = true },
+	{ name = "Machado Infernal", damage = 4e6, price = 6e14, color = Color3.fromRGB(255, 50, 10), neon = true },
+}
+-- Aura do personagem por machado (a partir do 3º): cor1, cor2, tamanho
+Config.Auras = {
+	[3] = { Color3.fromRGB(220, 225, 235), Color3.fromRGB(150, 160, 180), 5 },
+	[4] = { Color3.fromRGB(255, 215, 60), Color3.fromRGB(255, 150, 30), 5.5 },
+	[5] = { Color3.fromRGB(110, 235, 255), Color3.fromRGB(255, 255, 255), 6 },
+	[6] = { Color3.fromRGB(255, 110, 20), Color3.fromRGB(255, 40, 10), 6.5 },
+	[7] = { Color3.fromRGB(210, 130, 255), Color3.fromRGB(255, 160, 240), 7 },
+	[8] = { Color3.fromRGB(120, 255, 255), Color3.fromRGB(255, 80, 230), 7.5 },
+	[9] = { Color3.fromRGB(110, 255, 90), Color3.fromRGB(40, 160, 50), 8 },
+	[10] = { Color3.fromRGB(170, 240, 255), Color3.fromRGB(80, 160, 255), 8.5 },
+	[11] = { Color3.fromRGB(190, 80, 255), Color3.fromRGB(60, 10, 120), 9 },
+	[12] = { Color3.fromRGB(255, 90, 20), Color3.fromRGB(255, 220, 60), 10 },
 }
 
 ----------------------------------------------------------------------
@@ -552,7 +569,7 @@ for i, zone in ipairs(Config.Zones) do
 end
 
 -- Multiplicador de treino de cada machado (mesma ordem de Config.Axes)
-Config.AxeTrainMult = { 1, 1.5, 2, 3, 5, 8, 12, 20 }
+Config.AxeTrainMult = { 1, 1.5, 2, 3, 5, 8, 12, 20, 30, 45, 70, 100 }
 
 -- Força por golpe no tronco = nível.gain * AxeTrainMult * renasc. * (1 + poder dos pets)
 -- Golpear o tronco é GRÁTIS; os NÍVEIS do tronco (quanto de Força por golpe)

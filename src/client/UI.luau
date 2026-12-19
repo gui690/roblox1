@@ -2127,14 +2127,20 @@ local function createHud()
 	})
 
 	-- Botão da base + instrução (topo, ao centro)
-	local home = button({ Name = "Home", Text = "Base", Icon = "🏠", Color = ORANGE, Size = UDim2.fromOffset(138, 46), Position = UDim2.new(0.5, 0, 0, 6), AnchorPoint = Vector2.new(0.5, 0), Parent = gui })
+	local home = button({ Name = "Home", Text = "Base", Icon = "🏠", Color = ORANGE, Size = UDim2.fromOffset(150, 50), Position = UDim2.new(0.5, -80, 0, 6), AnchorPoint = Vector2.new(0.5, 0), Parent = gui })
 	home.MouseButton1Click:Connect(goHome)
 	refs.home = home
+	-- "Fazenda": abre o teleporte para as zonas (ao lado da Base)
+	local farm = button({ Name = "Farm", Text = "Fazenda", Icon = "🌳", Color = GREEN, Size = UDim2.fromOffset(150, 50), Position = UDim2.new(0.5, 80, 0, 6), AnchorPoint = Vector2.new(0.5, 0), Parent = gui })
+	farm.MouseButton1Click:Connect(function()
+		UI.Open("Teleport")
+	end)
+	refs.farm = farm
 
 	refs.banner = label({
 		Name = "Banner",
 		Size = UDim2.fromOffset(460, 26),
-		Position = UDim2.new(0.5, 0, 0, 52),
+		Position = UDim2.new(0.5, 0, 0, 62),
 		AnchorPoint = Vector2.new(0.5, 0),
 		Text = "",
 		StrokeThickness = 2.5,
@@ -2145,7 +2151,7 @@ local function createHud()
 	refs.subBanner = label({
 		Name = "SubBanner",
 		Size = UDim2.fromOffset(400, 17),
-		Position = UDim2.new(0.5, 0, 0, 80),
+		Position = UDim2.new(0.5, 0, 0, 90),
 		AnchorPoint = Vector2.new(0.5, 0),
 		Text = "",
 		TextColor3 = GOLD,
@@ -2167,8 +2173,8 @@ local function createHud()
 	-- Menu principal (esquerda)
 	local side = new("Frame", {
 		Name = "Side",
-		Size = UDim2.fromOffset(180, 236),
-		Position = UDim2.new(0, 18, 0, 64),
+		Size = UDim2.fromOffset(224, 240),
+		Position = UDim2.new(0, 16, 0, 64),
 		AnchorPoint = Vector2.new(0, 0),
 		BackgroundTransparency = 1,
 		Parent = gui,
@@ -2196,15 +2202,21 @@ local function createHud()
 	local defs = {
 		{ "Shop", "Loja", "🛒", GREEN, -2 },
 		{ "Index", "Índice", "📖", BLUE, 1.5 },
-		{ "Teleport", "Teleporte", "🌀", TELEPORT_COLOR, 1 },
+		{ "Gift", "Presente", "🎁", PINK, -1 },
 	}
 	for i, def in ipairs(defs) do
-		local b = button({ Name = def[1], Text = def[2], Icon = def[3], Color = def[4], Size = UDim2.fromOffset(168, 52), Rotation = def[5], Radius = 14, LayoutOrder = i, Parent = side })
+		local b = button({ Name = def[1], Text = def[2], Icon = def[3], Color = def[4], Size = UDim2.fromOffset(212, 68), Rotation = def[5], Radius = 16, BorderThickness = 4, LayoutOrder = i, Parent = side })
 		b.MouseButton1Click:Connect(function()
-			UI.Open(def[1])
+			if def[1] == "Gift" then
+				action("ClaimGift")
+			else
+				UI.Open(def[1])
+			end
 		end)
 		refs["side" .. def[1]] = b
 	end
+	-- contagem do presente, pequena, no canto do botão
+	refs.giftCaption = label({ Name = "Caption", Size = UDim2.fromOffset(110, 24), Position = UDim2.new(1, -4, 1, 6), AnchorPoint = Vector2.new(1, 1), Text = "...", StrokeThickness = 3, ZIndex = 5, Parent = refs.sideGift })
 
 	-- Presente e renascer (direita): botões quadrados com legenda embaixo
 	local right = new("Frame", {
@@ -2224,9 +2236,6 @@ local function createHud()
 		local cap = label({ Name = "Caption", Size = UDim2.new(1, 0, 0, 26), Position = UDim2.fromOffset(0, 80), Text = caption, StrokeThickness = 3, Parent = holder })
 		return b, cap
 	end
-	refs.sideGift, refs.giftCaption = squareButton("Gift", "🎁", "...", PINK, 1, function()
-		action("ClaimGift")
-	end)
 	refs.sideRebirth = squareButton("Rebirth", "♻️", "Renascer", PURPLE, 2, function()
 		UI.Open("Rebirth")
 	end)
@@ -3063,6 +3072,9 @@ local function refreshBanner()
 	refs.subBanner.Text = sub or ""
 	refs.subBanner.Visible = sub ~= nil and not chased
 	refs.home.Visible = not chased
+	if refs.farm then
+		refs.farm.Visible = not chased
+	end
 end
 
 function UI.Update(newData)

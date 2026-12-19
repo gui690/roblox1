@@ -9,7 +9,9 @@ local UserInputService = game:GetService("UserInputService")
 local player = Players.LocalPlayer
 local Hotbar = {}
 
-local SLOT = 74
+local SLOT = 84
+local MAX_SLOTS = 5 -- só 5 espaços; o resto fica na mochila (botão 🎒)
+Hotbar.OnBag = nil -- função chamada pelo botão 🎒 (Main liga no painel de ovos/pets)
 local KEYS = {
 	[Enum.KeyCode.One] = 1, [Enum.KeyCode.Two] = 2, [Enum.KeyCode.Three] = 3,
 	[Enum.KeyCode.Four] = 4, [Enum.KeyCode.Five] = 5, [Enum.KeyCode.Six] = 6,
@@ -22,6 +24,7 @@ local slots = {} -- tool -> { frame, order }
 local ordered = {}
 local nextOrder = 0
 local pending = false
+local bagButton
 
 local function humanoid()
 	local c = player.Character
@@ -76,7 +79,7 @@ local function makeSlot(tool)
 	local frame = Instance.new("TextButton")
 	frame.Name = "Slot"
 	frame.Size = UDim2.fromOffset(SLOT, SLOT)
-	frame.BackgroundColor3 = Color3.fromRGB(35, 38, 58)
+	frame.BackgroundColor3 = Color3.fromRGB(45, 50, 78)
 	frame.BackgroundTransparency = 0.15
 	frame.AutoButtonColor = true
 	frame.Text = ""
@@ -147,7 +150,8 @@ local function refresh()
 	for _, container in ipairs({ player:FindFirstChildOfClass("Backpack"), player.Character }) do
 		if container then
 			for _, t in ipairs(container:GetChildren()) do
-				if t:IsA("Tool") then
+				-- pets ficam no painel Pets (só aparecem aqui quando estão na mão)
+				if t:IsA("Tool") and (not t:GetAttribute("PetUid") or container == player.Character) then
 					present[t] = true
 				end
 			end
@@ -174,17 +178,23 @@ local function refresh()
 	table.sort(ordered, function(a, b)
 		return slots[a].order < slots[b].order
 	end)
+	local hidden = math.max(0, #ordered - MAX_SLOTS)
 	for i, tool in ipairs(ordered) do
 		local s = slots[tool]
+		s.frame.Visible = i <= MAX_SLOTS
 		s.frame.LayoutOrder = i
 		s.frame.Key.Text = i <= 10 and tostring(i % 10) or ""
 		local held = tool.Parent == player.Character
 		local stroke = s.frame.Stroke
-		stroke.Color = held and Color3.fromRGB(255, 220, 80) or Color3.fromRGB(90, 95, 130)
-		stroke.Thickness = held and 3.5 or 2
+		stroke.Color = held and Color3.fromRGB(255, 220, 80) or Color3.fromRGB(20, 20, 30)
+		stroke.Thickness = held and 4 or 3
 	end
-	bar.Visible = #ordered > 0
-	local w = math.min(#ordered, 10) * (SLOT + 6) + 10
+	if bagButton then
+		bagButton.LayoutOrder = 999
+		bagButton.Count.Text = hidden > 0 and ("+" .. hidden) or ""
+	end
+	bar.Visible = true
+	local w = (math.min(#ordered, MAX_SLOTS) + 1) * (SLOT + 6) + 10
 	bar.Size = UDim2.fromOffset(math.max(w, SLOT + 16), SLOT + 14)
 end
 
@@ -245,6 +255,41 @@ function Hotbar.Init()
 	pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 5), UDim.new(0, 5)
 	pad.Parent = bar
 
+	-- botão da mochila (abre ovos/pets)
+	bagButton = Instance.new("TextButton")
+	bagButton.Name = "Bag"
+	bagButton.Size = UDim2.fromOffset(SLOT, SLOT)
+	bagButton.BackgroundColor3 = Color3.fromRGB(200, 130, 60)
+	bagButton.Font = Enum.Font.FredokaOne
+	bagButton.TextScaled = true
+	bagButton.Text = "🎒"
+	bagButton.Parent = bar
+	Instance.new("UICorner").Parent = bagButton
+	local bs = Instance.new("UIStroke")
+	bs.Thickness = 3
+	bs.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	bs.Color = Color3.fromRGB(40, 25, 15)
+	bs.Parent = bagButton
+	local cnt = Instance.new("TextLabel")
+	cnt.Name = "Count"
+	cnt.Size = UDim2.new(1, -6, 0, 22)
+	cnt.Position = UDim2.new(0, 3, 1, -24)
+	cnt.BackgroundTransparency = 1
+	cnt.Font = Enum.Font.FredokaOne
+	cnt.TextScaled = true
+	cnt.TextColor3 = Color3.new(1, 1, 1)
+	cnt.TextXAlignment = Enum.TextXAlignment.Right
+	cnt.Text = ""
+	cnt.Parent = bagButton
+	local cs = Instance.new("UIStroke")
+	cs.Thickness = 2
+	cs.Parent = cnt
+	bagButton.Activated:Connect(function()
+		if Hotbar.OnBag then
+			Hotbar.OnBag()
+		end
+	end)
+
 	watch(player:FindFirstChildOfClass("Backpack") or player:WaitForChild("Backpack", 10))
 	player.ChildAdded:Connect(function(c)
 		if c:IsA("Backpack") then
@@ -264,7 +309,7 @@ function Hotbar.Init()
 			return
 		end
 		local n = KEYS[input.KeyCode]
-		local tool = n and ordered[n]
+		local tool = n and n <= MAX_SLOTS and ordered[n]
 		if tool and slots[tool] then
 			local h = humanoid()
 			if h then

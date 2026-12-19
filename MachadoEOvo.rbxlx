@@ -134570,6 +134570,23 @@ Config.Axes = {
 	{ name = "Machado de Lava", damage = 1000, price = 40000000, color = Color3.fromRGB(255, 90, 20), neon = true },
 	{ name = "Machado de Cristal", damage = 4000, price = 600000000, color = Color3.fromRGB(200, 120, 255), neon = true },
 	{ name = "Machado Cósmico", damage = 16000, price = 10e9, color = Color3.fromRGB(40, 20, 90), neon = true },
+	{ name = "Machado Rúnico", damage = 64000, price = 1.5e11, color = Color3.fromRGB(90, 255, 80), neon = true },
+	{ name = "Machado Glacial", damage = 256000, price = 2.5e12, color = Color3.fromRGB(150, 235, 255), neon = true },
+	{ name = "Machado do Vazio", damage = 1e6, price = 4e13, color = Color3.fromRGB(170, 60, 255), neon = true },
+	{ name = "Machado Infernal", damage = 4e6, price = 6e14, color = Color3.fromRGB(255, 50, 10), neon = true },
+}
+-- Aura do personagem por machado (a partir do 3º): cor1, cor2, tamanho
+Config.Auras = {
+	[3] = { Color3.fromRGB(220, 225, 235), Color3.fromRGB(150, 160, 180), 5 },
+	[4] = { Color3.fromRGB(255, 215, 60), Color3.fromRGB(255, 150, 30), 5.5 },
+	[5] = { Color3.fromRGB(110, 235, 255), Color3.fromRGB(255, 255, 255), 6 },
+	[6] = { Color3.fromRGB(255, 110, 20), Color3.fromRGB(255, 40, 10), 6.5 },
+	[7] = { Color3.fromRGB(210, 130, 255), Color3.fromRGB(255, 160, 240), 7 },
+	[8] = { Color3.fromRGB(120, 255, 255), Color3.fromRGB(255, 80, 230), 7.5 },
+	[9] = { Color3.fromRGB(110, 255, 90), Color3.fromRGB(40, 160, 50), 8 },
+	[10] = { Color3.fromRGB(170, 240, 255), Color3.fromRGB(80, 160, 255), 8.5 },
+	[11] = { Color3.fromRGB(190, 80, 255), Color3.fromRGB(60, 10, 120), 9 },
+	[12] = { Color3.fromRGB(255, 90, 20), Color3.fromRGB(255, 220, 60), 10 },
 }
 
 ----------------------------------------------------------------------
@@ -135057,7 +135074,7 @@ for i, zone in ipairs(Config.Zones) do
 end
 
 -- Multiplicador de treino de cada machado (mesma ordem de Config.Axes)
-Config.AxeTrainMult = { 1, 1.5, 2, 3, 5, 8, 12, 20 }
+Config.AxeTrainMult = { 1, 1.5, 2, 3, 5, 8, 12, 20, 30, 45, 70, 100 }
 
 -- Força por golpe no tronco = nível.gain * AxeTrainMult * renasc. * (1 + poder dos pets)
 -- Golpear o tronco é GRÁTIS; os NÍVEIS do tronco (quanto de Força por golpe)
@@ -139579,6 +139596,7 @@ local function updateLeaderstats(player, data)
 	stats["💰 Moedas"].Value = Format.Short(data.Coins)
 	stats["🐾 Pets"].Value = #data.Pets
 	stats["♻️ Renasc."].Value = data.Rebirths
+	player:SetAttribute("AxeLevel", data.Axe or 1) -- aura (Aura.luau no cliente)
 	local strength = stats:FindFirstChild("💪 Força")
 	if strength then
 		strength.Value = Format.Short(data.Strength or 0)
@@ -139999,6 +140017,25 @@ local function givePet(player, data, key, eggIndex, level)
 	data.TotalHatched += 1
 	-- o pet novo vai para a mochila; o jogador leva e solta no cercado
 	Remotes.Hatched:FireClient(player, key, isNew, eggIndex, level, m, sz)
+	-- aviso para o servidor inteiro: criatura Lendária+ ou mutação rara
+	do
+		local def = Config.Pets[key]
+		local rank = def and def.rarityIndex or 1
+		local cm = m and Config.ColorMutationByKey[m]
+		local smut = sz and Config.SizeMutationByKey[sz]
+		local rare = rank >= 5 or (cm and cm.key ~= "dourado") or (smut and (smut.mult or 1) >= 5)
+		if def and rare then
+			local tag = ""
+			if smut then
+				tag ..= smut.name .. " "
+			end
+			if cm then
+				tag ..= cm.name .. " "
+			end
+			local color = (Config.Rarities[def.rarity] and Config.Rarities[def.rarity].color) or Color3.new(1, 1, 1)
+			Remotes.Notify:FireAllClients(("🎉 %s chocou %s%s (%s)!"):format(player.DisplayName, tag, def.name, def.rarity), color)
+		end
+	end
 	local def = Config.Pets[key]
 	local pet = { k = key, m = m, s = sz }
 	local colorMut = Config.ColorMutationByKey[m]
@@ -142665,6 +142702,32 @@ local function buildZones(map)
 	if northMost then
 		corridorEnd(zonesFolder, northMost, rng)
 	end
+	-- neve caindo nas zonas geladas (material Snow/Ice ou tema de gelo)
+	for i, zone in ipairs(Config.Zones) do
+		if zone.groundMaterial == Enum.Material.Snow or zone.name == "Recife Glacial" then
+			local sky = Instance.new("Part")
+			sky.Name = "SnowSky"
+			sky.Anchored, sky.CanCollide, sky.CanQuery, sky.CanTouch = true, false, false, false
+			sky.Transparency = 1
+			sky.Size = Vector3.new(zone.size.X, 1, zone.size.Z)
+			sky.CFrame = CFrame.new(zone.center + Vector3.new(0, 60, 0))
+			sky.Parent = zonesFolder
+			local e = Instance.new("ParticleEmitter")
+			e.Name = "Snow"
+			e.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+			e.Color = ColorSequence.new(Color3.new(1, 1, 1))
+			e.LightEmission = 0.4
+			e.Size = NumberSequence.new(0.35)
+			e.Lifetime = NumberRange.new(10, 14)
+			e.Rate = 60
+			e.Speed = NumberRange.new(4, 6)
+			e.EmissionDirection = Enum.NormalId.Bottom
+			e.SpreadAngle = Vector2.new(15, 15)
+			e.Acceleration = Vector3.new(1.5, 0, 0)
+			e.RotSpeed = NumberRange.new(-60, 60)
+			e.Parent = sky
+		end
+	end
 end
 
 ----------------------------------------------------------------------
@@ -144574,13 +144637,33 @@ local function addPenPet(plot, pet, cpsText)
 
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "FarmGui"
-	gui.Size = UDim2.fromOffset(70, 20)
-	gui.StudsOffsetWorldSpace = Vector3.new(0, model:GetExtentsSize().Y * 0.6 + 1.5, 0)
-	gui.MaxDistance = 80
+	gui.Size = UDim2.fromOffset(170, 58)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, model:GetExtentsSize().Y * 0.6 + 2, 0)
+	gui.MaxDistance = 90
 	gui.LightInfluence = 0
 	gui.Parent = root
-	local text = label(gui, "Cps", UDim2.fromScale(1, 1), UDim2.fromScale(0, 0), Color3.fromRGB(120, 255, 120), 2)
+	-- "+$X/s" (amarelo) / nome (cor da raridade) / mutação
+	local text = label(gui, "Cps", UDim2.fromScale(1, 0.42), UDim2.fromScale(0, 0), Color3.fromRGB(255, 225, 60), 3)
 	text.Text = cpsText
+	local rar = Config.Rarities[def.rarity]
+	local nameL = label(gui, "PetName", UDim2.fromScale(1, 0.32), UDim2.fromScale(0, 0.42), rar and rar.color or Color3.new(1, 1, 1), 2.5)
+	nameL.Text = def.name or ""
+	local mutText = {}
+	local cm = pet.m and Config.ColorMutationByKey[pet.m]
+	local sm = type(pet.s) == "string" and Config.SizeMutationByKey[pet.s]
+	if pet.golden and not cm then
+		cm = Config.ColorMutationByKey.dourado
+	end
+	if sm then
+		table.insert(mutText, ("%s +%d%%"):format(sm.name, math.floor((sm.mult - 1) * 100)))
+	end
+	if cm then
+		table.insert(mutText, cm.name)
+	end
+	if #mutText > 0 then
+		local mutL = label(gui, "Mutation", UDim2.fromScale(1, 0.26), UDim2.fromScale(0, 0.74), cm and cm.color or Color3.fromRGB(255, 150, 60), 2)
+		mutL.Text = table.concat(mutText, " • ")
+	end
 
 	game:GetService("CollectionService"):AddTag(model, "PenPet")
 	model.Parent = plot.petsFolder
@@ -146749,6 +146832,142 @@ return AnimationController
         </Item>
         <Item class="ModuleScript" referent="1443">
           <Properties>
+            <string name="Name">Aura</string>
+            <string name="Source"><![CDATA[--!nocheck
+-- Aura animada em volta do personagem, uma "base" só para todos os níveis:
+-- redemoinho de partículas + 2 faixas (Beams) em espiral girando. Só a cor e o tamanho
+-- mudam com o machado (Config.Auras[nível], atributo AxeLevel do jogador). Aparece sempre,
+-- não só na hora do golpe.
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+
+local Aura = {}
+local active = {} -- [player] = { folder, spin = {attachments}, size }
+
+local function clear(player)
+	local a = active[player]
+	if a then
+		for _, inst in ipairs(a.items) do
+			inst:Destroy()
+		end
+		active[player] = nil
+	end
+end
+
+local function apply(player)
+	clear(player)
+	local def = Config.Auras and Config.Auras[player:GetAttribute("AxeLevel") or 1]
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not def or not root then
+		return
+	end
+	local c1, c2, size = def[1], def[2], def[3]
+	local items = {}
+	local center = Instance.new("Attachment")
+	center.Name = "AuraCenter"
+	center.Position = Vector3.new(0, -2.6, 0)
+	center.Parent = root
+	table.insert(items, center)
+	-- redemoinho subindo
+	local swirl = Instance.new("ParticleEmitter")
+	swirl.Name = "AuraSwirl"
+	swirl.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	swirl.Color = ColorSequence.new(c1, c2)
+	swirl.LightEmission = 0.9
+	swirl.LightInfluence = 0
+	swirl.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(0.5, 0.35), NumberSequenceKeypoint.new(1, 0) })
+	swirl.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) })
+	swirl.Lifetime = NumberRange.new(1, 1.4)
+	swirl.Rate = 14 + size * 2
+	swirl.Speed = NumberRange.new(4, 6)
+	swirl.SpreadAngle = Vector2.new(12, 12)
+	swirl.EmissionDirection = Enum.NormalId.Top
+	swirl.Shape = Enum.ParticleEmitterShape.Cylinder
+	swirl.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
+	swirl.RotSpeed = NumberRange.new(-180, 180)
+	swirl.LockedToPart = true
+	swirl.Parent = center
+	-- o emissor em cilindro usa o tamanho de uma peça: usa um Attachment com uma peça invisível
+	local ring = Instance.new("Part")
+	ring.Name = "AuraRing"
+	ring.Shape = Enum.PartType.Cylinder
+	ring.Size = Vector3.new(0.2, size * 0.55, size * 0.55)
+	ring.Transparency = 1
+	ring.CanCollide, ring.CanQuery, ring.CanTouch, ring.Massless = false, false, false, true
+	ring.CFrame = root.CFrame * CFrame.new(0, -2.6, 0) * CFrame.Angles(0, 0, math.rad(90))
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0, weld.Part1, weld.Parent = root, ring, ring
+	ring.Parent = character
+	swirl.Parent = ring
+	swirl.EmissionDirection = Enum.NormalId.Right -- eixo do cilindro aponta para cima
+	table.insert(items, ring)
+	-- 2 faixas em espiral (giram no RenderStepped)
+	local spins = {}
+	for k = 0, 1 do
+		local a0 = Instance.new("Attachment")
+		local a1 = Instance.new("Attachment")
+		a0.Parent, a1.Parent = root, root
+		local beam = Instance.new("Beam")
+		beam.Attachment0, beam.Attachment1 = a0, a1
+		beam.Color = ColorSequence.new(c1, c2)
+		beam.LightEmission = 1
+		beam.LightInfluence = 0
+		beam.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.9), NumberSequenceKeypoint.new(0.5, 0.35), NumberSequenceKeypoint.new(1, 0.9) })
+		beam.Width0, beam.Width1 = 0.5, 0.15
+		beam.FaceCamera = true
+		beam.Segments = 16
+		beam.CurveSize0, beam.CurveSize1 = size * 0.45, -size * 0.45
+		beam.Parent = root
+		table.insert(items, a0)
+		table.insert(items, a1)
+		table.insert(items, beam)
+		table.insert(spins, { a0 = a0, a1 = a1, phase = k * math.pi })
+	end
+	active[player] = { items = items, spins = spins, size = size }
+end
+
+local function watch(player)
+	player:GetAttributeChangedSignal("AxeLevel"):Connect(function()
+		apply(player)
+	end)
+	player.CharacterAdded:Connect(function(c)
+		c:WaitForChild("HumanoidRootPart", 10)
+		apply(player)
+	end)
+	if player.Character then
+		task.defer(apply, player)
+	end
+end
+
+function Aura.Init()
+	for _, p in ipairs(Players:GetPlayers()) do
+		watch(p)
+	end
+	Players.PlayerAdded:Connect(watch)
+	Players.PlayerRemoving:Connect(clear)
+	local t = 0
+	RunService.RenderStepped:Connect(function(dt)
+		t += dt
+		for _, a in pairs(active) do
+			local r = a.size * 0.32
+			for _, s in ipairs(a.spins) do
+				local ang = t * 3 + s.phase
+				s.a0.Position = Vector3.new(math.cos(ang) * r, -2.6, math.sin(ang) * r)
+				s.a1.Position = Vector3.new(math.cos(ang + math.pi) * r * 0.6, 2.4, math.sin(ang + math.pi) * r * 0.6)
+			end
+		end
+	end)
+end
+
+return Aura
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="1444">
+          <Properties>
             <string name="Name">AxeController</string>
             <string name="Source"><![CDATA[--!nocheck
 -- Controla o machado: clique (ou segure) para cortar a árvore / tronco de treino mirado ou o mais próximo.
@@ -146945,7 +147164,85 @@ local function onCharacter(character)
 	character.ChildAdded:Connect(hookTool)
 end
 
+-- Botão "BALANÇO AUTOMÁTICO": com o machado na mão, bate sozinho na árvore mais próxima
+local auto = false
+local autoGui, autoBtn
+local function axeInHand()
+	local c = player.Character
+	local t = c and c:FindFirstChild("Machado")
+	return (t and t:IsA("Tool")) and t or nil
+end
+local function refreshAuto()
+	if not autoBtn then
+		return
+	end
+	autoBtn.Visible = axeInHand() ~= nil
+	autoBtn.BackgroundColor3 = auto and Color3.fromRGB(60, 200, 90) or Color3.fromRGB(225, 50, 50)
+	autoBtn.Title.Text = auto and "BALANÇO AUTOMÁTICO: LIGADO" or "BALANÇO AUTOMÁTICO"
+	autoBtn.Sub.Text = auto and "Clique para parar" or "Clique para começar"
+end
+local function buildAuto()
+	autoGui = Instance.new("ScreenGui")
+	autoGui.Name = "AutoSwing"
+	autoGui.ResetOnSpawn = false
+	autoGui.Parent = player:WaitForChild("PlayerGui")
+	autoBtn = Instance.new("TextButton")
+	autoBtn.Name = "Auto"
+	autoBtn.AnchorPoint = Vector2.new(0.5, 1)
+	autoBtn.Position = UDim2.new(0.5, 0, 1, -112)
+	autoBtn.Size = UDim2.fromOffset(300, 62)
+	autoBtn.Text = ""
+	autoBtn.Visible = false
+	autoBtn.Parent = autoGui
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 14)
+	corner.Parent = autoBtn
+	local st = Instance.new("UIStroke")
+	st.Thickness = 4
+	st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	st.Color = Color3.fromRGB(30, 15, 15)
+	st.Parent = autoBtn
+	for _, info in ipairs({ { "Title", 0.05, 0.55 }, { "Sub", 0.6, 0.34 } }) do
+		local l = Instance.new("TextLabel")
+		l.Name = info[1]
+		l.BackgroundTransparency = 1
+		l.Size = UDim2.new(1, -16, info[3], 0)
+		l.Position = UDim2.new(0, 8, info[2], 0)
+		l.Font = Enum.Font.FredokaOne
+		l.TextScaled = true
+		l.TextColor3 = Color3.new(1, 1, 1)
+		l.Parent = autoBtn
+		local ls = Instance.new("UIStroke")
+		ls.Thickness = 2.5
+		ls.Parent = l
+	end
+	autoBtn.Activated:Connect(function()
+		auto = not auto
+		refreshAuto()
+	end)
+	task.spawn(function()
+		while autoGui.Parent do
+			task.wait(Config.ChopCooldown)
+			local tool = axeInHand()
+			if auto and tool and not holding and targetModel() then
+				swing(tool)
+			end
+		end
+	end)
+	refreshAuto()
+end
+
 function AxeController.Init()
+	buildAuto()
+	local function watchChar(c)
+		c.ChildAdded:Connect(refreshAuto)
+		c.ChildRemoved:Connect(refreshAuto)
+		refreshAuto()
+	end
+	if player.Character then
+		watchChar(player.Character)
+	end
+	player.CharacterAdded:Connect(watchChar)
 	if player.Character then
 		onCharacter(player.Character)
 	end
@@ -146956,7 +147253,7 @@ return AxeController
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1444">
+        <Item class="ModuleScript" referent="1445">
           <Properties>
             <string name="Name">BossClient</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -147165,7 +147462,7 @@ return BossClient
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1445">
+        <Item class="ModuleScript" referent="1446">
           <Properties>
             <string name="Name">Effects</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -147598,7 +147895,7 @@ return Effects
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1446">
+        <Item class="ModuleScript" referent="1447">
           <Properties>
             <string name="Name">EggPlacer</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -147724,7 +148021,7 @@ return EggPlacer
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1447">
+        <Item class="ModuleScript" referent="1448">
           <Properties>
             <string name="Name">Hotbar</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -147738,7 +148035,9 @@ local UserInputService = game:GetService("UserInputService")
 local player = Players.LocalPlayer
 local Hotbar = {}
 
-local SLOT = 74
+local SLOT = 84
+local MAX_SLOTS = 5 -- só 5 espaços; o resto fica na mochila (botão 🎒)
+Hotbar.OnBag = nil -- função chamada pelo botão 🎒 (Main liga no painel de ovos/pets)
 local KEYS = {
 	[Enum.KeyCode.One] = 1, [Enum.KeyCode.Two] = 2, [Enum.KeyCode.Three] = 3,
 	[Enum.KeyCode.Four] = 4, [Enum.KeyCode.Five] = 5, [Enum.KeyCode.Six] = 6,
@@ -147751,6 +148050,7 @@ local slots = {} -- tool -> { frame, order }
 local ordered = {}
 local nextOrder = 0
 local pending = false
+local bagButton
 
 local function humanoid()
 	local c = player.Character
@@ -147805,7 +148105,7 @@ local function makeSlot(tool)
 	local frame = Instance.new("TextButton")
 	frame.Name = "Slot"
 	frame.Size = UDim2.fromOffset(SLOT, SLOT)
-	frame.BackgroundColor3 = Color3.fromRGB(35, 38, 58)
+	frame.BackgroundColor3 = Color3.fromRGB(45, 50, 78)
 	frame.BackgroundTransparency = 0.15
 	frame.AutoButtonColor = true
 	frame.Text = ""
@@ -147876,7 +148176,8 @@ local function refresh()
 	for _, container in ipairs({ player:FindFirstChildOfClass("Backpack"), player.Character }) do
 		if container then
 			for _, t in ipairs(container:GetChildren()) do
-				if t:IsA("Tool") then
+				-- pets ficam no painel Pets (só aparecem aqui quando estão na mão)
+				if t:IsA("Tool") and (not t:GetAttribute("PetUid") or container == player.Character) then
 					present[t] = true
 				end
 			end
@@ -147903,17 +148204,23 @@ local function refresh()
 	table.sort(ordered, function(a, b)
 		return slots[a].order < slots[b].order
 	end)
+	local hidden = math.max(0, #ordered - MAX_SLOTS)
 	for i, tool in ipairs(ordered) do
 		local s = slots[tool]
+		s.frame.Visible = i <= MAX_SLOTS
 		s.frame.LayoutOrder = i
 		s.frame.Key.Text = i <= 10 and tostring(i % 10) or ""
 		local held = tool.Parent == player.Character
 		local stroke = s.frame.Stroke
-		stroke.Color = held and Color3.fromRGB(255, 220, 80) or Color3.fromRGB(90, 95, 130)
-		stroke.Thickness = held and 3.5 or 2
+		stroke.Color = held and Color3.fromRGB(255, 220, 80) or Color3.fromRGB(20, 20, 30)
+		stroke.Thickness = held and 4 or 3
 	end
-	bar.Visible = #ordered > 0
-	local w = math.min(#ordered, 10) * (SLOT + 6) + 10
+	if bagButton then
+		bagButton.LayoutOrder = 999
+		bagButton.Count.Text = hidden > 0 and ("+" .. hidden) or ""
+	end
+	bar.Visible = true
+	local w = (math.min(#ordered, MAX_SLOTS) + 1) * (SLOT + 6) + 10
 	bar.Size = UDim2.fromOffset(math.max(w, SLOT + 16), SLOT + 14)
 end
 
@@ -147974,6 +148281,41 @@ function Hotbar.Init()
 	pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 5), UDim.new(0, 5)
 	pad.Parent = bar
 
+	-- botão da mochila (abre ovos/pets)
+	bagButton = Instance.new("TextButton")
+	bagButton.Name = "Bag"
+	bagButton.Size = UDim2.fromOffset(SLOT, SLOT)
+	bagButton.BackgroundColor3 = Color3.fromRGB(200, 130, 60)
+	bagButton.Font = Enum.Font.FredokaOne
+	bagButton.TextScaled = true
+	bagButton.Text = "🎒"
+	bagButton.Parent = bar
+	Instance.new("UICorner").Parent = bagButton
+	local bs = Instance.new("UIStroke")
+	bs.Thickness = 3
+	bs.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	bs.Color = Color3.fromRGB(40, 25, 15)
+	bs.Parent = bagButton
+	local cnt = Instance.new("TextLabel")
+	cnt.Name = "Count"
+	cnt.Size = UDim2.new(1, -6, 0, 22)
+	cnt.Position = UDim2.new(0, 3, 1, -24)
+	cnt.BackgroundTransparency = 1
+	cnt.Font = Enum.Font.FredokaOne
+	cnt.TextScaled = true
+	cnt.TextColor3 = Color3.new(1, 1, 1)
+	cnt.TextXAlignment = Enum.TextXAlignment.Right
+	cnt.Text = ""
+	cnt.Parent = bagButton
+	local cs = Instance.new("UIStroke")
+	cs.Thickness = 2
+	cs.Parent = cnt
+	bagButton.Activated:Connect(function()
+		if Hotbar.OnBag then
+			Hotbar.OnBag()
+		end
+	end)
+
 	watch(player:FindFirstChildOfClass("Backpack") or player:WaitForChild("Backpack", 10))
 	player.ChildAdded:Connect(function(c)
 		if c:IsA("Backpack") then
@@ -147993,7 +148335,7 @@ function Hotbar.Init()
 			return
 		end
 		local n = KEYS[input.KeyCode]
-		local tool = n and ordered[n]
+		local tool = n and n <= MAX_SLOTS and ordered[n]
 		if tool and slots[tool] then
 			local h = humanoid()
 			if h then
@@ -148011,7 +148353,7 @@ return Hotbar
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1448">
+        <Item class="ModuleScript" referent="1449">
           <Properties>
             <string name="Name">Jumpscare</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -148485,7 +148827,7 @@ return Jumpscare
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="1449">
+        <Item class="LocalScript" referent="1450">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -148508,6 +148850,7 @@ local EggPlacer = require(Client.EggPlacer)
 local PetAnimator = require(Client.PetAnimator)
 local AdminPanel = require(Client.AdminPanel)
 local Hotbar = require(Client.Hotbar)
+local Aura = require(Client.Aura)
 
 UI.Init()
 AnimationController.Init()
@@ -148516,7 +148859,11 @@ AxeController.Init()
 EggPlacer.Init()
 PetAnimator.Init()
 AdminPanel.Init()
+Hotbar.OnBag = function()
+	UI.Open("Eggs")
+end
 Hotbar.Init()
+Aura.Init()
 BossClient.Init()
 Jumpscare.Init()
 
@@ -148552,7 +148899,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1450">
+        <Item class="ModuleScript" referent="1451">
           <Properties>
             <string name="Name">PetAnimator</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -148755,7 +149102,7 @@ return PetAnimator
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1451">
+        <Item class="ModuleScript" referent="1452">
           <Properties>
             <string name="Name">PetFollow</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -148967,7 +149314,7 @@ return PetFollow
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1452">
+        <Item class="ModuleScript" referent="1453">
           <Properties>
             <string name="Name">TreeFx</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -149539,7 +149886,7 @@ return TreeFx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1453">
+        <Item class="ModuleScript" referent="1454">
           <Properties>
             <string name="Name">UI</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -151671,14 +152018,20 @@ local function createHud()
 	})
 
 	-- Botão da base + instrução (topo, ao centro)
-	local home = button({ Name = "Home", Text = "Base", Icon = "🏠", Color = ORANGE, Size = UDim2.fromOffset(138, 46), Position = UDim2.new(0.5, 0, 0, 6), AnchorPoint = Vector2.new(0.5, 0), Parent = gui })
+	local home = button({ Name = "Home", Text = "Base", Icon = "🏠", Color = ORANGE, Size = UDim2.fromOffset(150, 50), Position = UDim2.new(0.5, -80, 0, 6), AnchorPoint = Vector2.new(0.5, 0), Parent = gui })
 	home.MouseButton1Click:Connect(goHome)
 	refs.home = home
+	-- "Fazenda": abre o teleporte para as zonas (ao lado da Base)
+	local farm = button({ Name = "Farm", Text = "Fazenda", Icon = "🌳", Color = GREEN, Size = UDim2.fromOffset(150, 50), Position = UDim2.new(0.5, 80, 0, 6), AnchorPoint = Vector2.new(0.5, 0), Parent = gui })
+	farm.MouseButton1Click:Connect(function()
+		UI.Open("Teleport")
+	end)
+	refs.farm = farm
 
 	refs.banner = label({
 		Name = "Banner",
 		Size = UDim2.fromOffset(460, 26),
-		Position = UDim2.new(0.5, 0, 0, 52),
+		Position = UDim2.new(0.5, 0, 0, 62),
 		AnchorPoint = Vector2.new(0.5, 0),
 		Text = "",
 		StrokeThickness = 2.5,
@@ -151689,7 +152042,7 @@ local function createHud()
 	refs.subBanner = label({
 		Name = "SubBanner",
 		Size = UDim2.fromOffset(400, 17),
-		Position = UDim2.new(0.5, 0, 0, 80),
+		Position = UDim2.new(0.5, 0, 0, 90),
 		AnchorPoint = Vector2.new(0.5, 0),
 		Text = "",
 		TextColor3 = GOLD,
@@ -151711,8 +152064,8 @@ local function createHud()
 	-- Menu principal (esquerda)
 	local side = new("Frame", {
 		Name = "Side",
-		Size = UDim2.fromOffset(180, 236),
-		Position = UDim2.new(0, 18, 0, 64),
+		Size = UDim2.fromOffset(224, 240),
+		Position = UDim2.new(0, 16, 0, 64),
 		AnchorPoint = Vector2.new(0, 0),
 		BackgroundTransparency = 1,
 		Parent = gui,
@@ -151740,15 +152093,21 @@ local function createHud()
 	local defs = {
 		{ "Shop", "Loja", "🛒", GREEN, -2 },
 		{ "Index", "Índice", "📖", BLUE, 1.5 },
-		{ "Teleport", "Teleporte", "🌀", TELEPORT_COLOR, 1 },
+		{ "Gift", "Presente", "🎁", PINK, -1 },
 	}
 	for i, def in ipairs(defs) do
-		local b = button({ Name = def[1], Text = def[2], Icon = def[3], Color = def[4], Size = UDim2.fromOffset(168, 52), Rotation = def[5], Radius = 14, LayoutOrder = i, Parent = side })
+		local b = button({ Name = def[1], Text = def[2], Icon = def[3], Color = def[4], Size = UDim2.fromOffset(212, 68), Rotation = def[5], Radius = 16, BorderThickness = 4, LayoutOrder = i, Parent = side })
 		b.MouseButton1Click:Connect(function()
-			UI.Open(def[1])
+			if def[1] == "Gift" then
+				action("ClaimGift")
+			else
+				UI.Open(def[1])
+			end
 		end)
 		refs["side" .. def[1]] = b
 	end
+	-- contagem do presente, pequena, no canto do botão
+	refs.giftCaption = label({ Name = "Caption", Size = UDim2.fromOffset(110, 24), Position = UDim2.new(1, -4, 1, 6), AnchorPoint = Vector2.new(1, 1), Text = "...", StrokeThickness = 3, ZIndex = 5, Parent = refs.sideGift })
 
 	-- Presente e renascer (direita): botões quadrados com legenda embaixo
 	local right = new("Frame", {
@@ -151768,9 +152127,6 @@ local function createHud()
 		local cap = label({ Name = "Caption", Size = UDim2.new(1, 0, 0, 26), Position = UDim2.fromOffset(0, 80), Text = caption, StrokeThickness = 3, Parent = holder })
 		return b, cap
 	end
-	refs.sideGift, refs.giftCaption = squareButton("Gift", "🎁", "...", PINK, 1, function()
-		action("ClaimGift")
-	end)
 	refs.sideRebirth = squareButton("Rebirth", "♻️", "Renascer", PURPLE, 2, function()
 		UI.Open("Rebirth")
 	end)
@@ -152607,6 +152963,9 @@ local function refreshBanner()
 	refs.subBanner.Text = sub or ""
 	refs.subBanner.Visible = sub ~= nil and not chased
 	refs.home.Visible = not chased
+	if refs.farm then
+		refs.farm.Visible = not chased
+	end
 end
 
 function UI.Update(newData)
@@ -152943,7 +153302,7 @@ return UI
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1454">
+        <Item class="ModuleScript" referent="1455">
           <Properties>
             <string name="Name">Widgets</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -153483,7 +153842,7 @@ return Widgets
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1455">
+        <Item class="ModuleScript" referent="1456">
           <Properties>
             <string name="Name">ZoneWalls</string>
             <string name="Source"><![CDATA[--!nocheck

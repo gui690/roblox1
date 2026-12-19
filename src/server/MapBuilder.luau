@@ -1243,6 +1243,32 @@ local function buildZones(map)
 	if northMost then
 		corridorEnd(zonesFolder, northMost, rng)
 	end
+	-- neve caindo nas zonas geladas (material Snow/Ice ou tema de gelo)
+	for i, zone in ipairs(Config.Zones) do
+		if zone.groundMaterial == Enum.Material.Snow or zone.name == "Recife Glacial" then
+			local sky = Instance.new("Part")
+			sky.Name = "SnowSky"
+			sky.Anchored, sky.CanCollide, sky.CanQuery, sky.CanTouch = true, false, false, false
+			sky.Transparency = 1
+			sky.Size = Vector3.new(zone.size.X, 1, zone.size.Z)
+			sky.CFrame = CFrame.new(zone.center + Vector3.new(0, 60, 0))
+			sky.Parent = zonesFolder
+			local e = Instance.new("ParticleEmitter")
+			e.Name = "Snow"
+			e.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+			e.Color = ColorSequence.new(Color3.new(1, 1, 1))
+			e.LightEmission = 0.4
+			e.Size = NumberSequence.new(0.35)
+			e.Lifetime = NumberRange.new(10, 14)
+			e.Rate = 60
+			e.Speed = NumberRange.new(4, 6)
+			e.EmissionDirection = Enum.NormalId.Bottom
+			e.SpreadAngle = Vector2.new(15, 15)
+			e.Acceleration = Vector3.new(1.5, 0, 0)
+			e.RotSpeed = NumberRange.new(-60, 60)
+			e.Parent = sky
+		end
+	end
 end
 
 ----------------------------------------------------------------------

@@ -435,6 +435,7 @@ local function updateLeaderstats(player, data)
 	stats["💰 Moedas"].Value = Format.Short(data.Coins)
 	stats["🐾 Pets"].Value = #data.Pets
 	stats["♻️ Renasc."].Value = data.Rebirths
+	player:SetAttribute("AxeLevel", data.Axe or 1) -- aura (Aura.luau no cliente)
 	local strength = stats:FindFirstChild("💪 Força")
 	if strength then
 		strength.Value = Format.Short(data.Strength or 0)
@@ -855,6 +856,25 @@ local function givePet(player, data, key, eggIndex, level)
 	data.TotalHatched += 1
 	-- o pet novo vai para a mochila; o jogador leva e solta no cercado
 	Remotes.Hatched:FireClient(player, key, isNew, eggIndex, level, m, sz)
+	-- aviso para o servidor inteiro: criatura Lendária+ ou mutação rara
+	do
+		local def = Config.Pets[key]
+		local rank = def and def.rarityIndex or 1
+		local cm = m and Config.ColorMutationByKey[m]
+		local smut = sz and Config.SizeMutationByKey[sz]
+		local rare = rank >= 5 or (cm and cm.key ~= "dourado") or (smut and (smut.mult or 1) >= 5)
+		if def and rare then
+			local tag = ""
+			if smut then
+				tag ..= smut.name .. " "
+			end
+			if cm then
+				tag ..= cm.name .. " "
+			end
+			local color = (Config.Rarities[def.rarity] and Config.Rarities[def.rarity].color) or Color3.new(1, 1, 1)
+			Remotes.Notify:FireAllClients(("🎉 %s chocou %s%s (%s)!"):format(player.DisplayName, tag, def.name, def.rarity), color)
+		end
+	end
 	local def = Config.Pets[key]
 	local pet = { k = key, m = m, s = sz }
 	local colorMut = Config.ColorMutationByKey[m]
