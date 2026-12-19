@@ -249,6 +249,110 @@ end
 ----------------------------------------------------------------------
 local TILE = 32
 
+-- Borda escura por dentro de um conjunto de caminhos (como pixel art): junta todos os
+-- retângulos numa grade, marca as células da beira e funde em faixas (poucas peças).
+-- Onde dois caminhos se encontram não aparece borda, porque a união é contínua.
+local function outline(parent, parts, color, cell)
+	cell = cell or 1.25
+	color = color or Color3.fromRGB(110, 64, 40)
+	local rects = {}
+	local minX, maxX, minZ, maxZ, top = math.huge, -math.huge, math.huge, -math.huge, -math.huge
+	for _, p in ipairs(parts) do
+		local cf, sz = p.CFrame, p.Size
+		local hx = (math.abs(cf.XVector.X) * sz.X + math.abs(cf.YVector.X) * sz.Y + math.abs(cf.ZVector.X) * sz.Z) / 2
+		local hz = (math.abs(cf.XVector.Z) * sz.X + math.abs(cf.YVector.Z) * sz.Y + math.abs(cf.ZVector.Z) * sz.Z) / 2
+		local hy = (math.abs(cf.XVector.Y) * sz.X + math.abs(cf.YVector.Y) * sz.Y + math.abs(cf.ZVector.Y) * sz.Z) / 2
+		table.insert(rects, { cf.X - hx, cf.X + hx, cf.Z - hz, cf.Z + hz })
+		minX, maxX = math.min(minX, cf.X - hx), math.max(maxX, cf.X + hx)
+		minZ, maxZ = math.min(minZ, cf.Z - hz), math.max(maxZ, cf.Z + hz)
+		top = math.max(top, cf.Y + hy)
+	end
+	if #rects == 0 then
+		return
+	end
+	local nx = math.ceil((maxX - minX) / cell)
+	local nz = math.ceil((maxZ - minZ) / cell)
+	local grid = {}
+	for _, r in ipairs(rects) do
+		local i0 = math.max(0, math.floor((r[1] - minX) / cell + 0.5))
+		local i1 = math.min(nx - 1, math.floor((r[2] - minX) / cell - 0.5))
+		local j0 = math.max(0, math.floor((r[3] - minZ) / cell + 0.5))
+		local j1 = math.min(nz - 1, math.floor((r[4] - minZ) / cell - 0.5))
+		for j = j0, j1 do
+			local row = grid[j]
+			if not row then
+				row = {}
+				grid[j] = row
+			end
+			for i = i0, i1 do
+				row[i] = true
+			end
+		end
+	end
+	local function on(i, j)
+		local row = grid[j]
+		return row ~= nil and row[i] == true
+	end
+	-- célula da beira: está no caminho e tem algum vizinho (8 em volta) fora dele
+	local function edge(i, j)
+		if not on(i, j) then
+			return false
+		end
+		for dj = -1, 1 do
+			for di = -1, 1 do
+				if not on(i + di, j + dj) then
+					return true
+				end
+			end
+		end
+		return false
+	end
+	local open = {} -- [i0 .. ":" .. i1] = faixa aberta { i0, i1, j0, j1 }
+	local done = {}
+	for j = 0, nz do
+		local runs = {}
+		local i = 0
+		while i < nx do
+			if edge(i, j) then
+				local i0 = i
+				while i + 1 < nx and edge(i + 1, j) do
+					i += 1
+				end
+				runs[i0 .. ":" .. i] = { i0, i }
+			end
+			i += 1
+		end
+		for key, run in pairs(open) do
+			if runs[key] then
+				run[4] = j
+				runs[key] = nil
+			else
+				table.insert(done, run)
+				open[key] = nil
+			end
+		end
+		for key, r in pairs(runs) do
+			open[key] = { r[1], r[2], j, j }
+		end
+	end
+	for _, run in pairs(open) do
+		table.insert(done, run)
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = "PathBorders"
+	folder.Parent = parent
+	for _, r in ipairs(done) do
+		local w = (r[2] - r[1] + 1) * cell
+		local d = (r[4] - r[3] + 1) * cell
+		local x = minX + r[1] * cell + w / 2
+		local z = minZ + r[3] * cell + d / 2
+		local b = block(folder, "PathBorder", Vector3.new(w, 0.2, d), CFrame.new(x, top - 0.04, z), color, Enum.Material.SmoothPlastic)
+		b.CanQuery = false
+		b.CanTouch = false
+	end
+end
+MapBuilder.Outline = outline
+
 local function buildGround(map)
 	local ground = Instance.new("Folder")
 	ground.Name = "Ground"
@@ -270,9 +374,11 @@ local function buildGround(map)
 	local paths = Instance.new("Folder")
 	paths.Name = "Paths"
 	paths.Parent = map
+	local pathParts = {}
 	local function path(x0_, x1_, z0_, z1_)
 		local p = rect(paths, "Path", x0_, x1_, z0_, z1_, 0.15, 0.4, DIRT, Enum.Material.Plastic)
 		p.TopSurface = Enum.SurfaceType.Studs
+		table.insert(pathParts, p)
 		return p
 	end
 	path(-9, 9, 10, 130) -- avenida central larga (praça -> terrenos do sul)
@@ -295,6 +401,8 @@ local function buildGround(map)
 			path(s * PLOT_IN, s * PLOT_OUT, z, z + 10)
 		end
 	end
+
+	outline(paths, pathParts)
 
 	-- pedras claras encaixadas nos caminhos em volta dos ninhos (estilo tijolinho)
 	local STEP = Color3.fromRGB(222, 224, 230)

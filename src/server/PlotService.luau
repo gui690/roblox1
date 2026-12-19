@@ -810,21 +810,75 @@ local function buildNest(model, L, index)
 		end
 	end
 
-	-- pedestal redondo (base escura + aro amarelo + tampo claro)
+	-- incubadora: base escura, corpo branco com faixa laranja, tampo amarelo com parafusos,
+	-- painel com tela e luzes virado para a estrada e um tanque de gás atrás
 	local ROT = CFrame.Angles(0, 0, math.rad(90))
-	local PED_H = 2.2
-	local base = keep(Block(folder, "PedestalBase", Vector3.new(0.8, 10, 10), nestCF * CFrame.new(0, 0.85, 0) * ROT, Color3.fromRGB(70, 72, 84), Enum.Material.SmoothPlastic))
-	base.Shape = Enum.PartType.Cylinder
-	local pedestal = keep(Block(folder, "Pedestal", Vector3.new(PED_H, 8.6, 8.6), nestCF * CFrame.new(0, 0.45 + PED_H / 2, 0) * ROT, Color3.fromRGB(235, 238, 245), Enum.Material.SmoothPlastic))
-	pedestal.Shape = Enum.PartType.Cylinder
-	local rim = keep(deco(folder, "PedestalRim", Vector3.new(0.5, 9, 9), nestCF * CFrame.new(0, 0.45 + PED_H - 0.4, 0) * ROT, HALO, Enum.Material.Neon))
-	rim.Shape = Enum.PartType.Cylinder
+	local side = (c.X < 0) and 1 or -1 -- lado da estrada principal
+	local WHITE = Color3.fromRGB(240, 242, 248)
+	local ORANGE = Color3.fromRGB(255, 140, 30)
+	local YELLOW = Color3.fromRGB(255, 205, 50)
+	local DARK = Color3.fromRGB(60, 62, 74)
+	local function cyl(name, h, d, y, color, mat, x, z)
+		local p = keep(Block(folder, name, Vector3.new(h, d, d), nestCF * CFrame.new(x or 0, y, z or 0) * ROT, color, mat or Enum.Material.SmoothPlastic))
+		p.Shape = Enum.PartType.Cylinder
+		return p
+	end
+	local function box(name, size, cf, color, mat)
+		return keep(Block(folder, name, size, nestCF * cf, color, mat or Enum.Material.SmoothPlastic))
+	end
+	cyl("IncBase", 0.6, 10.6, 0.75, DARK)
+	cyl("IncFoot", 0.3, 11.2, 0.55, Color3.fromRGB(45, 46, 56))
+	cyl("IncBody", 2.0, 9.6, 2.05, WHITE)
+	cyl("IncStripe", 0.5, 9.8, 1.7, ORANGE)
+	cyl("IncStripe2", 0.18, 9.75, 2.35, ORANGE)
+	cyl("IncRim", 0.45, 10.0, 3.25, YELLOW)
+	cyl("IncPad", 0.3, 7.8, 3.5, Color3.fromRGB(255, 220, 80))
+	local rim = cyl("PedestalRim", 0.08, 6.4, 3.67, HALO, Enum.Material.Neon)
+	cyl("IncPadCenter", 0.1, 4.6, 3.69, Color3.fromRGB(255, 232, 120))
+	for k = 0, 7 do
+		local a = k * math.pi / 4 + math.pi / 8
+		cyl("IncBolt", 0.25, 0.55, 3.55, Color3.fromRGB(255, 180, 20), Enum.Material.SmoothPlastic, math.cos(a) * 4.45, math.sin(a) * 4.45)
+	end
+	-- frisos verticais no corpo
+	for k = 0, 11 do
+		local a = k * math.pi / 6
+		box("IncRib", Vector3.new(0.25, 1.4, 0.5), CFrame.new(math.cos(a) * 4.82, 2.3, math.sin(a) * 4.82) * CFrame.Angles(0, -a, 0), Color3.fromRGB(215, 218, 228))
+	end
+	-- painel de controle (virado para a estrada)
+	local panel = CFrame.new(side * 5.1, 2.1, -1.2) * CFrame.Angles(0, math.rad(90 * side), 0)
+	box("IncPanel", Vector3.new(3.4, 2.6, 1.2), panel, WHITE)
+	box("IncPanelTrim", Vector3.new(3.6, 0.3, 1.3), panel * CFrame.new(0, 1.35, 0), ORANGE)
+	box("IncPanelTrim", Vector3.new(3.6, 0.3, 1.3), panel * CFrame.new(0, -1.35, 0), ORANGE)
+	box("IncScreenFrame", Vector3.new(1.9, 1.4, 0.2), panel * CFrame.new(0.55, 0.1, -0.62), DARK)
+	box("IncScreen", Vector3.new(1.6, 1.1, 0.1), panel * CFrame.new(0.55, 0.1, -0.7), Color3.fromRGB(80, 220, 230), Enum.Material.Neon)
+	for i, col in ipairs({ Color3.fromRGB(255, 60, 60), Color3.fromRGB(255, 200, 40), Color3.fromRGB(70, 230, 90) }) do
+		local l = box("IncLight", Vector3.new(0.42, 0.42, 0.42), panel * CFrame.new(-1.15, 0.75 - (i - 1) * 0.55, -0.62), col, Enum.Material.Neon)
+		l.Shape = Enum.PartType.Ball
+	end
+	box("IncButton", Vector3.new(0.5, 0.25, 0.2), panel * CFrame.new(0.2, -0.85, -0.65), Color3.fromRGB(255, 90, 60))
+	box("IncButton", Vector3.new(0.5, 0.25, 0.2), panel * CFrame.new(0.9, -0.85, -0.65), Color3.fromRGB(60, 150, 255))
+	-- tanque de gás atrás, ligado por um cano
+	local tx, tz = -side * 4.0, 4.0
+	cyl("IncTankBase", 0.4, 2.2, 0.7, DARK, nil, tx, tz)
+	local tank = keep(Block(folder, "IncTank", Vector3.new(4.6, 1.8, 1.8), nestCF * CFrame.new(tx, 3.1, tz) * ROT, WHITE, Enum.Material.SmoothPlastic))
+	tank.Shape = Enum.PartType.Cylinder
+	cyl("IncTankBand", 0.35, 1.9, 2.0, ORANGE, nil, tx, tz)
+	cyl("IncTankBand", 0.35, 1.9, 4.2, ORANGE, nil, tx, tz)
+	local cap = keep(Block(folder, "IncTankCap", Vector3.new(1.4, 1.4, 1.4), nestCF * CFrame.new(tx, 5.4, tz), WHITE, Enum.Material.SmoothPlastic))
+	cap.Shape = Enum.PartType.Ball
+	cyl("IncValve", 0.5, 0.6, 6.1, DARK, nil, tx, tz)
+	local dir = Vector3.new(-tx, 0, -tz).Unit
+	local pipeFrom = Vector3.new(tx, 2.6, tz) + dir * 0.7
+	local pipeTo = Vector3.new(-dir.X * 4.7, 2.6, -dir.Z * 4.7) -- borda do corpo, do lado do tanque
+	local mid = (pipeFrom + pipeTo) / 2
+	local pipe = keep(Block(folder, "IncPipe", Vector3.new(0.5, 0.5, (pipeTo - pipeFrom).Magnitude), nestCF * CFrame.lookAt(mid, pipeTo), Color3.fromRGB(150, 155, 165), Enum.Material.Metal))
+	pipe.CanCollide = false
 	local light = Instance.new("PointLight")
 	light.Color = HALO
 	light.Range = 12
 	light.Brightness = 0.8
 	light.Parent = rim
-	local topY = 0.45 + PED_H
+	local topY = 3.72
 
 	-- ovo: a peça "Egg" é a âncora (prompts, EggGui, partículas); o modelo do
 	-- EggModels fica soldado nela. Sem EggModels, a própria peça vira o ovo.
@@ -873,7 +927,6 @@ local function buildNest(model, L, index)
 	local collect = newPrompt(egg, "CollectPrompt", "Recolher ovo", "Ninho " .. index, Enum.KeyCode.R, 12)
 	collect.HoldDuration = 0.5
 	-- placa na frente do ninho: Melhorar (liberado) ou Desbloquear (trancado)
-	local side = (c.X < 0) and 1 or -1 -- lado da estrada principal
 	local sign = navySign(folder, "NestSign", nestCF * CFrame.new(side * 9.6, 0, -5) * CFrame.Angles(0, math.rad(-90 * side), 0), 6.4, 4.4, 1.6)
 	setBoardText(sign, "<b>Ninho " .. index .. "</b>", SIGN_NAVY)
 	local upgrade = newPrompt(sign, "NestUpgradePrompt", "Melhorar ninho", "Ninho " .. index, Enum.KeyCode.F, 12)
@@ -1048,6 +1101,16 @@ local function buildPlot(index, position)
 	end
 
 	model.PrimaryPart = pad
+	-- borda escura nos caminhos de terra do terreno (como na praça)
+	if S.Map.Outline then
+		local dirt = {}
+		for _, d in ipairs(model:GetDescendants()) do
+			if d:IsA("BasePart") and d.Name == "Path" then
+				table.insert(dirt, d)
+			end
+		end
+		S.Map.Outline(model, dirt)
+	end
 	if S.Map.PixelTextures then
 		S.Map.PixelTextures(model)
 	end
