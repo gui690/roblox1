@@ -19,6 +19,7 @@ local TrainingService = require(Server.TrainingService)
 local TreadmillService = require(Server.TreadmillService)
 local LeaderboardService = require(Server.LeaderboardService)
 local ToolService = require(Server.ToolService)
+local BoostService = require(Server.BoostService)
 
 local services = {
 	Data = DataService,
@@ -32,6 +33,7 @@ local services = {
 	Treadmill = TreadmillService,
 	Leaderboard = LeaderboardService,
 	Tools = ToolService,
+	Boost = BoostService,
 }
 
 services.MapRefs = MapBuilder.Build()
@@ -44,6 +46,7 @@ ToolService.Init(services)
 TrainingService.Init(services)
 TreadmillService.Init(services)
 LeaderboardService.Init(services)
+BoostService.Init(services)
 
 local function setupLeaderstats(player)
 	local stats = Instance.new("Folder")

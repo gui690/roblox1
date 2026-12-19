@@ -1281,22 +1281,41 @@ local PIXEL_SKIP = {
 	[Enum.Material.ForceField] = true,
 	[Enum.Material.Metal] = true,
 }
+local TEX_BY_NAME = {
+	Path = "tiles", Curb = "tiles", TrainingDirt = "tiles", TrainingDirtRim = "tiles", Step = "tiles",
+	Floor = "ornate", Pad = "ornate", NestApron = "ornate", TileBorder = "ornate", PadBorder = "ornate",
+	Cliff = "bricks", Rock = "bricks",
+	Tile = "grass", BaseGround = "grass", Ground = "grass", CliffTop = "grass", PenFloor = "grass",
+}
+-- escolhe a textura de cada peça: pelo nome, depois pelo material
+local function textureFor(p, Config)
+	local kind = TEX_BY_NAME[p.Name]
+	if not kind and (p.Material == Enum.Material.Grass) then
+		kind = "grass"
+	end
+	if not kind and (string.find(p.Name, "Mountain", 1, true) or p.Material == Enum.Material.Slate or p.Material == Enum.Material.Basalt) then
+		kind = "bricks"
+	end
+	local t = kind and Config.Textures and Config.Textures[kind]
+	if t and t.id ~= "" then
+		return t.id, t.studs
+	end
+	return Config.PixelTextureId, Config.PixelTextureStuds or 12
+end
+
 local function pixelTextures(root)
 	local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
-	local id = Config.PixelTextureId
-	if not id or id == "" then
-		return
-	end
 	local faces = { Enum.NormalId.Top, Enum.NormalId.Front, Enum.NormalId.Back, Enum.NormalId.Left, Enum.NormalId.Right }
 	local count = 0
 	for _, p in ipairs(root:GetDescendants()) do
-		if count > 6000 then
+		if count > 8000 then
 			break
 		end
 		if p:IsA("Part") and p.Shape == Enum.PartType.Block and p.Transparency < 0.5 and not PIXEL_SKIP[p.Material] then
 			local sz = p.Size
 			local big = math.max(sz.X, sz.Z) >= 3
-			if big and sz.Y >= 0.3 then
+			local id, studs = textureFor(p, Config)
+			if big and sz.Y >= 0.1 and id and id ~= "" and not p:FindFirstChild("Pixel") then
 				for i, face in ipairs(faces) do
 					-- laterais só em peças altas
 					if i == 1 or sz.Y >= 2 then
@@ -1304,8 +1323,8 @@ local function pixelTextures(root)
 						t.Name = "Pixel"
 						t.Texture = id
 						t.Face = face
-						t.StudsPerTileU = Config.PixelTextureStuds or 12
-						t.StudsPerTileV = Config.PixelTextureStuds or 12
+						t.StudsPerTileU = studs
+						t.StudsPerTileV = studs
 						t.Parent = p
 						count += 1
 					end
@@ -1314,6 +1333,7 @@ local function pixelTextures(root)
 		end
 	end
 end
+MapBuilder.PixelTextures = pixelTextures
 
 -- Barreiras invisíveis em volta de toda a área jogável (ninguém pula para fora)
 local function barrier(folder, x1, z1, x2, z2)

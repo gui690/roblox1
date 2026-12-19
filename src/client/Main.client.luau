@@ -19,6 +19,7 @@ local PetAnimator = require(Client.PetAnimator)
 local AdminPanel = require(Client.AdminPanel)
 local Hotbar = require(Client.Hotbar)
 local Aura = require(Client.Aura)
+local Boosts = require(Client.Boosts)
 
 UI.Init()
 AnimationController.Init()
@@ -32,6 +33,7 @@ Hotbar.OnBag = function()
 end
 Hotbar.Init()
 Aura.Init()
+Boosts.Init()
 BossClient.Init()
 Jumpscare.Init()
 

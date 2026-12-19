@@ -98,7 +98,8 @@ function TrainingService.Hit(player, target)
 	end
 	lastHit[player] = now
 
-	local gain = S.Game.TrainGain(data)
+	local gain = S.Game.TrainGain(data) * S.Boost.Get(player, "Strength")
+	S.Boost.Touch(player, "Strength", p + Vector3.new(0, 2, 0))
 	data.Strength += gain
 	S.Game.UpdateStrength(player, data)
 

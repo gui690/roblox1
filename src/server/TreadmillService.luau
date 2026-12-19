@@ -91,7 +91,8 @@ local function step(player, now)
 	end
 	setOn(player, true)
 
-	local gain = S.Game.TreadGain(data)
+	local gain = S.Game.TreadGain(data) * S.Boost.Get(player, "Speed")
+	S.Boost.Touch(player, "Speed", root.Position)
 	data.Speed = (data.Speed or 0) + gain
 	S.Game.UpdateSpeed(player, data)
 

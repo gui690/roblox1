@@ -779,7 +779,30 @@ end
 
 -- Textura de quadradinhos (pixel) aplicada no chão, terra, montanhas e árvores do mapa.
 -- Vazio = sem textura. Studs = tamanho de cada repetição (16 quadradinhos por repetição).
+----------------------------------------------------------------------
+-- Balões multiplicadores: aparecem flutuando enquanto o jogador treina (tronco = Força,
+-- esteira = Velocidade). Clicar dá o multiplicador por alguns segundos.
+-- Os coloridos (vip) dão multiplicadores enormes e pedem o gamepass abaixo.
+----------------------------------------------------------------------
+Config.Boosts = {
+	passId = 0, -- id do gamepass "Balões Arco-íris" (0 = ainda não criado; no Studio fica liberado para testar)
+	duration = 20, -- segundos de multiplicador por balão
+	life = 12, -- segundos que o balão fica flutuando antes de sumir
+	interval = { 3, 6 }, -- segundos entre um balão e outro
+	maxAlive = 3,
+	vipChance = 0.2,
+	normal = { { 2, 50 }, { 3, 30 }, { 5, 20 } }, -- { multiplicador, peso }
+	vip = { { 10, 50 }, { 25, 35 }, { 50, 15 } },
+}
+
 Config.PixelTextureId = "rbxassetid://74641914941829"
 Config.PixelTextureStuds = 12
+-- texturas pixel por tipo de piso (imagens em assets/textures; vazio = usa a PixelTextureId)
+Config.Textures = {
+	grass = { id = "", studs = 8 }, -- assets/textures/grass.png: gramados
+	tiles = { id = "", studs = 8 }, -- assets/textures/tiles.png: caminhos de terra
+	ornate = { id = "", studs = 8 }, -- assets/textures/ornate.png: pisos de pedra dos terrenos
+	bricks = { id = "", studs = 10 }, -- assets/textures/bricks.png: penhascos e montanhas
+}
 
 return Config

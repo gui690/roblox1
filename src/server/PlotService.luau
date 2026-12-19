@@ -1048,6 +1048,9 @@ local function buildPlot(index, position)
 	end
 
 	model.PrimaryPart = pad
+	if S.Map.PixelTextures then
+		S.Map.PixelTextures(model)
+	end
 	model.Parent = workspace:FindFirstChild("Plots")
 
 	local plot = {
