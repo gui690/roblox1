@@ -135141,14 +135141,14 @@ Config.SprintBonus = 0
 -- height/center (opcional): altura e centro do modelo nas medidas do boss (escala 1).
 Config.BossModels = {
 	-- golem: modelo feito no Blender (assets/models/golem.glb), no layout do rig
-	golem = { id = 0, yaw = 180, height = 17.55, center = Vector3.new(0.05, 8.62, 0.55) },
-	yeti = { id = 0, yaw = 180, height = 16.32, center = Vector3.new(0.12, 8.02, 0.15) },
-	magma = { id = 0, yaw = 180, height = 17.28, center = Vector3.new(0.00, 8.49, 0.18) },
-	cosmic = { id = 0, yaw = 180, height = 17.04, center = Vector3.new(0.00, 8.19, -0.64) },
-	colosso = { id = 0, yaw = 180, height = 18.73, center = Vector3.new(-0.02, 8.91, 0.58) },
-	monarca = { id = 0, yaw = 180, height = 17.70, center = Vector3.new(0.00, 8.74, 0.17) },
-	devastador = { id = 0, yaw = 180, height = 19.92, center = Vector3.new(0.00, 9.79, 0.27) },
-	abismo = { id = 0, yaw = 180, height = 22.73, center = Vector3.new(0.00, 10.82, 0.41) },
+	gorila = { id = 0, yaw = 180, height = 15.11, center = Vector3.new(-0.34, 7.48, -1.62) },
+	mamute = { id = 0, yaw = 180, height = 17.90, center = Vector3.new(-0.07, 8.85, -3.31) },
+	dragao = { id = 0, yaw = 180, height = 18.72, center = Vector3.new(-0.02, 9.28, 1.16) },
+	polvo = { id = 0, yaw = 180, height = 21.12, center = Vector3.new(0.00, 10.96, 0.00) },
+	tartaruga = { id = 0, yaw = 180, height = 21.73, center = Vector3.new(-0.01, 10.74, -1.99) },
+	serpente = { id = 0, yaw = 180, height = 20.30, center = Vector3.new(-0.50, 9.75, 5.30) },
+	aranha = { id = 0, yaw = 180, height = 19.90, center = Vector3.new(0.00, 10.47, 0.81) },
+	cerbero = { id = 0, yaw = 180, height = 17.65, center = Vector3.new(0.00, 8.75, -0.08) },
 }
 Config.BossSpeedMult = 1.25
 Config.BossSpeedZone1 = 250
@@ -135904,6 +135904,11 @@ return Format
 --   2 Fruta de Gelo: gema facetada azul (vidro) + cabinho + folha azul
 --   3 Fruta de Magma: bola laranja brilhante coberta de placas escuras (favo)
 --   4 Fruta Estelar: estrela amarela de 5 pontas brilhante
+--   5 Fruta Rúnica: cubo verde girado com faixas de runa brilhando
+--   6 Pérola Gelada: pérola dentro de uma concha aberta
+--   7 Fruta do Vazio: esfera escura com anel de planeta e núcleo roxo
+--   8 Fruta Infernal: bola vermelha com chamas saindo por cima
+local Config = require(script.Parent.Config)
 local FruitModels = {}
 
 local STEM = Color3.fromRGB(110, 70, 35)
@@ -135993,6 +135998,46 @@ local BUILD = {
 		local center = part(core, "Center", Vector3.new(t, 0.42 * d, 0.42 * d), CFrame.new(), YELLOW, Enum.Material.Neon, anchored)
 		center.Shape = Enum.PartType.Cylinder
 	end,
+	[5] = function(core, d, anchored)
+		core.Transparency = 1
+		local rot = CFrame.Angles(math.rad(35), math.rad(45), 0)
+		part(core, "Rune", Vector3.new(0.6, 0.6, 0.6) * d, rot, Color3.fromRGB(45, 110, 50), Enum.Material.Slate, anchored)
+		part(core, "Rune", Vector3.new(0.64, 0.12, 0.64) * d, rot, Color3.fromRGB(120, 255, 110), Enum.Material.Neon, anchored)
+		part(core, "Rune", Vector3.new(0.12, 0.64, 0.64) * d, rot, Color3.fromRGB(120, 255, 110), Enum.Material.Neon, anchored)
+		stemAndLeaf(core, d, Color3.fromRGB(60, 160, 60), anchored)
+	end,
+	[6] = function(core, d, anchored)
+		core.Transparency = 1
+		local shell = Color3.fromRGB(255, 175, 200)
+		local bottom = part(core, "Shell", Vector3.new(0.25, 0.9, 0.9) * d, CFrame.new(0, -d * 0.28, 0) * CFrame.Angles(0, 0, math.pi / 2), shell, Enum.Material.SmoothPlastic, anchored)
+		bottom.Shape = Enum.PartType.Cylinder
+		local top = part(core, "Shell", Vector3.new(0.2, 0.85, 0.85) * d, CFrame.new(0, d * 0.12, d * 0.32) * CFrame.Angles(math.rad(-55), 0, 0) * CFrame.Angles(0, 0, math.pi / 2), shell:Lerp(Color3.new(1, 1, 1), 0.3), Enum.Material.SmoothPlastic, anchored)
+		top.Shape = Enum.PartType.Cylinder
+		local pearl = part(core, "Pearl", Vector3.new(0.5, 0.5, 0.5) * d, CFrame.new(0, -d * 0.05, -d * 0.05), Color3.fromRGB(235, 250, 255), Enum.Material.Glass, anchored)
+		pearl.Shape = Enum.PartType.Ball
+		part(core, "PearlCore", Vector3.new(0.3, 0.3, 0.3) * d, CFrame.new(0, -d * 0.05, -d * 0.05), Color3.fromRGB(190, 240, 255), Enum.Material.Neon, anchored).Shape = Enum.PartType.Ball
+	end,
+	[7] = function(core, d, anchored)
+		core.Shape = Enum.PartType.Ball
+		core.Color = Color3.fromRGB(25, 15, 45)
+		core.Material = Enum.Material.SmoothPlastic
+		local ring = part(core, "Ring", Vector3.new(0.06, 1.3, 1.3) * d, CFrame.Angles(0, 0, math.rad(70)) * CFrame.Angles(math.rad(15), 0, 0), Color3.fromRGB(170, 80, 255), Enum.Material.Neon, anchored)
+		ring.Shape = Enum.PartType.Cylinder
+		ring.Transparency = 0.35
+		part(core, "Core", Vector3.new(0.4, 0.4, 0.4) * d, CFrame.new(0, 0, -d * 0.32), Color3.fromRGB(200, 120, 255), Enum.Material.Neon, anchored).Shape = Enum.PartType.Ball
+	end,
+	[8] = function(core, d, anchored)
+		core.Shape = Enum.PartType.Ball
+		core.Color = Color3.fromRGB(200, 30, 15)
+		core.Material = Enum.Material.Neon
+		for k = 0, 4 do
+			local a = k * math.pi * 2 / 5
+			local h = (k % 2 == 0) and 0.6 or 0.45
+			part(core, "Flame", Vector3.new(0.14, h, 0.24) * d, CFrame.new(math.cos(a) * d * 0.22, d * (0.35 + h / 2), math.sin(a) * d * 0.22) * CFrame.Angles(0, -a, math.rad(-12)), Color3.fromRGB(255, 170, 30), Enum.Material.Neon, anchored, "WedgePart")
+		end
+		part(core, "Flame", Vector3.new(0.2, 0.8, 0.3) * d, CFrame.new(0, d * 0.7, 0), Color3.fromRGB(255, 230, 80), Enum.Material.Neon, anchored, "WedgePart")
+	end,
+
 }
 
 function FruitModels.Attach(core, zoneIndex, d, anchored)
@@ -136002,7 +136047,8 @@ function FruitModels.Attach(core, zoneIndex, d, anchored)
 	light.Name = "FruitGlow"
 	light.Range = d * 3
 	light.Brightness = (zoneIndex >= 2) and 1 or 0
-	light.Color = (zoneIndex == 2 and Color3.fromRGB(120, 210, 255)) or (zoneIndex == 3 and Color3.fromRGB(255, 130, 30)) or Color3.fromRGB(255, 220, 80)
+	local zone = Config.Zones[zoneIndex]
+	light.Color = (zoneIndex == 2 and Color3.fromRGB(120, 210, 255)) or (zoneIndex == 3 and Color3.fromRGB(255, 130, 30)) or (zoneIndex >= 5 and zone and zone.fruitColor) or Color3.fromRGB(255, 220, 80)
 	light.Parent = core
 end
 
@@ -137052,127 +137098,168 @@ local MISS_RECOVER = 0.9 -- pausa se o golpe errar
 local EYE_RAGE = Color3.fromRGB(255, 35, 35)
 
 -- Definições dos bosses (uma por zona, na mesma ordem de Config.Zones)
+local V3 = Vector3.new
+local function V(x, y, z)
+	return V3(x, y, z)
+end
+
+-- Definições dos bosses (uma por zona, na mesma ordem de Config.Zones)
+-- gait: biped / quad (arms = patas da frente) / serpent (legL = cauda) / spider / float
+-- joints: onde cada grupo gira (coordenadas do modelo, antes da escala)
 local BOSSES = {
 	{
-		name = "Golem da Floresta",
+		name = "Gorila da Selva",
 		speed = 13,
 		damage = 25,
 		scale = 0.9,
-		nameColor = Color3.fromRGB(170, 230, 110),
-		body = Color3.fromRGB(115, 78, 45),
-		bodyMat = Enum.Material.Wood,
-		limb = Color3.fromRGB(96, 64, 36),
-		accent = Color3.fromRGB(80, 170, 60),
-		accentMat = Enum.Material.Grass,
-		eye = Color3.fromRGB(90, 255, 110),
-		style = "golem",
+		nameColor = Color3.fromRGB(150, 240, 90),
+		body = Color3.fromRGB(40, 36, 34),
+		bodyMat = Enum.Material.SmoothPlastic,
+		limb = Color3.fromRGB(70, 60, 55),
+		accent = Color3.fromRGB(90, 220, 50),
+		accentMat = Enum.Material.Neon,
+		accent2 = Color3.fromRGB(255, 190, 40),
+		face = Color3.fromRGB(70, 60, 55),
+		eye = Color3.fromRGB(255, 190, 40),
+		style = "gorila",
+		rig = "golem",
+		gait = "biped",
+		joints = { legL = V(-2.6, 5, 1.8), legR = V(2.6, 5, 1.8), armL = V(-5.2, 11, -1.4), armR = V(5.2, 11, -1.4) },
 	},
 	{
-		name = "Yeti Gigante",
+		name = "Mamute Glacial",
 		speed = 14.5,
 		damage = 30,
 		scale = 1,
 		nameColor = Color3.fromRGB(170, 225, 255),
-		body = Color3.fromRGB(240, 245, 250),
-		bodyMat = Enum.Material.Fabric,
-		limb = Color3.fromRGB(225, 232, 240),
-		accent = Color3.fromRGB(140, 210, 255),
-		accentMat = Enum.Material.Ice,
-		eye = Color3.fromRGB(60, 220, 255),
-		face = Color3.fromRGB(110, 175, 235),
-		style = "yeti",
+		body = Color3.fromRGB(115, 78, 50),
+		bodyMat = Enum.Material.SmoothPlastic,
+		limb = Color3.fromRGB(92, 60, 38),
+		accent = Color3.fromRGB(140, 220, 255),
+		accentMat = Enum.Material.Neon,
+		accent2 = Color3.fromRGB(90, 230, 255),
+		face = Color3.fromRGB(92, 60, 38),
+		eye = Color3.fromRGB(90, 230, 255),
+		style = "mamute",
+		rig = "yeti",
+		gait = "quad",
+		joints = { legL = V(-3.4, 8.5, 6), legR = V(3.4, 8.5, 6), armL = V(-3.4, 8.5, -5), armR = V(3.4, 8.5, -5) },
 	},
 	{
-		name = "Demônio de Magma",
+		name = "Dragão de Magma",
 		speed = 15.5,
 		damage = 40,
 		scale = 1.05,
 		nameColor = Color3.fromRGB(255, 140, 40),
-		body = Color3.fromRGB(45, 35, 35),
-		bodyMat = Enum.Material.Basalt,
-		limb = Color3.fromRGB(35, 28, 28),
-		accent = Color3.fromRGB(255, 110, 10),
+		body = Color3.fromRGB(140, 26, 16),
+		bodyMat = Enum.Material.SmoothPlastic,
+		limb = Color3.fromRGB(97, 16, 10),
+		accent = Color3.fromRGB(255, 100, 15),
 		accentMat = Enum.Material.Neon,
-		eye = Color3.fromRGB(255, 230, 60),
+		accent2 = Color3.fromRGB(255, 215, 50),
+		face = Color3.fromRGB(97, 16, 10),
+		eye = Color3.fromRGB(255, 215, 50),
 		light = Color3.fromRGB(255, 120, 30),
-		style = "magma",
+		style = "dragao",
+		rig = "magma",
+		gait = "quad",
+		joints = { legL = V(-3, 7, 4.8), legR = V(3, 7, 4.8), armL = V(-3, 7.4, -4.2), armR = V(3, 7.4, -4.2) },
 	},
 	{
-		name = "Guardião Celestial",
+		name = "Polvo Cósmico",
 		speed = 16.5,
 		damage = 50,
 		scale = 1.1,
 		nameColor = Color3.fromRGB(220, 130, 255),
-		body = Color3.fromRGB(50, 28, 95),
+		body = Color3.fromRGB(82, 38, 158),
 		bodyMat = Enum.Material.SmoothPlastic,
-		limb = Color3.fromRGB(40, 22, 80),
-		accent = Color3.fromRGB(190, 90, 255),
+		limb = Color3.fromRGB(56, 26, 115),
+		accent = Color3.fromRGB(240, 100, 255),
 		accentMat = Enum.Material.Neon,
-		accent2 = Color3.fromRGB(80, 240, 255),
-		eye = Color3.fromRGB(120, 255, 255),
+		accent2 = Color3.fromRGB(100, 255, 255),
+		face = Color3.fromRGB(56, 26, 115),
+		eye = Color3.fromRGB(100, 255, 255),
 		light = Color3.fromRGB(190, 90, 255),
-		style = "cosmic",
+		style = "polvo",
+		rig = "cosmic",
+		gait = "float",
+		joints = { legL = V(-2, 8.4, 2), legR = V(2, 8.4, 2), armL = V(-2, 8.4, -2), armR = V(2, 8.4, -2) },
 	},
-	-- chefes gigantes das zonas 5..8
 	{
-		name = "Colosso da Natureza",
+		name = "Tartaruga Colossal",
 		speed = 17,
 		damage = 60,
 		scale = 1.6,
 		nameColor = Color3.fromRGB(140, 255, 110),
-		body = Color3.fromRGB(105, 70, 40),
-		bodyMat = Enum.Material.Wood,
-		limb = Color3.fromRGB(85, 55, 32),
-		accent = Color3.fromRGB(90, 255, 80),
+		body = Color3.fromRGB(90, 140, 76),
+		bodyMat = Enum.Material.SmoothPlastic,
+		limb = Color3.fromRGB(64, 107, 56),
+		accent = Color3.fromRGB(110, 255, 100),
 		accentMat = Enum.Material.Neon,
-		eye = Color3.fromRGB(120, 255, 90),
+		accent2 = Color3.fromRGB(130, 255, 90),
+		face = Color3.fromRGB(64, 107, 56),
+		eye = Color3.fromRGB(130, 255, 90),
 		light = Color3.fromRGB(110, 255, 90),
-		style = "colosso",
+		style = "tartaruga",
+		gait = "quad",
+		joints = { legL = V(-5.4, 6, 5.2), legR = V(5.4, 6, 5.2), armL = V(-5.4, 6, -5), armR = V(5.4, 6, -5) },
 	},
 	{
-		name = "Monarca do Gelo",
+		name = "Serpente do Gelo",
 		speed = 17.5,
 		damage = 70,
 		scale = 1.8,
 		nameColor = Color3.fromRGB(160, 230, 255),
-		body = Color3.fromRGB(45, 80, 175),
+		body = Color3.fromRGB(140, 204, 250),
 		bodyMat = Enum.Material.SmoothPlastic,
-		limb = Color3.fromRGB(160, 215, 255),
+		limb = Color3.fromRGB(90, 153, 230),
 		accent = Color3.fromRGB(180, 240, 255),
-		accentMat = Enum.Material.Ice,
-		eye = Color3.fromRGB(140, 245, 255),
+		accentMat = Enum.Material.Neon,
+		accent2 = Color3.fromRGB(100, 240, 255),
+		face = Color3.fromRGB(90, 153, 230),
+		eye = Color3.fromRGB(100, 240, 255),
 		light = Color3.fromRGB(140, 220, 255),
-		style = "monarca",
+		style = "serpente",
+		gait = "serpent",
+		joints = { legL = V(0, 2.4, 6) },
 	},
 	{
-		name = "Abismo Cósmico",
+		name = "Aranha do Abismo",
 		speed = 18,
 		damage = 85,
 		scale = 1.9,
 		nameColor = Color3.fromRGB(210, 120, 255),
-		body = Color3.fromRGB(28, 15, 52),
+		body = Color3.fromRGB(26, 15, 46),
 		bodyMat = Enum.Material.SmoothPlastic,
-		limb = Color3.fromRGB(75, 40, 125),
-		accent = Color3.fromRGB(170, 70, 255),
+		limb = Color3.fromRGB(36, 20, 61),
+		accent = Color3.fromRGB(150, 50, 255),
 		accentMat = Enum.Material.Neon,
-		eye = Color3.fromRGB(220, 110, 255),
+		accent2 = Color3.fromRGB(220, 100, 255),
+		face = Color3.fromRGB(36, 20, 61),
+		eye = Color3.fromRGB(220, 100, 255),
 		light = Color3.fromRGB(180, 80, 255),
-		style = "abismo",
+		style = "aranha",
+		gait = "spider",
+		joints = { legL = V(-2.6, 8.4, -1), legR = V(2.6, 8.4, -1), armL = V(-1.2, 7.2, -5.6), armR = V(1.2, 7.2, -5.6) },
 	},
 	{
-		name = "Devastador Infernal",
+		name = "Cérbero Infernal",
 		speed = 18.5,
 		damage = 100,
 		scale = 2.1,
 		nameColor = Color3.fromRGB(255, 110, 40),
-		body = Color3.fromRGB(38, 24, 22),
-		bodyMat = Enum.Material.Basalt,
-		limb = Color3.fromRGB(28, 18, 18),
-		accent = Color3.fromRGB(255, 60, 10),
+		body = Color3.fromRGB(31, 20, 20),
+		bodyMat = Enum.Material.SmoothPlastic,
+		limb = Color3.fromRGB(51, 31, 26),
+		accent = Color3.fromRGB(255, 90, 15),
 		accentMat = Enum.Material.Neon,
-		eye = Color3.fromRGB(255, 220, 50),
+		accent2 = Color3.fromRGB(255, 215, 50),
+		face = Color3.fromRGB(51, 31, 26),
+		eye = Color3.fromRGB(255, 215, 50),
 		light = Color3.fromRGB(255, 80, 20),
-		style = "devastador",
+		style = "cerbero",
+		gait = "quad",
+		joints = { legL = V(-3.2, 7.4, 5.2), legR = V(3.2, 7.4, 5.2), armL = V(-3.2, 8, -4.4), armR = V(3.2, 8, -4.4) },
 	},
 }
 
@@ -137304,7 +137391,7 @@ local SHOULDER_X, SHOULDER_Y = 5.4, 10.6
 local function buildRig(boss)
 	local d = boss.def
 	local neon = Enum.Material.Neon
-	local style = d.style
+	local style = d.rig or d.style
 	local C, A, V = CFrame.new, CFrame.Angles, Vector3.new
 
 	-- números pseudoaleatórios fixos (o boss sai sempre igual)
@@ -137828,6 +137915,7 @@ local function spawnBoss(zoneIndex)
 	}
 	local torso, head = buildRig(boss)
 	boss.custom = findCustomBoss(def.style)
+	boss.hasCustom = boss.custom ~= nil
 	boss.torso = torso
 	model.PrimaryPart = torso
 	buildGui(boss, head)
@@ -137874,13 +137962,75 @@ local function pose(boss, t)
 	local waist = CFrame.new(0, HIP_Y * s, 0)
 	local body = root * CFrame.new(0, bob, 0) * waist * CFrame.Angles(-0.1 * w + boss.lean, 0, sw * 0.05 * w) * waist:Inverse()
 	local raise = boss.raise
-	local pivots = {
-		body = body,
-		legL = root * CFrame.new(-HIP_X * s, HIP_Y * s, 0) * CFrame.Angles(swing, 0, 0),
-		legR = root * CFrame.new(HIP_X * s, HIP_Y * s, 0) * CFrame.Angles(-swing, 0, 0),
-		armL = body * CFrame.new(-SHOULDER_X * s, SHOULDER_Y * s, 0) * CFrame.Angles(-swing * 0.9 + raise, 0, -0.12),
-		armR = body * CFrame.new(SHOULDER_X * s, SHOULDER_Y * s, 0) * CFrame.Angles(swing * 0.9 + raise, 0, 0.12),
-	}
+	local pivots
+	-- sem o modelo importado, o boss usa o rig de blocos (bípede)
+	local gait = boss.hasCustom and boss.def.gait or "biped"
+	local J = boss.hasCustom and boss.def.joints or {}
+	-- gira o grupo em volta da sua junta (J) mantendo o pivô original do rig (rest)
+	local function around(base, g, rot, rest)
+		local j = (J[g] or rest.Position / s) * s
+		return base * CFrame.new(j) * rot * CFrame.new(-j) * rest
+	end
+	local restLegL, restLegR = CFrame.new(-HIP_X * s, HIP_Y * s, 0), CFrame.new(HIP_X * s, HIP_Y * s, 0)
+	local restArmL, restArmR = CFrame.new(-SHOULDER_X * s, SHOULDER_Y * s, 0), CFrame.new(SHOULDER_X * s, SHOULDER_Y * s, 0)
+	if gait == "quad" then
+		-- 4 patas: pares diagonais, levanta as patas da frente no ataque
+		local qb = root * CFrame.new(0, math.abs(sw) * 0.25 * w * s, 0)
+		local qbody = qb * CFrame.new(0, 7 * s, 0) * CFrame.Angles(-raise * 0.25 + boss.lean * 0.5, 0, sw * 0.03 * w) * CFrame.new(0, -7 * s, 0)
+		pivots = {
+			body = qbody,
+			legL = around(root, "legL", CFrame.Angles(swing * 0.8, 0, 0), restLegL),
+			legR = around(root, "legR", CFrame.Angles(-swing * 0.8, 0, 0), restLegR),
+			armL = around(qbody, "armL", CFrame.Angles(-swing * 0.8 + raise * 0.6, 0, 0), restArmL),
+			armR = around(qbody, "armR", CFrame.Angles(swing * 0.8 + raise * 0.6, 0, 0), restArmR),
+		}
+	elseif gait == "serpent" then
+		-- serpente: corpo ondula de lado, cauda chicoteia ao contrário, bote no ataque
+		local wig = math.sin(boss.phase * 0.7) * (0.12 * w + 0.03)
+		local sbody = root * CFrame.Angles(0, wig, 0) * CFrame.new(0, 2.4 * s, 0)
+			* CFrame.Angles(-raise * 0.3 + boss.lean, 0, wig * 0.6) * CFrame.new(0, -2.4 * s, 0)
+		pivots = {
+			body = sbody,
+			legL = around(root, "legL", CFrame.Angles(0, -wig * 2.2, 0), restLegL),
+			legR = sbody * restLegR,
+			armL = sbody * restArmL,
+			armR = sbody * restArmR,
+		}
+	elseif gait == "spider" then
+		-- aranha: as patas de cada lado sobem e descem alternadas, presas abrem no ataque
+		local sb = root * CFrame.new(0, bob * 0.4, 0) * CFrame.new(0, 8 * s, 0) * CFrame.Angles(boss.lean, 0, sw * 0.04 * w) * CFrame.new(0, -8 * s, 0)
+		local lift = sw * 0.22 * w
+		pivots = {
+			body = sb,
+			legL = around(sb, "legL", CFrame.Angles(0, lift, -lift * 0.6), restLegL),
+			legR = around(sb, "legR", CFrame.Angles(0, lift, -lift * 0.6), restLegR),
+			armL = around(sb, "armL", CFrame.Angles(raise * 0.5, -raise * 0.4 - math.abs(sw) * 0.15, 0), restArmL),
+			armR = around(sb, "armR", CFrame.Angles(raise * 0.5, raise * 0.4 + math.abs(sw) * 0.15, 0), restArmR),
+		}
+	elseif gait == "float" then
+		-- flutua: sobe e desce devagar, tentáculos balançam
+		local fb = root * CFrame.new(0, (1.2 + math.sin(t * 1.6) * 0.6) * s, 0) * CFrame.new(0, 10 * s, 0)
+			* CFrame.Angles(-0.15 * w + boss.lean, 0, math.sin(t * 1.1) * 0.05) * CFrame.new(0, -10 * s, 0)
+		local function wave(k, sx, sz)
+			local a = math.sin(t * 2.2 + k) * 0.18 + swing * 0.3
+			return CFrame.Angles(a * sz - raise * 0.25 * -sz, 0, -a * sx)
+		end
+		pivots = {
+			body = fb,
+			legL = around(fb, "legL", wave(0, -1, 1), restLegL),
+			legR = around(fb, "legR", wave(1.6, 1, 1), restLegR),
+			armL = around(fb, "armL", wave(3.1, -1, -1), restArmL),
+			armR = around(fb, "armR", wave(4.7, 1, -1), restArmR),
+		}
+	else
+		pivots = {
+			body = body,
+			legL = around(root, "legL", CFrame.Angles(swing, 0, 0), restLegL),
+			legR = around(root, "legR", CFrame.Angles(-swing, 0, 0), restLegR),
+			armL = around(body, "armL", CFrame.Angles(-swing * 0.9 + raise, 0, -0.12), restArmL),
+			armR = around(body, "armR", CFrame.Angles(swing * 0.9 + raise, 0, 0.12), restArmR),
+		}
+	end
 	local cframes = boss.cframes
 	for i, offset in ipairs(boss.offsets) do
 		cframes[i] = pivots[boss.groups[i]] * offset
@@ -145594,6 +145744,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local CustomMeshes = require(Shared.CustomMeshes)
 local FruitModels = require(Shared.FruitModels)
+local TREE_SHAPE
 local TREE_MESH_NAMES = { "arvore_fase1_floresta", "arvore_fase2_neve", "arvore_fase3_vulcao", "arvore_fase4_cosmica" }
 local Format = require(Shared.Format)
 local Remotes = require(Shared.Remotes)
@@ -145651,6 +145802,169 @@ local function rollTreeFruit(tree)
 	holder.Parent = tree
 end
 
+-- { altura do tronco, grossura }
+TREE_SHAPE = {
+	{ 20, 3.6 }, -- 1 carvalho redondo
+	{ 22, 3 }, -- 2 pinheiro nevado
+	{ 17, 4.2 }, -- 3 árvore seca de lava
+	{ 24, 2.4 }, -- 4 árvore-cogumelo cósmica
+	{ 15, 7 }, -- 5 baobá ancestral
+	{ 16, 3.2, Enum.Material.SmoothPlastic }, -- 6 coral
+	{ 21, 3, Enum.Material.Glass }, -- 7 árvore de cristal
+	{ 19, 4, Enum.Material.Basalt }, -- 8 árvore infernal de chamas
+}
+
+local function cylinder(parent, name, len, dia, cf, color, material)
+	local p = block(parent, name, Vector3.new(len, dia, dia), cf * CFrame.Angles(0, 0, math.pi / 2), color, material)
+	p.Shape = Enum.PartType.Cylinder
+	return p
+end
+
+local function ball(parent, name, d, cf, color, material)
+	local p = block(parent, name, Vector3.new(d, d, d), cf, color, material)
+	p.Shape = Enum.PartType.Ball
+	return p
+end
+
+-- copas diferentes por zona (devolvem o topo da copa)
+local CANOPY = {}
+CANOPY[2] = function(model, base, s, trunkH, zone, rng, C)
+	-- pinheiro: andares que afinam para cima, com neve em cima de cada um
+	local y = trunkH * 0.3
+	local w = 17 * s
+	for i = 1, 6 do
+		local h = 3.4 * s
+		for k = 0, 1 do
+			block(model, "Leaves", Vector3.new(w, h, w * 0.7), base * CFrame.new(0, y + h / 2, 0) * CFrame.Angles(0, k * math.pi / 2 + i * 0.3, 0), (i % 2 == 0) and C.main or C.dark, Enum.Material.Plastic)
+		end
+		block(model, "Snow", Vector3.new(w * 0.75, 0.7 * s, w * 0.5), base * CFrame.new(0, y + h + 0.3 * s, 0) * CFrame.Angles(0, i * 0.3, 0), Color3.fromRGB(245, 250, 255), Enum.Material.Snow)
+		y += h * 0.95
+		w -= 2.5 * s
+	end
+	block(model, "Leaves", Vector3.new(2, 4, 2) * s, base * CFrame.new(0, y + 2 * s, 0), C.dark, Enum.Material.Plastic)
+	ball(model, "Snow", 2.2 * s, base * CFrame.new(0, y + 4 * s, 0), Color3.fromRGB(245, 250, 255), Enum.Material.Snow)
+	return y + 5 * s
+end
+CANOPY[3] = function(model, base, s, trunkH, zone, rng, C)
+	-- árvore seca: galhos tortos com rachaduras de lava e brasas na ponta
+	for k = 0, 4 do
+		local a = k * math.pi * 2 / 5 + rng:NextNumber(-0.3, 0.3)
+		local tilt = math.rad(rng:NextNumber(35, 55))
+		local len = rng:NextNumber(8, 11) * s
+		local root = base * CFrame.new(0, trunkH - 1.5 * s, 0) * CFrame.Angles(0, a, 0) * CFrame.Angles(0, 0, -tilt)
+		block(model, "Branch", Vector3.new(1.2 * s, len, 1.2 * s), root * CFrame.new(0, len / 2, 0), zone.trunk, Enum.Material.Basalt)
+		block(model, "Lava", Vector3.new(0.4 * s, len * 0.7, 1.3 * s), root * CFrame.new(0, len / 2, 0), C.light, Enum.Material.Neon)
+		local tip = root * CFrame.new(0, len, 0)
+		block(model, "Branch", Vector3.new(0.8 * s, 4 * s, 0.8 * s), tip * CFrame.Angles(0, 0, math.rad(50)) * CFrame.new(0, 2 * s, 0), zone.trunk, Enum.Material.Basalt)
+		ball(model, "Leaves", rng:NextNumber(2.6, 3.6) * s, tip, (k % 2 == 0) and C.main or C.light, Enum.Material.Neon)
+	end
+	for f = 0, 3 do
+		block(model, "Lava", Vector3.new(0.5 * s, trunkH * 0.6, 0.3 * s), base * CFrame.Angles(0, f * math.pi / 2, 0) * CFrame.new(0, trunkH * 0.45, 2.15 * s), C.light, Enum.Material.Neon)
+	end
+	return trunkH + 9 * s
+end
+CANOPY[4] = function(model, base, s, trunkH, zone, rng, C)
+	-- cogumelo cósmico: chapéu largo com bolinhas e anéis flutuando em volta
+	local y = trunkH
+	cylinder(model, "Leaves", 4 * s, 20 * s, base * CFrame.new(0, y + 1 * s, 0), C.main, Enum.Material.SmoothPlastic)
+	cylinder(model, "Leaves", 1.2 * s, 16 * s, base * CFrame.new(0, y - 1.4 * s, 0), C.dark, Enum.Material.SmoothPlastic)
+	ball(model, "Leaves", 13 * s, base * CFrame.new(0, y + 2.5 * s, 0), C.main, Enum.Material.SmoothPlastic)
+	for k = 1, 9 do
+		local a = k * 0.7
+		local r = (k % 3 + 1) * 2.4 * s
+		ball(model, "Spot", rng:NextNumber(1.6, 2.6) * s, base * CFrame.new(math.cos(a) * r, y + 3.6 * s - r * 0.25, math.sin(a) * r), C.light, Enum.Material.Neon)
+	end
+	for k = 1, 6 do
+		local a = k * math.pi / 3
+		local orb = ball(model, "Orb", 1.4 * s, base * CFrame.new(math.cos(a) * 9 * s, y - (3 + k % 3 * 3) * s, math.sin(a) * 9 * s), C.light, Enum.Material.Neon)
+		orb.CanCollide = false
+	end
+	return y + 9 * s
+end
+CANOPY[5] = function(model, base, s, trunkH, zone, rng, C)
+	-- baobá ancestral: tronco gordo, copa achatada em andares, musgo e runas brilhando
+	for i, w in ipairs({ 26, 22, 15 }) do
+		local y = trunkH + (i - 1) * 2.6 * s
+		for k = 0, 2 do
+			block(model, "Leaves", Vector3.new(w * s, 2.6 * s, w * 0.55 * s), base * CFrame.new(0, y, 0) * CFrame.Angles(0, k * math.pi / 3, 0), (i == 3) and C.light or C.main, Enum.Material.Plastic)
+		end
+	end
+	for k = 0, 5 do
+		local a = k * math.pi / 3
+		ball(model, "Flower", 1.6 * s, base * CFrame.new(math.cos(a) * 10 * s, trunkH + 1.6 * s, math.sin(a) * 10 * s), C.light, Enum.Material.Neon)
+	end
+	for f = 0, 3 do
+		local face = base * CFrame.Angles(0, f * math.pi / 2, 0) * CFrame.new(0, 0, 3.55 * s)
+		block(model, "Rune", Vector3.new(1.6, 0.4, 0.2) * s, face * CFrame.new(0, trunkH * 0.35, 0), zone.fruitColor, Enum.Material.Neon)
+		block(model, "Rune", Vector3.new(0.4, 2.2, 0.2) * s, face * CFrame.new(0, trunkH * 0.5, 0), zone.fruitColor, Enum.Material.Neon)
+		block(model, "Moss", Vector3.new(4, 2, 0.4) * s, face * CFrame.new(0, trunkH * 0.85, 0), C.dark, Enum.Material.Grass)
+	end
+	return trunkH + 9 * s
+end
+CANOPY[6] = function(model, base, s, trunkH, zone, rng, C)
+	-- coral: braços que se dividem, pontas coloridas, sem folhas
+	local tips = { C.light, C.main, Color3.fromRGB(255, 120, 170) }
+	local top = trunkH
+	for k = 0, 5 do
+		local a = k * math.pi / 3 + rng:NextNumber(-0.2, 0.2)
+		local y0 = trunkH * rng:NextNumber(0.45, 0.95)
+		local tilt = math.rad(rng:NextNumber(30, 50))
+		local len = rng:NextNumber(6, 9) * s
+		local root = base * CFrame.new(0, y0, 0) * CFrame.Angles(0, a, 0) * CFrame.Angles(0, 0, -tilt)
+		block(model, "Coral", Vector3.new(1.6 * s, len, 1.6 * s), root * CFrame.new(0, len / 2, 0), zone.trunk, Enum.Material.SmoothPlastic)
+		local tip = root * CFrame.new(0, len, 0) * CFrame.Angles(0, 0, tilt)
+		block(model, "Coral", Vector3.new(1.2 * s, 5 * s, 1.2 * s), tip * CFrame.new(0, 2.5 * s, 0), zone.trunk, Enum.Material.SmoothPlastic)
+		ball(model, "Leaves", 2.6 * s, tip * CFrame.new(0, 5.2 * s, 0), tips[k % 3 + 1], Enum.Material.Neon)
+		top = math.max(top, (tip * CFrame.new(0, 6.5 * s, 0)).Position.Y - base.Position.Y)
+	end
+	ball(model, "Leaves", 3.6 * s, base * CFrame.new(0, trunkH + 1.6 * s, 0), C.light, Enum.Material.Neon)
+	for k = 1, 4 do
+		ball(model, "Bubble", rng:NextNumber(0.8, 1.6) * s, base * CFrame.new(rng:NextNumber(-6, 6) * s, trunkH * rng:NextNumber(0.5, 1.2), rng:NextNumber(-6, 6) * s), Color3.fromRGB(220, 245, 255), Enum.Material.Glass).Transparency = 0.5
+	end
+	return math.max(top, trunkH + 4 * s)
+end
+CANOPY[7] = function(model, base, s, trunkH, zone, rng, C)
+	-- árvore de cristal: estilhaços brilhantes apontando para fora
+	ball(model, "Leaves", 7 * s, base * CFrame.new(0, trunkH + 1 * s, 0), C.dark, Enum.Material.Glass).Transparency = 0.2
+	for k = 0, 11 do
+		local a = k * math.pi / 6 + rng:NextNumber(-0.2, 0.2)
+		local up = math.rad(rng:NextNumber(15, 75))
+		local len = rng:NextNumber(7, 12) * s
+		local cf = base * CFrame.new(0, trunkH + 1 * s, 0) * CFrame.Angles(0, a, 0) * CFrame.Angles(0, 0, -(math.pi / 2 - up))
+		local shard = block(model, "Crystal", Vector3.new(1.8 * s, len, 1.8 * s), cf * CFrame.new(0, len / 2 + 1.5 * s, 0) * CFrame.Angles(0, math.rad(45), 0), (k % 3 == 0) and C.light or C.main, Enum.Material.Neon)
+		shard.Transparency = 0.1
+	end
+	block(model, "Crystal", Vector3.new(2.4, 10, 2.4) * s, base * CFrame.new(0, trunkH + 7 * s, 0) * CFrame.Angles(0, math.rad(45), 0), C.light, Enum.Material.Neon)
+	return trunkH + 12 * s
+end
+CANOPY[8] = function(model, base, s, trunkH, zone, rng, C)
+	-- árvore infernal: espinhos no tronco e copa de chamas
+	for k = 0, 7 do
+		local a = k * math.pi / 4
+		local y = trunkH * (0.3 + (k % 4) * 0.15)
+		block(model, "Thorn", Vector3.new(0.9, 3.2, 0.9) * s, base * CFrame.new(0, y, 0) * CFrame.Angles(0, a, 0) * CFrame.new(2.4 * s, 0, 0) * CFrame.Angles(0, 0, math.rad(-65)), Color3.fromRGB(20, 12, 12), Enum.Material.Basalt)
+	end
+	for i = 1, 4 do
+		local w = (18 - i * 3.4) * s
+		local y = trunkH + (i - 1) * 3.4 * s
+		for k = 0, 1 do
+			block(model, "Leaves", Vector3.new(w, 3.6 * s, w * 0.75), base * CFrame.new(0, y, 0) * CFrame.Angles(0, k * math.pi / 2 + i * 0.4, 0), ({ C.dark, C.main, C.light, C.light })[i], Enum.Material.Neon)
+		end
+	end
+	for k = 0, 5 do
+		local a = k * math.pi / 3
+		local flame = block(model, "Flame", Vector3.new(1.6, 5, 2.6) * s, base * CFrame.new(math.cos(a) * 6 * s, trunkH + 4 * s, math.sin(a) * 6 * s) * CFrame.Angles(0, -a, 0), C.light, Enum.Material.Neon)
+		flame.Transparency = 0.15
+	end
+	local fire = Instance.new("Fire")
+	fire.Size = 12 * s
+	fire.Heat = 12
+	fire.Color = C.light
+	fire.SecondaryColor = C.dark
+	fire.Parent = model:FindFirstChild("Trunk")
+	return trunkH + 14 * s
+end
+
 local function buildTree(zoneIndex, position, rng)
 	local zone = Config.Zones[zoneIndex]
 	nextId += 1
@@ -145665,9 +145979,11 @@ local function buildTree(zoneIndex, position, rng)
 	local scale = 1 + (zoneIndex - 1) * 0.08
 	local s = scale
 	local base = CFrame.new(position) * CFrame.Angles(0, math.rad(rng:NextInteger(0, 3) * 90), 0)
-	local trunkH = 20 * s -- tronco alto (árvore do tamanho de uma palmeira)
-	local trunkW = 3.6 * s
-	local trunk = block(model, "Trunk", Vector3.new(trunkW, trunkH, trunkW), base * CFrame.new(0, trunkH / 2, 0), zone.trunk, Enum.Material.Wood)
+	-- cada zona tem uma árvore com forma própria (TREE_SHAPE): altura e grossura do tronco
+	local shape = TREE_SHAPE[zoneIndex] or TREE_SHAPE[1]
+	local trunkH = shape[1] * s
+	local trunkW = shape[2] * s
+	local trunk = block(model, "Trunk", Vector3.new(trunkW, trunkH, trunkW), base * CFrame.new(0, trunkH / 2, 0), zone.trunk, shape[3] or Enum.Material.Wood)
 	local barkDark = zone.trunk:Lerp(Color3.new(0, 0, 0), 0.28)
 	local barkLight = zone.trunk:Lerp(Color3.new(1, 1, 1), 0.18)
 	-- casca: faixas verticais mais escuras nas 4 faces + um nó claro
@@ -145703,51 +146019,57 @@ local function buildTree(zoneIndex, position, rng)
 	local shadow = dark:Lerp(Color3.new(0, 0, 0), 0.18)
 	local shine = main:Lerp(Color3.new(1, 1, 1), 0.3)
 
-	-- copa voxel arredondada: camadas de duas placas cruzadas (cantos chanfrados),
-	-- sombra embaixo e brilho em cima
-	local layers = {
-		{ 10, 2, shadow },
-		{ 15, 2.6, dark },
-		{ 17.5, 3.2, main },
-		{ 17.5, 3.2, main },
-		{ 15, 2.8, main },
-		{ 11, 2.4, light },
-		{ 6, 1.8, light },
-	}
-	local canopyBottom = trunkH - 1.2 * s
-	local y = canopyBottom
-	local layerY = {}
-	for li, layer in ipairs(layers) do
-		local w, h = layer[1] * s, layer[2] * s
-		local cf = base * CFrame.new(0, y + h / 2, 0)
-		local cut = w * 0.3
-		block(model, "Leaves", Vector3.new(w, h, w - cut), cf, layer[3], Enum.Material.Plastic)
-		block(model, "Leaves", Vector3.new(w - cut, h, w), cf, layer[3], Enum.Material.Plastic)
-		layerY[li] = y
-		y += h
-	end
-	local canopyTop = y
-	-- tufos nas laterais (mais escuros embaixo, mais claros em cima)
-	for k = 1, 8 do
-		local a = math.rad(k * 45 + rng:NextNumber(-10, 10))
-		local r = rng:NextNumber(7, 7.8) * s
-		local up = rng:NextNumber(0, 1)
-		local by = layerY[2] + (1.5 + up * 7) * s
-		local bs = rng:NextNumber(3.6, 4.6) * s
-		local tone = (up < 0.35) and dark or ((up < 0.75) and main or light)
-		block(model, "Leaves", Vector3.new(bs, bs * 0.85, bs), base * CFrame.new(math.cos(a) * r, by, math.sin(a) * r) * CFrame.Angles(0, a, 0), tone, Enum.Material.Plastic)
-	end
-	-- tufos no topo
-	for k = 1, 3 do
-		local a = math.rad(k * 120 + rng:NextNumber(0, 40))
-		local bs = rng:NextNumber(3, 4) * s
-		block(model, "Leaves", Vector3.new(bs, bs * 0.7, bs), base * CFrame.new(math.cos(a) * 3.6 * s, canopyTop - 0.6 * s, math.sin(a) * 3.6 * s), light, Enum.Material.Plastic)
-	end
-	-- pontos de brilho (luz batendo na copa)
-	for k = 1, 3 do
-		local a = math.rad(k * 120 + 60 + rng:NextNumber(-15, 15))
-		local r = 6.6 * s
-		block(model, "Leaves", Vector3.new(1.8, 1.4, 1.8) * s, base * CFrame.new(math.cos(a) * r, layerY[5] + 1.6 * s, math.sin(a) * r), shine, Enum.Material.Plastic)
+	local canopyTop
+	if CANOPY[zoneIndex] then
+		canopyTop = CANOPY[zoneIndex](model, base, s, trunkH, zone, rng, { dark = dark, main = main, light = light })
+	else
+		-- copa voxel arredondada: camadas de duas placas cruzadas (cantos chanfrados),
+		-- sombra embaixo e brilho em cima
+		local layers = {
+			{ 10, 2, shadow },
+			{ 15, 2.6, dark },
+			{ 17.5, 3.2, main },
+			{ 17.5, 3.2, main },
+			{ 15, 2.8, main },
+			{ 11, 2.4, light },
+			{ 6, 1.8, light },
+		}
+		local canopyBottom = trunkH - 1.2 * s
+		local y = canopyBottom
+		local layerY = {}
+		for li, layer in ipairs(layers) do
+			local w, h = layer[1] * s, layer[2] * s
+			local cf = base * CFrame.new(0, y + h / 2, 0)
+			local cut = w * 0.3
+			block(model, "Leaves", Vector3.new(w, h, w - cut), cf, layer[3], Enum.Material.Plastic)
+			block(model, "Leaves", Vector3.new(w - cut, h, w), cf, layer[3], Enum.Material.Plastic)
+			layerY[li] = y
+			y += h
+		end
+		canopyTop = y
+		-- tufos nas laterais (mais escuros embaixo, mais claros em cima)
+		for k = 1, 8 do
+			local a = math.rad(k * 45 + rng:NextNumber(-10, 10))
+			local r = rng:NextNumber(7, 7.8) * s
+			local up = rng:NextNumber(0, 1)
+			local by = layerY[2] + (1.5 + up * 7) * s
+			local bs = rng:NextNumber(3.6, 4.6) * s
+			local tone = (up < 0.35) and dark or ((up < 0.75) and main or light)
+			block(model, "Leaves", Vector3.new(bs, bs * 0.85, bs), base * CFrame.new(math.cos(a) * r, by, math.sin(a) * r) * CFrame.Angles(0, a, 0), tone, Enum.Material.Plastic)
+		end
+		-- tufos no topo
+		for k = 1, 3 do
+			local a = math.rad(k * 120 + rng:NextNumber(0, 40))
+			local bs = rng:NextNumber(3, 4) * s
+			block(model, "Leaves", Vector3.new(bs, bs * 0.7, bs), base * CFrame.new(math.cos(a) * 3.6 * s, canopyTop - 0.6 * s, math.sin(a) * 3.6 * s), light, Enum.Material.Plastic)
+		end
+		-- pontos de brilho (luz batendo na copa)
+		for k = 1, 3 do
+			local a = math.rad(k * 120 + 60 + rng:NextNumber(-15, 15))
+			local r = 6.6 * s
+			block(model, "Leaves", Vector3.new(1.8, 1.4, 1.8) * s, base * CFrame.new(math.cos(a) * r, layerY[5] + 1.6 * s, math.sin(a) * r), shine, Enum.Material.Plastic)
+		end
+
 	end
 
 	-- galho lateral de onde pende UMA fruta (é a que cai); o tamanho mostra o que vai cair

@@ -8,6 +8,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local CustomMeshes = require(Shared.CustomMeshes)
 local FruitModels = require(Shared.FruitModels)
+local TREE_SHAPE
 local TREE_MESH_NAMES = { "arvore_fase1_floresta", "arvore_fase2_neve", "arvore_fase3_vulcao", "arvore_fase4_cosmica" }
 local Format = require(Shared.Format)
 local Remotes = require(Shared.Remotes)
@@ -65,6 +66,169 @@ local function rollTreeFruit(tree)
 	holder.Parent = tree
 end
 
+-- { altura do tronco, grossura }
+TREE_SHAPE = {
+	{ 20, 3.6 }, -- 1 carvalho redondo
+	{ 22, 3 }, -- 2 pinheiro nevado
+	{ 17, 4.2 }, -- 3 árvore seca de lava
+	{ 24, 2.4 }, -- 4 árvore-cogumelo cósmica
+	{ 15, 7 }, -- 5 baobá ancestral
+	{ 16, 3.2, Enum.Material.SmoothPlastic }, -- 6 coral
+	{ 21, 3, Enum.Material.Glass }, -- 7 árvore de cristal
+	{ 19, 4, Enum.Material.Basalt }, -- 8 árvore infernal de chamas
+}
+
+local function cylinder(parent, name, len, dia, cf, color, material)
+	local p = block(parent, name, Vector3.new(len, dia, dia), cf * CFrame.Angles(0, 0, math.pi / 2), color, material)
+	p.Shape = Enum.PartType.Cylinder
+	return p
+end
+
+local function ball(parent, name, d, cf, color, material)
+	local p = block(parent, name, Vector3.new(d, d, d), cf, color, material)
+	p.Shape = Enum.PartType.Ball
+	return p
+end
+
+-- copas diferentes por zona (devolvem o topo da copa)
+local CANOPY = {}
+CANOPY[2] = function(model, base, s, trunkH, zone, rng, C)
+	-- pinheiro: andares que afinam para cima, com neve em cima de cada um
+	local y = trunkH * 0.3
+	local w = 17 * s
+	for i = 1, 6 do
+		local h = 3.4 * s
+		for k = 0, 1 do
+			block(model, "Leaves", Vector3.new(w, h, w * 0.7), base * CFrame.new(0, y + h / 2, 0) * CFrame.Angles(0, k * math.pi / 2 + i * 0.3, 0), (i % 2 == 0) and C.main or C.dark, Enum.Material.Plastic)
+		end
+		block(model, "Snow", Vector3.new(w * 0.75, 0.7 * s, w * 0.5), base * CFrame.new(0, y + h + 0.3 * s, 0) * CFrame.Angles(0, i * 0.3, 0), Color3.fromRGB(245, 250, 255), Enum.Material.Snow)
+		y += h * 0.95
+		w -= 2.5 * s
+	end
+	block(model, "Leaves", Vector3.new(2, 4, 2) * s, base * CFrame.new(0, y + 2 * s, 0), C.dark, Enum.Material.Plastic)
+	ball(model, "Snow", 2.2 * s, base * CFrame.new(0, y + 4 * s, 0), Color3.fromRGB(245, 250, 255), Enum.Material.Snow)
+	return y + 5 * s
+end
+CANOPY[3] = function(model, base, s, trunkH, zone, rng, C)
+	-- árvore seca: galhos tortos com rachaduras de lava e brasas na ponta
+	for k = 0, 4 do
+		local a = k * math.pi * 2 / 5 + rng:NextNumber(-0.3, 0.3)
+		local tilt = math.rad(rng:NextNumber(35, 55))
+		local len = rng:NextNumber(8, 11) * s
+		local root = base * CFrame.new(0, trunkH - 1.5 * s, 0) * CFrame.Angles(0, a, 0) * CFrame.Angles(0, 0, -tilt)
+		block(model, "Branch", Vector3.new(1.2 * s, len, 1.2 * s), root * CFrame.new(0, len / 2, 0), zone.trunk, Enum.Material.Basalt)
+		block(model, "Lava", Vector3.new(0.4 * s, len * 0.7, 1.3 * s), root * CFrame.new(0, len / 2, 0), C.light, Enum.Material.Neon)
+		local tip = root * CFrame.new(0, len, 0)
+		block(model, "Branch", Vector3.new(0.8 * s, 4 * s, 0.8 * s), tip * CFrame.Angles(0, 0, math.rad(50)) * CFrame.new(0, 2 * s, 0), zone.trunk, Enum.Material.Basalt)
+		ball(model, "Leaves", rng:NextNumber(2.6, 3.6) * s, tip, (k % 2 == 0) and C.main or C.light, Enum.Material.Neon)
+	end
+	for f = 0, 3 do
+		block(model, "Lava", Vector3.new(0.5 * s, trunkH * 0.6, 0.3 * s), base * CFrame.Angles(0, f * math.pi / 2, 0) * CFrame.new(0, trunkH * 0.45, 2.15 * s), C.light, Enum.Material.Neon)
+	end
+	return trunkH + 9 * s
+end
+CANOPY[4] = function(model, base, s, trunkH, zone, rng, C)
+	-- cogumelo cósmico: chapéu largo com bolinhas e anéis flutuando em volta
+	local y = trunkH
+	cylinder(model, "Leaves", 4 * s, 20 * s, base * CFrame.new(0, y + 1 * s, 0), C.main, Enum.Material.SmoothPlastic)
+	cylinder(model, "Leaves", 1.2 * s, 16 * s, base * CFrame.new(0, y - 1.4 * s, 0), C.dark, Enum.Material.SmoothPlastic)
+	ball(model, "Leaves", 13 * s, base * CFrame.new(0, y + 2.5 * s, 0), C.main, Enum.Material.SmoothPlastic)
+	for k = 1, 9 do
+		local a = k * 0.7
+		local r = (k % 3 + 1) * 2.4 * s
+		ball(model, "Spot", rng:NextNumber(1.6, 2.6) * s, base * CFrame.new(math.cos(a) * r, y + 3.6 * s - r * 0.25, math.sin(a) * r), C.light, Enum.Material.Neon)
+	end
+	for k = 1, 6 do
+		local a = k * math.pi / 3
+		local orb = ball(model, "Orb", 1.4 * s, base * CFrame.new(math.cos(a) * 9 * s, y - (3 + k % 3 * 3) * s, math.sin(a) * 9 * s), C.light, Enum.Material.Neon)
+		orb.CanCollide = false
+	end
+	return y + 9 * s
+end
+CANOPY[5] = function(model, base, s, trunkH, zone, rng, C)
+	-- baobá ancestral: tronco gordo, copa achatada em andares, musgo e runas brilhando
+	for i, w in ipairs({ 26, 22, 15 }) do
+		local y = trunkH + (i - 1) * 2.6 * s
+		for k = 0, 2 do
+			block(model, "Leaves", Vector3.new(w * s, 2.6 * s, w * 0.55 * s), base * CFrame.new(0, y, 0) * CFrame.Angles(0, k * math.pi / 3, 0), (i == 3) and C.light or C.main, Enum.Material.Plastic)
+		end
+	end
+	for k = 0, 5 do
+		local a = k * math.pi / 3
+		ball(model, "Flower", 1.6 * s, base * CFrame.new(math.cos(a) * 10 * s, trunkH + 1.6 * s, math.sin(a) * 10 * s), C.light, Enum.Material.Neon)
+	end
+	for f = 0, 3 do
+		local face = base * CFrame.Angles(0, f * math.pi / 2, 0) * CFrame.new(0, 0, 3.55 * s)
+		block(model, "Rune", Vector3.new(1.6, 0.4, 0.2) * s, face * CFrame.new(0, trunkH * 0.35, 0), zone.fruitColor, Enum.Material.Neon)
+		block(model, "Rune", Vector3.new(0.4, 2.2, 0.2) * s, face * CFrame.new(0, trunkH * 0.5, 0), zone.fruitColor, Enum.Material.Neon)
+		block(model, "Moss", Vector3.new(4, 2, 0.4) * s, face * CFrame.new(0, trunkH * 0.85, 0), C.dark, Enum.Material.Grass)
+	end
+	return trunkH + 9 * s
+end
+CANOPY[6] = function(model, base, s, trunkH, zone, rng, C)
+	-- coral: braços que se dividem, pontas coloridas, sem folhas
+	local tips = { C.light, C.main, Color3.fromRGB(255, 120, 170) }
+	local top = trunkH
+	for k = 0, 5 do
+		local a = k * math.pi / 3 + rng:NextNumber(-0.2, 0.2)
+		local y0 = trunkH * rng:NextNumber(0.45, 0.95)
+		local tilt = math.rad(rng:NextNumber(30, 50))
+		local len = rng:NextNumber(6, 9) * s
+		local root = base * CFrame.new(0, y0, 0) * CFrame.Angles(0, a, 0) * CFrame.Angles(0, 0, -tilt)
+		block(model, "Coral", Vector3.new(1.6 * s, len, 1.6 * s), root * CFrame.new(0, len / 2, 0), zone.trunk, Enum.Material.SmoothPlastic)
+		local tip = root * CFrame.new(0, len, 0) * CFrame.Angles(0, 0, tilt)
+		block(model, "Coral", Vector3.new(1.2 * s, 5 * s, 1.2 * s), tip * CFrame.new(0, 2.5 * s, 0), zone.trunk, Enum.Material.SmoothPlastic)
+		ball(model, "Leaves", 2.6 * s, tip * CFrame.new(0, 5.2 * s, 0), tips[k % 3 + 1], Enum.Material.Neon)
+		top = math.max(top, (tip * CFrame.new(0, 6.5 * s, 0)).Position.Y - base.Position.Y)
+	end
+	ball(model, "Leaves", 3.6 * s, base * CFrame.new(0, trunkH + 1.6 * s, 0), C.light, Enum.Material.Neon)
+	for k = 1, 4 do
+		ball(model, "Bubble", rng:NextNumber(0.8, 1.6) * s, base * CFrame.new(rng:NextNumber(-6, 6) * s, trunkH * rng:NextNumber(0.5, 1.2), rng:NextNumber(-6, 6) * s), Color3.fromRGB(220, 245, 255), Enum.Material.Glass).Transparency = 0.5
+	end
+	return math.max(top, trunkH + 4 * s)
+end
+CANOPY[7] = function(model, base, s, trunkH, zone, rng, C)
+	-- árvore de cristal: estilhaços brilhantes apontando para fora
+	ball(model, "Leaves", 7 * s, base * CFrame.new(0, trunkH + 1 * s, 0), C.dark, Enum.Material.Glass).Transparency = 0.2
+	for k = 0, 11 do
+		local a = k * math.pi / 6 + rng:NextNumber(-0.2, 0.2)
+		local up = math.rad(rng:NextNumber(15, 75))
+		local len = rng:NextNumber(7, 12) * s
+		local cf = base * CFrame.new(0, trunkH + 1 * s, 0) * CFrame.Angles(0, a, 0) * CFrame.Angles(0, 0, -(math.pi / 2 - up))
+		local shard = block(model, "Crystal", Vector3.new(1.8 * s, len, 1.8 * s), cf * CFrame.new(0, len / 2 + 1.5 * s, 0) * CFrame.Angles(0, math.rad(45), 0), (k % 3 == 0) and C.light or C.main, Enum.Material.Neon)
+		shard.Transparency = 0.1
+	end
+	block(model, "Crystal", Vector3.new(2.4, 10, 2.4) * s, base * CFrame.new(0, trunkH + 7 * s, 0) * CFrame.Angles(0, math.rad(45), 0), C.light, Enum.Material.Neon)
+	return trunkH + 12 * s
+end
+CANOPY[8] = function(model, base, s, trunkH, zone, rng, C)
+	-- árvore infernal: espinhos no tronco e copa de chamas
+	for k = 0, 7 do
+		local a = k * math.pi / 4
+		local y = trunkH * (0.3 + (k % 4) * 0.15)
+		block(model, "Thorn", Vector3.new(0.9, 3.2, 0.9) * s, base * CFrame.new(0, y, 0) * CFrame.Angles(0, a, 0) * CFrame.new(2.4 * s, 0, 0) * CFrame.Angles(0, 0, math.rad(-65)), Color3.fromRGB(20, 12, 12), Enum.Material.Basalt)
+	end
+	for i = 1, 4 do
+		local w = (18 - i * 3.4) * s
+		local y = trunkH + (i - 1) * 3.4 * s
+		for k = 0, 1 do
+			block(model, "Leaves", Vector3.new(w, 3.6 * s, w * 0.75), base * CFrame.new(0, y, 0) * CFrame.Angles(0, k * math.pi / 2 + i * 0.4, 0), ({ C.dark, C.main, C.light, C.light })[i], Enum.Material.Neon)
+		end
+	end
+	for k = 0, 5 do
+		local a = k * math.pi / 3
+		local flame = block(model, "Flame", Vector3.new(1.6, 5, 2.6) * s, base * CFrame.new(math.cos(a) * 6 * s, trunkH + 4 * s, math.sin(a) * 6 * s) * CFrame.Angles(0, -a, 0), C.light, Enum.Material.Neon)
+		flame.Transparency = 0.15
+	end
+	local fire = Instance.new("Fire")
+	fire.Size = 12 * s
+	fire.Heat = 12
+	fire.Color = C.light
+	fire.SecondaryColor = C.dark
+	fire.Parent = model:FindFirstChild("Trunk")
+	return trunkH + 14 * s
+end
+
 local function buildTree(zoneIndex, position, rng)
 	local zone = Config.Zones[zoneIndex]
 	nextId += 1
@@ -79,9 +243,11 @@ local function buildTree(zoneIndex, position, rng)
 	local scale = 1 + (zoneIndex - 1) * 0.08
 	local s = scale
 	local base = CFrame.new(position) * CFrame.Angles(0, math.rad(rng:NextInteger(0, 3) * 90), 0)
-	local trunkH = 20 * s -- tronco alto (árvore do tamanho de uma palmeira)
-	local trunkW = 3.6 * s
-	local trunk = block(model, "Trunk", Vector3.new(trunkW, trunkH, trunkW), base * CFrame.new(0, trunkH / 2, 0), zone.trunk, Enum.Material.Wood)
+	-- cada zona tem uma árvore com forma própria (TREE_SHAPE): altura e grossura do tronco
+	local shape = TREE_SHAPE[zoneIndex] or TREE_SHAPE[1]
+	local trunkH = shape[1] * s
+	local trunkW = shape[2] * s
+	local trunk = block(model, "Trunk", Vector3.new(trunkW, trunkH, trunkW), base * CFrame.new(0, trunkH / 2, 0), zone.trunk, shape[3] or Enum.Material.Wood)
 	local barkDark = zone.trunk:Lerp(Color3.new(0, 0, 0), 0.28)
 	local barkLight = zone.trunk:Lerp(Color3.new(1, 1, 1), 0.18)
 	-- casca: faixas verticais mais escuras nas 4 faces + um nó claro
@@ -117,51 +283,57 @@ local function buildTree(zoneIndex, position, rng)
 	local shadow = dark:Lerp(Color3.new(0, 0, 0), 0.18)
 	local shine = main:Lerp(Color3.new(1, 1, 1), 0.3)
 
-	-- copa voxel arredondada: camadas de duas placas cruzadas (cantos chanfrados),
-	-- sombra embaixo e brilho em cima
-	local layers = {
-		{ 10, 2, shadow },
-		{ 15, 2.6, dark },
-		{ 17.5, 3.2, main },
-		{ 17.5, 3.2, main },
-		{ 15, 2.8, main },
-		{ 11, 2.4, light },
-		{ 6, 1.8, light },
-	}
-	local canopyBottom = trunkH - 1.2 * s
-	local y = canopyBottom
-	local layerY = {}
-	for li, layer in ipairs(layers) do
-		local w, h = layer[1] * s, layer[2] * s
-		local cf = base * CFrame.new(0, y + h / 2, 0)
-		local cut = w * 0.3
-		block(model, "Leaves", Vector3.new(w, h, w - cut), cf, layer[3], Enum.Material.Plastic)
-		block(model, "Leaves", Vector3.new(w - cut, h, w), cf, layer[3], Enum.Material.Plastic)
-		layerY[li] = y
-		y += h
-	end
-	local canopyTop = y
-	-- tufos nas laterais (mais escuros embaixo, mais claros em cima)
-	for k = 1, 8 do
-		local a = math.rad(k * 45 + rng:NextNumber(-10, 10))
-		local r = rng:NextNumber(7, 7.8) * s
-		local up = rng:NextNumber(0, 1)
-		local by = layerY[2] + (1.5 + up * 7) * s
-		local bs = rng:NextNumber(3.6, 4.6) * s
-		local tone = (up < 0.35) and dark or ((up < 0.75) and main or light)
-		block(model, "Leaves", Vector3.new(bs, bs * 0.85, bs), base * CFrame.new(math.cos(a) * r, by, math.sin(a) * r) * CFrame.Angles(0, a, 0), tone, Enum.Material.Plastic)
-	end
-	-- tufos no topo
-	for k = 1, 3 do
-		local a = math.rad(k * 120 + rng:NextNumber(0, 40))
-		local bs = rng:NextNumber(3, 4) * s
-		block(model, "Leaves", Vector3.new(bs, bs * 0.7, bs), base * CFrame.new(math.cos(a) * 3.6 * s, canopyTop - 0.6 * s, math.sin(a) * 3.6 * s), light, Enum.Material.Plastic)
-	end
-	-- pontos de brilho (luz batendo na copa)
-	for k = 1, 3 do
-		local a = math.rad(k * 120 + 60 + rng:NextNumber(-15, 15))
-		local r = 6.6 * s
-		block(model, "Leaves", Vector3.new(1.8, 1.4, 1.8) * s, base * CFrame.new(math.cos(a) * r, layerY[5] + 1.6 * s, math.sin(a) * r), shine, Enum.Material.Plastic)
+	local canopyTop
+	if CANOPY[zoneIndex] then
+		canopyTop = CANOPY[zoneIndex](model, base, s, trunkH, zone, rng, { dark = dark, main = main, light = light })
+	else
+		-- copa voxel arredondada: camadas de duas placas cruzadas (cantos chanfrados),
+		-- sombra embaixo e brilho em cima
+		local layers = {
+			{ 10, 2, shadow },
+			{ 15, 2.6, dark },
+			{ 17.5, 3.2, main },
+			{ 17.5, 3.2, main },
+			{ 15, 2.8, main },
+			{ 11, 2.4, light },
+			{ 6, 1.8, light },
+		}
+		local canopyBottom = trunkH - 1.2 * s
+		local y = canopyBottom
+		local layerY = {}
+		for li, layer in ipairs(layers) do
+			local w, h = layer[1] * s, layer[2] * s
+			local cf = base * CFrame.new(0, y + h / 2, 0)
+			local cut = w * 0.3
+			block(model, "Leaves", Vector3.new(w, h, w - cut), cf, layer[3], Enum.Material.Plastic)
+			block(model, "Leaves", Vector3.new(w - cut, h, w), cf, layer[3], Enum.Material.Plastic)
+			layerY[li] = y
+			y += h
+		end
+		canopyTop = y
+		-- tufos nas laterais (mais escuros embaixo, mais claros em cima)
+		for k = 1, 8 do
+			local a = math.rad(k * 45 + rng:NextNumber(-10, 10))
+			local r = rng:NextNumber(7, 7.8) * s
+			local up = rng:NextNumber(0, 1)
+			local by = layerY[2] + (1.5 + up * 7) * s
+			local bs = rng:NextNumber(3.6, 4.6) * s
+			local tone = (up < 0.35) and dark or ((up < 0.75) and main or light)
+			block(model, "Leaves", Vector3.new(bs, bs * 0.85, bs), base * CFrame.new(math.cos(a) * r, by, math.sin(a) * r) * CFrame.Angles(0, a, 0), tone, Enum.Material.Plastic)
+		end
+		-- tufos no topo
+		for k = 1, 3 do
+			local a = math.rad(k * 120 + rng:NextNumber(0, 40))
+			local bs = rng:NextNumber(3, 4) * s
+			block(model, "Leaves", Vector3.new(bs, bs * 0.7, bs), base * CFrame.new(math.cos(a) * 3.6 * s, canopyTop - 0.6 * s, math.sin(a) * 3.6 * s), light, Enum.Material.Plastic)
+		end
+		-- pontos de brilho (luz batendo na copa)
+		for k = 1, 3 do
+			local a = math.rad(k * 120 + 60 + rng:NextNumber(-15, 15))
+			local r = 6.6 * s
+			block(model, "Leaves", Vector3.new(1.8, 1.4, 1.8) * s, base * CFrame.new(math.cos(a) * r, layerY[5] + 1.6 * s, math.sin(a) * r), shine, Enum.Material.Plastic)
+		end
+
 	end
 
 	-- galho lateral de onde pende UMA fruta (é a que cai); o tamanho mostra o que vai cair

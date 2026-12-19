@@ -636,14 +636,14 @@ Config.SprintBonus = 0
 -- height/center (opcional): altura e centro do modelo nas medidas do boss (escala 1).
 Config.BossModels = {
 	-- golem: modelo feito no Blender (assets/models/golem.glb), no layout do rig
-	golem = { id = 0, yaw = 180, height = 17.55, center = Vector3.new(0.05, 8.62, 0.55) },
-	yeti = { id = 0, yaw = 180, height = 16.32, center = Vector3.new(0.12, 8.02, 0.15) },
-	magma = { id = 0, yaw = 180, height = 17.28, center = Vector3.new(0.00, 8.49, 0.18) },
-	cosmic = { id = 0, yaw = 180, height = 17.04, center = Vector3.new(0.00, 8.19, -0.64) },
-	colosso = { id = 0, yaw = 180, height = 18.73, center = Vector3.new(-0.02, 8.91, 0.58) },
-	monarca = { id = 0, yaw = 180, height = 17.70, center = Vector3.new(0.00, 8.74, 0.17) },
-	devastador = { id = 0, yaw = 180, height = 19.92, center = Vector3.new(0.00, 9.79, 0.27) },
-	abismo = { id = 0, yaw = 180, height = 22.73, center = Vector3.new(0.00, 10.82, 0.41) },
+	gorila = { id = 0, yaw = 180, height = 15.11, center = Vector3.new(-0.34, 7.48, -1.62) },
+	mamute = { id = 0, yaw = 180, height = 17.90, center = Vector3.new(-0.07, 8.85, -3.31) },
+	dragao = { id = 0, yaw = 180, height = 18.72, center = Vector3.new(-0.02, 9.28, 1.16) },
+	polvo = { id = 0, yaw = 180, height = 21.12, center = Vector3.new(0.00, 10.96, 0.00) },
+	tartaruga = { id = 0, yaw = 180, height = 21.73, center = Vector3.new(-0.01, 10.74, -1.99) },
+	serpente = { id = 0, yaw = 180, height = 20.30, center = Vector3.new(-0.50, 9.75, 5.30) },
+	aranha = { id = 0, yaw = 180, height = 19.90, center = Vector3.new(0.00, 10.47, 0.81) },
+	cerbero = { id = 0, yaw = 180, height = 17.65, center = Vector3.new(0.00, 8.75, -0.08) },
 }
 Config.BossSpeedMult = 1.25
 Config.BossSpeedZone1 = 250

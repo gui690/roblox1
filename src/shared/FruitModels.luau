@@ -5,6 +5,11 @@
 --   2 Fruta de Gelo: gema facetada azul (vidro) + cabinho + folha azul
 --   3 Fruta de Magma: bola laranja brilhante coberta de placas escuras (favo)
 --   4 Fruta Estelar: estrela amarela de 5 pontas brilhante
+--   5 Fruta Rúnica: cubo verde girado com faixas de runa brilhando
+--   6 Pérola Gelada: pérola dentro de uma concha aberta
+--   7 Fruta do Vazio: esfera escura com anel de planeta e núcleo roxo
+--   8 Fruta Infernal: bola vermelha com chamas saindo por cima
+local Config = require(script.Parent.Config)
 local FruitModels = {}
 
 local STEM = Color3.fromRGB(110, 70, 35)
@@ -94,6 +99,46 @@ local BUILD = {
 		local center = part(core, "Center", Vector3.new(t, 0.42 * d, 0.42 * d), CFrame.new(), YELLOW, Enum.Material.Neon, anchored)
 		center.Shape = Enum.PartType.Cylinder
 	end,
+	[5] = function(core, d, anchored)
+		core.Transparency = 1
+		local rot = CFrame.Angles(math.rad(35), math.rad(45), 0)
+		part(core, "Rune", Vector3.new(0.6, 0.6, 0.6) * d, rot, Color3.fromRGB(45, 110, 50), Enum.Material.Slate, anchored)
+		part(core, "Rune", Vector3.new(0.64, 0.12, 0.64) * d, rot, Color3.fromRGB(120, 255, 110), Enum.Material.Neon, anchored)
+		part(core, "Rune", Vector3.new(0.12, 0.64, 0.64) * d, rot, Color3.fromRGB(120, 255, 110), Enum.Material.Neon, anchored)
+		stemAndLeaf(core, d, Color3.fromRGB(60, 160, 60), anchored)
+	end,
+	[6] = function(core, d, anchored)
+		core.Transparency = 1
+		local shell = Color3.fromRGB(255, 175, 200)
+		local bottom = part(core, "Shell", Vector3.new(0.25, 0.9, 0.9) * d, CFrame.new(0, -d * 0.28, 0) * CFrame.Angles(0, 0, math.pi / 2), shell, Enum.Material.SmoothPlastic, anchored)
+		bottom.Shape = Enum.PartType.Cylinder
+		local top = part(core, "Shell", Vector3.new(0.2, 0.85, 0.85) * d, CFrame.new(0, d * 0.12, d * 0.32) * CFrame.Angles(math.rad(-55), 0, 0) * CFrame.Angles(0, 0, math.pi / 2), shell:Lerp(Color3.new(1, 1, 1), 0.3), Enum.Material.SmoothPlastic, anchored)
+		top.Shape = Enum.PartType.Cylinder
+		local pearl = part(core, "Pearl", Vector3.new(0.5, 0.5, 0.5) * d, CFrame.new(0, -d * 0.05, -d * 0.05), Color3.fromRGB(235, 250, 255), Enum.Material.Glass, anchored)
+		pearl.Shape = Enum.PartType.Ball
+		part(core, "PearlCore", Vector3.new(0.3, 0.3, 0.3) * d, CFrame.new(0, -d * 0.05, -d * 0.05), Color3.fromRGB(190, 240, 255), Enum.Material.Neon, anchored).Shape = Enum.PartType.Ball
+	end,
+	[7] = function(core, d, anchored)
+		core.Shape = Enum.PartType.Ball
+		core.Color = Color3.fromRGB(25, 15, 45)
+		core.Material = Enum.Material.SmoothPlastic
+		local ring = part(core, "Ring", Vector3.new(0.06, 1.3, 1.3) * d, CFrame.Angles(0, 0, math.rad(70)) * CFrame.Angles(math.rad(15), 0, 0), Color3.fromRGB(170, 80, 255), Enum.Material.Neon, anchored)
+		ring.Shape = Enum.PartType.Cylinder
+		ring.Transparency = 0.35
+		part(core, "Core", Vector3.new(0.4, 0.4, 0.4) * d, CFrame.new(0, 0, -d * 0.32), Color3.fromRGB(200, 120, 255), Enum.Material.Neon, anchored).Shape = Enum.PartType.Ball
+	end,
+	[8] = function(core, d, anchored)
+		core.Shape = Enum.PartType.Ball
+		core.Color = Color3.fromRGB(200, 30, 15)
+		core.Material = Enum.Material.Neon
+		for k = 0, 4 do
+			local a = k * math.pi * 2 / 5
+			local h = (k % 2 == 0) and 0.6 or 0.45
+			part(core, "Flame", Vector3.new(0.14, h, 0.24) * d, CFrame.new(math.cos(a) * d * 0.22, d * (0.35 + h / 2), math.sin(a) * d * 0.22) * CFrame.Angles(0, -a, math.rad(-12)), Color3.fromRGB(255, 170, 30), Enum.Material.Neon, anchored, "WedgePart")
+		end
+		part(core, "Flame", Vector3.new(0.2, 0.8, 0.3) * d, CFrame.new(0, d * 0.7, 0), Color3.fromRGB(255, 230, 80), Enum.Material.Neon, anchored, "WedgePart")
+	end,
+
 }
 
 function FruitModels.Attach(core, zoneIndex, d, anchored)
@@ -103,7 +148,8 @@ function FruitModels.Attach(core, zoneIndex, d, anchored)
 	light.Name = "FruitGlow"
 	light.Range = d * 3
 	light.Brightness = (zoneIndex >= 2) and 1 or 0
-	light.Color = (zoneIndex == 2 and Color3.fromRGB(120, 210, 255)) or (zoneIndex == 3 and Color3.fromRGB(255, 130, 30)) or Color3.fromRGB(255, 220, 80)
+	local zone = Config.Zones[zoneIndex]
+	light.Color = (zoneIndex == 2 and Color3.fromRGB(120, 210, 255)) or (zoneIndex == 3 and Color3.fromRGB(255, 130, 30)) or (zoneIndex >= 5 and zone and zone.fruitColor) or Color3.fromRGB(255, 220, 80)
 	light.Parent = core
 end
 

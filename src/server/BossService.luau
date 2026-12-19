@@ -39,127 +39,168 @@ local MISS_RECOVER = 0.9 -- pausa se o golpe errar
 local EYE_RAGE = Color3.fromRGB(255, 35, 35)
 
 -- Definições dos bosses (uma por zona, na mesma ordem de Config.Zones)
+local V3 = Vector3.new
+local function V(x, y, z)
+	return V3(x, y, z)
+end
+
+-- Definições dos bosses (uma por zona, na mesma ordem de Config.Zones)
+-- gait: biped / quad (arms = patas da frente) / serpent (legL = cauda) / spider / float
+-- joints: onde cada grupo gira (coordenadas do modelo, antes da escala)
 local BOSSES = {
 	{
-		name = "Golem da Floresta",
+		name = "Gorila da Selva",
 		speed = 13,
 		damage = 25,
 		scale = 0.9,
-		nameColor = Color3.fromRGB(170, 230, 110),
-		body = Color3.fromRGB(115, 78, 45),
-		bodyMat = Enum.Material.Wood,
-		limb = Color3.fromRGB(96, 64, 36),
-		accent = Color3.fromRGB(80, 170, 60),
-		accentMat = Enum.Material.Grass,
-		eye = Color3.fromRGB(90, 255, 110),
-		style = "golem",
+		nameColor = Color3.fromRGB(150, 240, 90),
+		body = Color3.fromRGB(40, 36, 34),
+		bodyMat = Enum.Material.SmoothPlastic,
+		limb = Color3.fromRGB(70, 60, 55),
+		accent = Color3.fromRGB(90, 220, 50),
+		accentMat = Enum.Material.Neon,
+		accent2 = Color3.fromRGB(255, 190, 40),
+		face = Color3.fromRGB(70, 60, 55),
+		eye = Color3.fromRGB(255, 190, 40),
+		style = "gorila",
+		rig = "golem",
+		gait = "biped",
+		joints = { legL = V(-2.6, 5, 1.8), legR = V(2.6, 5, 1.8), armL = V(-5.2, 11, -1.4), armR = V(5.2, 11, -1.4) },
 	},
 	{
-		name = "Yeti Gigante",
+		name = "Mamute Glacial",
 		speed = 14.5,
 		damage = 30,
 		scale = 1,
 		nameColor = Color3.fromRGB(170, 225, 255),
-		body = Color3.fromRGB(240, 245, 250),
-		bodyMat = Enum.Material.Fabric,
-		limb = Color3.fromRGB(225, 232, 240),
-		accent = Color3.fromRGB(140, 210, 255),
-		accentMat = Enum.Material.Ice,
-		eye = Color3.fromRGB(60, 220, 255),
-		face = Color3.fromRGB(110, 175, 235),
-		style = "yeti",
+		body = Color3.fromRGB(115, 78, 50),
+		bodyMat = Enum.Material.SmoothPlastic,
+		limb = Color3.fromRGB(92, 60, 38),
+		accent = Color3.fromRGB(140, 220, 255),
+		accentMat = Enum.Material.Neon,
+		accent2 = Color3.fromRGB(90, 230, 255),
+		face = Color3.fromRGB(92, 60, 38),
+		eye = Color3.fromRGB(90, 230, 255),
+		style = "mamute",
+		rig = "yeti",
+		gait = "quad",
+		joints = { legL = V(-3.4, 8.5, 6), legR = V(3.4, 8.5, 6), armL = V(-3.4, 8.5, -5), armR = V(3.4, 8.5, -5) },
 	},
 	{
-		name = "Demônio de Magma",
+		name = "Dragão de Magma",
 		speed = 15.5,
 		damage = 40,
 		scale = 1.05,
 		nameColor = Color3.fromRGB(255, 140, 40),
-		body = Color3.fromRGB(45, 35, 35),
-		bodyMat = Enum.Material.Basalt,
-		limb = Color3.fromRGB(35, 28, 28),
-		accent = Color3.fromRGB(255, 110, 10),
+		body = Color3.fromRGB(140, 26, 16),
+		bodyMat = Enum.Material.SmoothPlastic,
+		limb = Color3.fromRGB(97, 16, 10),
+		accent = Color3.fromRGB(255, 100, 15),
 		accentMat = Enum.Material.Neon,
-		eye = Color3.fromRGB(255, 230, 60),
+		accent2 = Color3.fromRGB(255, 215, 50),
+		face = Color3.fromRGB(97, 16, 10),
+		eye = Color3.fromRGB(255, 215, 50),
 		light = Color3.fromRGB(255, 120, 30),
-		style = "magma",
+		style = "dragao",
+		rig = "magma",
+		gait = "quad",
+		joints = { legL = V(-3, 7, 4.8), legR = V(3, 7, 4.8), armL = V(-3, 7.4, -4.2), armR = V(3, 7.4, -4.2) },
 	},
 	{
-		name = "Guardião Celestial",
+		name = "Polvo Cósmico",
 		speed = 16.5,
 		damage = 50,
 		scale = 1.1,
 		nameColor = Color3.fromRGB(220, 130, 255),
-		body = Color3.fromRGB(50, 28, 95),
+		body = Color3.fromRGB(82, 38, 158),
 		bodyMat = Enum.Material.SmoothPlastic,
-		limb = Color3.fromRGB(40, 22, 80),
-		accent = Color3.fromRGB(190, 90, 255),
+		limb = Color3.fromRGB(56, 26, 115),
+		accent = Color3.fromRGB(240, 100, 255),
 		accentMat = Enum.Material.Neon,
-		accent2 = Color3.fromRGB(80, 240, 255),
-		eye = Color3.fromRGB(120, 255, 255),
+		accent2 = Color3.fromRGB(100, 255, 255),
+		face = Color3.fromRGB(56, 26, 115),
+		eye = Color3.fromRGB(100, 255, 255),
 		light = Color3.fromRGB(190, 90, 255),
-		style = "cosmic",
+		style = "polvo",
+		rig = "cosmic",
+		gait = "float",
+		joints = { legL = V(-2, 8.4, 2), legR = V(2, 8.4, 2), armL = V(-2, 8.4, -2), armR = V(2, 8.4, -2) },
 	},
-	-- chefes gigantes das zonas 5..8
 	{
-		name = "Colosso da Natureza",
+		name = "Tartaruga Colossal",
 		speed = 17,
 		damage = 60,
 		scale = 1.6,
 		nameColor = Color3.fromRGB(140, 255, 110),
-		body = Color3.fromRGB(105, 70, 40),
-		bodyMat = Enum.Material.Wood,
-		limb = Color3.fromRGB(85, 55, 32),
-		accent = Color3.fromRGB(90, 255, 80),
+		body = Color3.fromRGB(90, 140, 76),
+		bodyMat = Enum.Material.SmoothPlastic,
+		limb = Color3.fromRGB(64, 107, 56),
+		accent = Color3.fromRGB(110, 255, 100),
 		accentMat = Enum.Material.Neon,
-		eye = Color3.fromRGB(120, 255, 90),
+		accent2 = Color3.fromRGB(130, 255, 90),
+		face = Color3.fromRGB(64, 107, 56),
+		eye = Color3.fromRGB(130, 255, 90),
 		light = Color3.fromRGB(110, 255, 90),
-		style = "colosso",
+		style = "tartaruga",
+		gait = "quad",
+		joints = { legL = V(-5.4, 6, 5.2), legR = V(5.4, 6, 5.2), armL = V(-5.4, 6, -5), armR = V(5.4, 6, -5) },
 	},
 	{
-		name = "Monarca do Gelo",
+		name = "Serpente do Gelo",
 		speed = 17.5,
 		damage = 70,
 		scale = 1.8,
 		nameColor = Color3.fromRGB(160, 230, 255),
-		body = Color3.fromRGB(45, 80, 175),
+		body = Color3.fromRGB(140, 204, 250),
 		bodyMat = Enum.Material.SmoothPlastic,
-		limb = Color3.fromRGB(160, 215, 255),
+		limb = Color3.fromRGB(90, 153, 230),
 		accent = Color3.fromRGB(180, 240, 255),
-		accentMat = Enum.Material.Ice,
-		eye = Color3.fromRGB(140, 245, 255),
+		accentMat = Enum.Material.Neon,
+		accent2 = Color3.fromRGB(100, 240, 255),
+		face = Color3.fromRGB(90, 153, 230),
+		eye = Color3.fromRGB(100, 240, 255),
 		light = Color3.fromRGB(140, 220, 255),
-		style = "monarca",
+		style = "serpente",
+		gait = "serpent",
+		joints = { legL = V(0, 2.4, 6) },
 	},
 	{
-		name = "Abismo Cósmico",
+		name = "Aranha do Abismo",
 		speed = 18,
 		damage = 85,
 		scale = 1.9,
 		nameColor = Color3.fromRGB(210, 120, 255),
-		body = Color3.fromRGB(28, 15, 52),
+		body = Color3.fromRGB(26, 15, 46),
 		bodyMat = Enum.Material.SmoothPlastic,
-		limb = Color3.fromRGB(75, 40, 125),
-		accent = Color3.fromRGB(170, 70, 255),
+		limb = Color3.fromRGB(36, 20, 61),
+		accent = Color3.fromRGB(150, 50, 255),
 		accentMat = Enum.Material.Neon,
-		eye = Color3.fromRGB(220, 110, 255),
+		accent2 = Color3.fromRGB(220, 100, 255),
+		face = Color3.fromRGB(36, 20, 61),
+		eye = Color3.fromRGB(220, 100, 255),
 		light = Color3.fromRGB(180, 80, 255),
-		style = "abismo",
+		style = "aranha",
+		gait = "spider",
+		joints = { legL = V(-2.6, 8.4, -1), legR = V(2.6, 8.4, -1), armL = V(-1.2, 7.2, -5.6), armR = V(1.2, 7.2, -5.6) },
 	},
 	{
-		name = "Devastador Infernal",
+		name = "Cérbero Infernal",
 		speed = 18.5,
 		damage = 100,
 		scale = 2.1,
 		nameColor = Color3.fromRGB(255, 110, 40),
-		body = Color3.fromRGB(38, 24, 22),
-		bodyMat = Enum.Material.Basalt,
-		limb = Color3.fromRGB(28, 18, 18),
-		accent = Color3.fromRGB(255, 60, 10),
+		body = Color3.fromRGB(31, 20, 20),
+		bodyMat = Enum.Material.SmoothPlastic,
+		limb = Color3.fromRGB(51, 31, 26),
+		accent = Color3.fromRGB(255, 90, 15),
 		accentMat = Enum.Material.Neon,
-		eye = Color3.fromRGB(255, 220, 50),
+		accent2 = Color3.fromRGB(255, 215, 50),
+		face = Color3.fromRGB(51, 31, 26),
+		eye = Color3.fromRGB(255, 215, 50),
 		light = Color3.fromRGB(255, 80, 20),
-		style = "devastador",
+		style = "cerbero",
+		gait = "quad",
+		joints = { legL = V(-3.2, 7.4, 5.2), legR = V(3.2, 7.4, 5.2), armL = V(-3.2, 8, -4.4), armR = V(3.2, 8, -4.4) },
 	},
 }
 
@@ -291,7 +332,7 @@ local SHOULDER_X, SHOULDER_Y = 5.4, 10.6
 local function buildRig(boss)
 	local d = boss.def
 	local neon = Enum.Material.Neon
-	local style = d.style
+	local style = d.rig or d.style
 	local C, A, V = CFrame.new, CFrame.Angles, Vector3.new
 
 	-- números pseudoaleatórios fixos (o boss sai sempre igual)
@@ -815,6 +856,7 @@ local function spawnBoss(zoneIndex)
 	}
 	local torso, head = buildRig(boss)
 	boss.custom = findCustomBoss(def.style)
+	boss.hasCustom = boss.custom ~= nil
 	boss.torso = torso
 	model.PrimaryPart = torso
 	buildGui(boss, head)
@@ -861,13 +903,75 @@ local function pose(boss, t)
 	local waist = CFrame.new(0, HIP_Y * s, 0)
 	local body = root * CFrame.new(0, bob, 0) * waist * CFrame.Angles(-0.1 * w + boss.lean, 0, sw * 0.05 * w) * waist:Inverse()
 	local raise = boss.raise
-	local pivots = {
-		body = body,
-		legL = root * CFrame.new(-HIP_X * s, HIP_Y * s, 0) * CFrame.Angles(swing, 0, 0),
-		legR = root * CFrame.new(HIP_X * s, HIP_Y * s, 0) * CFrame.Angles(-swing, 0, 0),
-		armL = body * CFrame.new(-SHOULDER_X * s, SHOULDER_Y * s, 0) * CFrame.Angles(-swing * 0.9 + raise, 0, -0.12),
-		armR = body * CFrame.new(SHOULDER_X * s, SHOULDER_Y * s, 0) * CFrame.Angles(swing * 0.9 + raise, 0, 0.12),
-	}
+	local pivots
+	-- sem o modelo importado, o boss usa o rig de blocos (bípede)
+	local gait = boss.hasCustom and boss.def.gait or "biped"
+	local J = boss.hasCustom and boss.def.joints or {}
+	-- gira o grupo em volta da sua junta (J) mantendo o pivô original do rig (rest)
+	local function around(base, g, rot, rest)
+		local j = (J[g] or rest.Position / s) * s
+		return base * CFrame.new(j) * rot * CFrame.new(-j) * rest
+	end
+	local restLegL, restLegR = CFrame.new(-HIP_X * s, HIP_Y * s, 0), CFrame.new(HIP_X * s, HIP_Y * s, 0)
+	local restArmL, restArmR = CFrame.new(-SHOULDER_X * s, SHOULDER_Y * s, 0), CFrame.new(SHOULDER_X * s, SHOULDER_Y * s, 0)
+	if gait == "quad" then
+		-- 4 patas: pares diagonais, levanta as patas da frente no ataque
+		local qb = root * CFrame.new(0, math.abs(sw) * 0.25 * w * s, 0)
+		local qbody = qb * CFrame.new(0, 7 * s, 0) * CFrame.Angles(-raise * 0.25 + boss.lean * 0.5, 0, sw * 0.03 * w) * CFrame.new(0, -7 * s, 0)
+		pivots = {
+			body = qbody,
+			legL = around(root, "legL", CFrame.Angles(swing * 0.8, 0, 0), restLegL),
+			legR = around(root, "legR", CFrame.Angles(-swing * 0.8, 0, 0), restLegR),
+			armL = around(qbody, "armL", CFrame.Angles(-swing * 0.8 + raise * 0.6, 0, 0), restArmL),
+			armR = around(qbody, "armR", CFrame.Angles(swing * 0.8 + raise * 0.6, 0, 0), restArmR),
+		}
+	elseif gait == "serpent" then
+		-- serpente: corpo ondula de lado, cauda chicoteia ao contrário, bote no ataque
+		local wig = math.sin(boss.phase * 0.7) * (0.12 * w + 0.03)
+		local sbody = root * CFrame.Angles(0, wig, 0) * CFrame.new(0, 2.4 * s, 0)
+			* CFrame.Angles(-raise * 0.3 + boss.lean, 0, wig * 0.6) * CFrame.new(0, -2.4 * s, 0)
+		pivots = {
+			body = sbody,
+			legL = around(root, "legL", CFrame.Angles(0, -wig * 2.2, 0), restLegL),
+			legR = sbody * restLegR,
+			armL = sbody * restArmL,
+			armR = sbody * restArmR,
+		}
+	elseif gait == "spider" then
+		-- aranha: as patas de cada lado sobem e descem alternadas, presas abrem no ataque
+		local sb = root * CFrame.new(0, bob * 0.4, 0) * CFrame.new(0, 8 * s, 0) * CFrame.Angles(boss.lean, 0, sw * 0.04 * w) * CFrame.new(0, -8 * s, 0)
+		local lift = sw * 0.22 * w
+		pivots = {
+			body = sb,
+			legL = around(sb, "legL", CFrame.Angles(0, lift, -lift * 0.6), restLegL),
+			legR = around(sb, "legR", CFrame.Angles(0, lift, -lift * 0.6), restLegR),
+			armL = around(sb, "armL", CFrame.Angles(raise * 0.5, -raise * 0.4 - math.abs(sw) * 0.15, 0), restArmL),
+			armR = around(sb, "armR", CFrame.Angles(raise * 0.5, raise * 0.4 + math.abs(sw) * 0.15, 0), restArmR),
+		}
+	elseif gait == "float" then
+		-- flutua: sobe e desce devagar, tentáculos balançam
+		local fb = root * CFrame.new(0, (1.2 + math.sin(t * 1.6) * 0.6) * s, 0) * CFrame.new(0, 10 * s, 0)
+			* CFrame.Angles(-0.15 * w + boss.lean, 0, math.sin(t * 1.1) * 0.05) * CFrame.new(0, -10 * s, 0)
+		local function wave(k, sx, sz)
+			local a = math.sin(t * 2.2 + k) * 0.18 + swing * 0.3
+			return CFrame.Angles(a * sz - raise * 0.25 * -sz, 0, -a * sx)
+		end
+		pivots = {
+			body = fb,
+			legL = around(fb, "legL", wave(0, -1, 1), restLegL),
+			legR = around(fb, "legR", wave(1.6, 1, 1), restLegR),
+			armL = around(fb, "armL", wave(3.1, -1, -1), restArmL),
+			armR = around(fb, "armR", wave(4.7, 1, -1), restArmR),
+		}
+	else
+		pivots = {
+			body = body,
+			legL = around(root, "legL", CFrame.Angles(swing, 0, 0), restLegL),
+			legR = around(root, "legR", CFrame.Angles(-swing, 0, 0), restLegR),
+			armL = around(body, "armL", CFrame.Angles(-swing * 0.9 + raise, 0, -0.12), restArmL),
+			armR = around(body, "armR", CFrame.Angles(swing * 0.9 + raise, 0, 0.12), restArmR),
+		}
+	end
 	local cframes = boss.cframes
 	for i, offset in ipairs(boss.offsets) do
 		cframes[i] = pivots[boss.groups[i]] * offset
