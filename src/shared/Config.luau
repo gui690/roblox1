@@ -799,10 +799,10 @@ Config.PixelTextureId = "rbxassetid://74641914941829"
 Config.PixelTextureStuds = 12
 -- texturas pixel por tipo de piso (imagens em assets/textures; vazio = usa a PixelTextureId)
 Config.Textures = {
-	grass = { id = "", studs = 8 }, -- assets/textures/grass.png: gramados
-	tiles = { id = "", studs = 8 }, -- assets/textures/tiles.png: caminhos de terra
-	ornate = { id = "", studs = 8 }, -- assets/textures/ornate.png: pisos de pedra dos terrenos
-	bricks = { id = "", studs = 10 }, -- assets/textures/bricks.png: penhascos e montanhas
+	grass = { id = "rbxassetid://116090799694525", studs = 8 }, -- assets/textures/grass.png: gramados
+	tiles = { id = "rbxassetid://137922003570394", studs = 8 }, -- assets/textures/tiles.png: caminhos de terra
+	ornate = { id = "rbxassetid://119967668521029", studs = 8 }, -- assets/textures/ornate.png: pisos de pedra dos terrenos
+	bricks = { id = "rbxassetid://81148124271788", studs = 10 }, -- assets/textures/bricks.png: penhascos e montanhas
 }
 
 return Config
