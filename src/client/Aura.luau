@@ -41,7 +41,10 @@ local function apply(player)
 	swirl.Name = "AuraSwirl"
 	swirl.Texture = "rbxasset://textures/particles/sparkles_main.dds"
 	swirl.Color = ColorSequence.new(c1, c2)
-	swirl.LightEmission = 0.9
+	-- cor escura não pode brilhar (brilho aditivo sobre cor escura vira "algodão-doce")
+	local lum = math.min(c1.R * 0.3 + c1.G * 0.59 + c1.B * 0.11, c2.R * 0.3 + c2.G * 0.59 + c2.B * 0.11)
+	local dark = lum < 0.35
+	swirl.LightEmission = dark and 0.15 or 0.9
 	swirl.LightInfluence = 0
 	swirl.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(0.5, 0.35), NumberSequenceKeypoint.new(1, 0) })
 	swirl.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) })
@@ -78,7 +81,7 @@ local function apply(player)
 		local beam = Instance.new("Beam")
 		beam.Attachment0, beam.Attachment1 = a0, a1
 		beam.Color = ColorSequence.new(c1, c2)
-		beam.LightEmission = 1
+		beam.LightEmission = dark and 0.2 or 1
 		beam.LightInfluence = 0
 		beam.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.9), NumberSequenceKeypoint.new(0.5, 0.35), NumberSequenceKeypoint.new(1, 0.9) })
 		beam.Width0, beam.Width1 = 0.5, 0.15

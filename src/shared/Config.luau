@@ -635,15 +635,15 @@ Config.SprintBonus = 0
 -- yaw: gira o modelo (graus) se ele vier virado para o lado errado.
 -- height/center (opcional): altura e centro do modelo nas medidas do boss (escala 1).
 Config.BossModels = {
-	-- golem: modelo feito no Blender (assets/models/golem.glb), no layout do rig
-	gorila = { id = 0, yaw = 180, height = 15.11, center = Vector3.new(-0.34, 7.48, -1.62) },
-	mamute = { id = 0, yaw = 180, height = 17.90, center = Vector3.new(-0.07, 8.85, -3.31) },
-	dragao = { id = 0, yaw = 180, height = 18.72, center = Vector3.new(-0.02, 9.28, 1.16) },
-	polvo = { id = 0, yaw = 180, height = 21.12, center = Vector3.new(0.00, 10.96, 0.00) },
-	tartaruga = { id = 0, yaw = 180, height = 21.73, center = Vector3.new(-0.01, 10.74, -1.99) },
-	serpente = { id = 0, yaw = 180, height = 20.30, center = Vector3.new(-0.50, 9.75, 5.30) },
-	aranha = { id = 0, yaw = 180, height = 19.90, center = Vector3.new(0.00, 10.47, 0.81) },
-	cerbero = { id = 0, yaw = 180, height = 17.65, center = Vector3.new(0.00, 8.75, -0.08) },
+	-- chefes esculpidos no Blender (assets/models/bosses3_blender.py), no layout do rig
+	gorila = { id = 0, yaw = 180, height = 14.95, center = Vector3.new(0.00, 7.24, -1.85) },
+	mamute = { id = 0, yaw = 180, height = 18.83, center = Vector3.new(0.00, 8.57, -4.15) },
+	dragao = { id = 0, yaw = 180, height = 19.03, center = Vector3.new(0.00, 9.44, 1.85) },
+	polvo = { id = 0, yaw = 180, height = 21.85, center = Vector3.new(0.00, 11.74, 0.00) },
+	tartaruga = { id = 0, yaw = 180, height = 25.41, center = Vector3.new(0.00, 11.42, -2.33) },
+	serpente = { id = 0, yaw = 180, height = 20.58, center = Vector3.new(-0.26, 9.29, 5.11) },
+	aranha = { id = 0, yaw = 180, height = 19.52, center = Vector3.new(0.00, 9.81, 0.74) },
+	cerbero = { id = 0, yaw = 180, height = 17.06, center = Vector3.new(0.00, 8.39, -0.14) },
 }
 Config.BossSpeedMult = 1.25
 Config.BossSpeedZone1 = 250

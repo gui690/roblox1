@@ -65,7 +65,7 @@ local BOSSES = {
 		style = "gorila",
 		rig = "golem",
 		gait = "biped",
-		joints = { legL = V(-2.6, 5, 1.8), legR = V(2.6, 5, 1.8), armL = V(-5.2, 11, -1.4), armR = V(5.2, 11, -1.4) },
+		joints = { legL = V(-2.6, 5, 1.8), legR = V(2.6, 5, 1.8), armL = V(-5.3, 11.4, -1.3), armR = V(5.3, 11.4, -1.3) },
 	},
 	{
 		name = "Mamute Glacial",
@@ -124,7 +124,7 @@ local BOSSES = {
 		style = "polvo",
 		rig = "cosmic",
 		gait = "float",
-		joints = { legL = V(-2, 8.4, 2), legR = V(2, 8.4, 2), armL = V(-2, 8.4, -2), armR = V(2, 8.4, -2) },
+		joints = { legL = V(-1.8, 9, 1.8), legR = V(1.8, 9, 1.8), armL = V(-1.8, 9, -1.8), armR = V(1.8, 9, -1.8) },
 	},
 	{
 		name = "Tartaruga Colossal",
@@ -181,7 +181,7 @@ local BOSSES = {
 		light = Color3.fromRGB(180, 80, 255),
 		style = "aranha",
 		gait = "spider",
-		joints = { legL = V(-2.6, 8.4, -1), legR = V(2.6, 8.4, -1), armL = V(-1.2, 7.2, -5.6), armR = V(1.2, 7.2, -5.6) },
+		joints = { legL = V(-2.4, 8.6, -1.4), legR = V(2.4, 8.6, -1.4), armL = V(-1.2, 7.4, -5.2), armR = V(1.2, 7.4, -5.2) },
 	},
 	{
 		name = "Cérbero Infernal",
@@ -200,7 +200,7 @@ local BOSSES = {
 		light = Color3.fromRGB(255, 80, 20),
 		style = "cerbero",
 		gait = "quad",
-		joints = { legL = V(-3.2, 7.4, 5.2), legR = V(3.2, 7.4, 5.2), armL = V(-3.2, 8, -4.4), armR = V(3.2, 8, -4.4) },
+		joints = { legL = V(-3.2, 7.4, 5.2), legR = V(3.2, 7.4, 5.2), armL = V(-3.2, 8.4, -4.4), armR = V(3.2, 8.4, -4.4) },
 	},
 }
 
