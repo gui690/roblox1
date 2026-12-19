@@ -1886,6 +1886,7 @@ function UI.Open(name)
 	currentPanel = name
 	deleteMode = false
 	panel.frame.Visible = true
+	game:GetService("Players").LocalPlayer:SetAttribute("MenuOpen", true)
 	local scale = panel.frame:FindFirstChild("PopScale") or new("UIScale", { Name = "PopScale", Parent = panel.frame })
 	scale.Scale = 0.7
 	TweenService:Create(scale, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Scale = 1 }):Play()
@@ -1897,6 +1898,7 @@ function UI.Close()
 		panels[currentPanel].frame.Visible = false
 	end
 	currentPanel = nil
+	game:GetService("Players").LocalPlayer:SetAttribute("MenuOpen", false)
 end
 
 ----------------------------------------------------------------------

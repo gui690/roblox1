@@ -205,7 +205,8 @@ local function refreshAuto()
 	if not autoBtn then
 		return
 	end
-	autoBtn.Visible = axeInHand() ~= nil
+	-- some quando um menu está aberto (não fica na frente das janelas)
+	autoBtn.Visible = axeInHand() ~= nil and not player:GetAttribute("MenuOpen")
 	autoBtn.BackgroundColor3 = auto and Color3.fromRGB(60, 200, 90) or Color3.fromRGB(225, 50, 50)
 	autoBtn.Title.Text = auto and "BALANÇO AUTOMÁTICO: LIGADO" or "BALANÇO AUTOMÁTICO"
 	autoBtn.Sub.Text = auto and "Clique para parar" or "Clique para começar"
@@ -214,12 +215,14 @@ local function buildAuto()
 	autoGui = Instance.new("ScreenGui")
 	autoGui.Name = "AutoSwing"
 	autoGui.ResetOnSpawn = false
+	autoGui.DisplayOrder = -1 -- atrás das janelas do jogo
 	autoGui.Parent = player:WaitForChild("PlayerGui")
+	player:GetAttributeChangedSignal("MenuOpen"):Connect(refreshAuto)
 	autoBtn = Instance.new("TextButton")
 	autoBtn.Name = "Auto"
 	autoBtn.AnchorPoint = Vector2.new(0.5, 1)
 	autoBtn.Position = UDim2.new(0.5, 0, 1, -112)
-	autoBtn.Size = UDim2.fromOffset(300, 62)
+	autoBtn.Size = UDim2.fromOffset(260, 54)
 	autoBtn.Text = ""
 	autoBtn.Visible = false
 	autoBtn.Parent = autoGui
