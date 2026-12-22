@@ -126,10 +126,17 @@ for e in eyes:
 for lg in legs:
     facet(lg, 260)
     paint(lg, lambda f: "under" if f.normal.z < -0.5 else ("joint" if f.center.z > 0.80 * S else "leg"))
-    side = "legL" if centroid(lg).x < 0 else "legR"
-    claw = split(lg, lambda f: f.center.z < 0.10 * S, "Lava_" + side)
-    paint(claw, lambda f: "lava")
-    lg.name = side
+# numera as patas da frente (1) para trás (4) em cada lado; a junta é o vértice mais perto do centro
+for sx, side in ((-1, "legL"), (1, "legR")):
+    mine = sorted([lg for lg in legs if (centroid(lg).x < 0) == (sx < 0)], key=lambda lg: -centroid(lg).y)
+    for i, lg in enumerate(mine, 1):
+        nm = f"{side}{i}"
+        root = min(lg.data.vertices, key=lambda v: abs(v.co.x)).co
+        tip = max(lg.data.vertices, key=lambda v: abs(v.co.x)).co
+        print(f"JOINT {nm} = V({root.x:.2f}, {root.z:.2f}, {-root.y:.2f}) TIP V({tip.x:.2f}, {tip.z:.2f}, {-tip.y:.2f})")
+        claw = split(lg, lambda f: f.center.z < 0.10 * S, "Lava_" + nm)
+        paint(claw, lambda f: "lava")
+        lg.name = nm
 
 
 def join(objs, name):

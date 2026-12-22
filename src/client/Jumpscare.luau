@@ -429,6 +429,252 @@ local function playSmall()
 	busy = false
 end
 
+
+----------------------------------------------------------------------
+-- Susto 3D da aranha (fundo escuro): ela agarra o seu avatar com as patas da
+-- frente, mastiga, vira para a tela e avança até as presas encherem a tela.
+-- Usa uma cópia do modelo do boss num ViewportFrame; cada pata mexe sozinha.
+----------------------------------------------------------------------
+local function legGroup(name)
+	local leg = string.match(name, "leg[LR]%d")
+	if leg then
+		return leg
+	end
+	if string.find(name, "armL", 1, true) then
+		return "armL"
+	end
+	if string.find(name, "armR", 1, true) then
+		return "armR"
+	end
+	return "body"
+end
+
+-- ponto da caixa (rel, size) mais perto de "c": serve de junta da pata
+local function nearestOnBox(rel, size, c)
+	local l = rel:PointToObjectSpace(c)
+	local h = size / 2
+	return rel * Vector3.new(math.clamp(l.X, -h.X, h.X), math.clamp(l.Y, -h.Y, h.Y), math.clamp(l.Z, -h.Z, h.Z))
+end
+
+local function ease(a)
+	a = math.clamp(a, 0, 1)
+	return a * a * (3 - 2 * a)
+end
+
+local function playSpider(zoneIndex, short)
+	local folder = workspace:FindFirstChild("Bosses")
+	local bossModel = folder and folder:FindFirstChild("Boss_" .. tostring(zoneIndex))
+	local visual = bossModel and bossModel:FindFirstChild("Visual")
+	local rootPos = bossModel and bossModel:GetAttribute("GrabRoot")
+	local look = bossModel and bossModel:GetAttribute("GrabLook")
+	if not visual or typeof(rootPos) ~= "Vector3" or typeof(look) ~= "Vector3" then
+		return false
+	end
+	busy = true
+	local s = bossModel:GetAttribute("Scale") or 1
+	local mouthRig = bossModel:GetAttribute("Mouth") or Vector3.new(0, 5.6, -6.8)
+	local M = mouthRig * s
+	local base = CFrame.lookAt(rootPos, rootPos + look)
+
+	local gui = newGui("BossJumpscare", 50)
+	local bg = frame(gui, { Name = "Dark", BackgroundColor3 = Color3.fromRGB(4, 0, 9), BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 1 })
+	local vp = Instance.new("ViewportFrame")
+	vp.Size = UDim2.fromScale(1, 1)
+	vp.BackgroundTransparency = 1
+	vp.ImageTransparency = 1
+	vp.Ambient = Color3.fromRGB(70, 45, 95)
+	vp.LightColor = Color3.fromRGB(215, 180, 255)
+	vp.LightDirection = Vector3.new(0.35, -1, 0.6)
+	vp.ZIndex = 2
+	vp.Parent = gui
+	local world = Instance.new("WorldModel")
+	world.Parent = vp
+	local cam = Instance.new("Camera")
+	cam.FieldOfView = 48
+	cam.Parent = vp
+	vp.CurrentCamera = cam
+	local edges = vignette(gui, Color3.fromRGB(120, 0, 160))
+	local flash = frame(gui, { Name = "Flash", BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 20 })
+
+	-- cópia da aranha no espaço do corpo (frente = -Z, chão em y = 0)
+	local pieces = {}
+	local holder = Instance.new("Model")
+	holder.Parent = world
+	for _, d in ipairs(visual:GetDescendants()) do
+		if d:IsA("BasePart") then
+			local c = d:Clone()
+			for _, ch in ipairs(c:GetChildren()) do
+				if ch:IsA("Constraint") or ch:IsA("WeldConstraint") or ch:IsA("JointInstance") or ch:IsA("Highlight") then
+					ch:Destroy()
+				end
+			end
+			c.Anchored = true
+			c.Parent = holder
+			table.insert(pieces, { part = c, rel = base:ToObjectSpace(d.CFrame), group = legGroup(d.Name), main = d.Name })
+		end
+	end
+	-- junta de cada pata/presa: ponto da peça principal mais perto do centro do corpo
+	local center = Vector3.new(0, 5.4 * s, -1.6 * s)
+	local pivots = {}
+	for _, pc in ipairs(pieces) do
+		if pc.group ~= "body" and (pc.main == pc.group) then
+			pivots[pc.group] = nearestOnBox(pc.rel, pc.part.Size, center)
+		end
+	end
+	for _, pc in ipairs(pieces) do
+		pc.pivot = pivots[pc.group] or nearestOnBox(pc.rel, pc.part.Size, center)
+	end
+
+	-- cópia do avatar do jogador
+	local avatar
+	local character = player.Character
+	if character and not short then
+		local old = character.Archivable
+		character.Archivable = true
+		local ok, clone = pcall(function()
+			return character:Clone()
+		end)
+		character.Archivable = old
+		if ok and clone then
+			avatar = clone
+			for _, d in ipairs(avatar:GetDescendants()) do
+				if d:IsA("Script") or d:IsA("LocalScript") or d:IsA("Sound") then
+					d:Destroy()
+				elseif d:IsA("BasePart") then
+					d.Anchored = true
+				end
+			end
+			avatar.Parent = world
+		end
+	end
+
+	sound("rbxasset://sounds/uuhhh.mp3", 5, 0.3)
+	tween(bg, 0.25, { BackgroundTransparency = 0 })
+	tween(vp, 0.25, { ImageTransparency = 0 })
+	for _, e in ipairs(edges) do
+		tween(e, 0.4, { BackgroundTransparency = 0.25 })
+	end
+
+	local label
+	local start = os.clock() - (short and 1.3 or 0)
+	local chomps = { 0.75, 1.0, 1.25 }
+	local impact = false
+	local camStart = Vector3.new(14 * s / 1.9, M.Y + 4, M.Z - 30 * s / 1.9)
+	local camEnd = Vector3.new(0, M.Y + 0.5, M.Z - 8 * s / 1.9)
+	local done = false
+	local conn
+	conn = RunService.RenderStepped:Connect(function()
+		local t = os.clock() - start
+		-- garra: patas da frente sobem e fecham; mastigar; avanço final
+		local grab = ease(t / 0.6)
+		local chomp = (t > 0.6 and t < 1.35) and math.abs(math.sin(t * 18)) or 0
+		local open = ease((t - 1.35) / 0.4)
+		local lunge = ease((t - 1.45) / 0.45) * 7 * s / 1.9
+		local G = CFrame.new(0, math.sin(t * 9) * 0.15, -lunge) * CFrame.Angles(0.12 * open, 0, 0)
+		for _, pc in ipairs(pieces) do
+			local g = pc.group
+			local rot = CFrame.identity
+			if g ~= "body" then
+				local p = pc.pivot
+				local num = tonumber(string.sub(g, 5)) or 0
+				local side = string.sub(g, 4, 4) == "L" and -1 or 1
+				local out = Vector3.new(side, 0, 0)
+				local axis = out:Cross(Vector3.new(0, 1, 0)) -- girar nele levanta a pata
+				if num == 1 then
+					rot = CFrame.fromAxisAngle(axis, grab * 1.0 * (1 - open) + open * 0.9 + math.sin(t * 11) * 0.05)
+						* CFrame.fromAxisAngle(Vector3.new(0, 1, 0), side * (-grab * 0.5 * (1 - open) + open * 0.4))
+				elseif num > 1 then
+					rot = CFrame.fromAxisAngle(axis, math.sin(t * 13 + num) * 0.08 + open * 0.25 * (5 - num) / 3)
+				else
+					local bite = chomp * 0.45 + open * 0.7
+					rot = CFrame.Angles(bite * 0.6, side * bite * 0.5, 0)
+				end
+				pc.part.CFrame = G * CFrame.new(p) * rot * CFrame.new(-p) * pc.rel
+			else
+				pc.part.CFrame = G * pc.rel
+			end
+		end
+		-- avatar: puxado até a boca, se debatendo
+		if avatar and avatar.Parent then
+			local k = ease((t - 0.25) / 1.0)
+			local pos = (M + Vector3.new(0, -1.5, -7)):Lerp(M + Vector3.new(0, 0, -1.5), k)
+			local flail = CFrame.Angles(math.sin(t * 24) * 0.35, 0, math.cos(t * 19) * 0.35)
+			avatar:PivotTo(G * CFrame.lookAt(pos, pos + Vector3.new(0, 0, -1)) * flail)
+			if t > 1.3 then
+				avatar:Destroy()
+				avatar = nil
+				flash.BackgroundColor3 = Color3.fromRGB(160, 0, 40)
+				flash.BackgroundTransparency = 0.3
+				tween(flash, 0.3, { BackgroundTransparency = 1 })
+				sound("rbxasset://sounds/action_jump_land.mp3", 4, 0.35)
+			end
+		end
+		for i, ct in ipairs(chomps) do
+			if ct and t >= ct and not short then
+				chomps[i] = false
+				sound("rbxasset://sounds/swordslash.wav", 2.5, 0.35 + i * 0.05)
+			end
+		end
+		-- câmera: de lado vendo a pegada, depois de frente bem perto
+		local ck = ease((t - 1.3) / 0.6)
+		local shake = (t > 1.4 and t < 2.4) and (0.15 + ck * 0.5) or 0.04
+		local cp = camStart:Lerp(camEnd, ck)
+		local target = M:Lerp(M + Vector3.new(0, -0.5, 0), ck)
+		cam.CFrame = CFrame.lookAt(cp, target)
+			* CFrame.Angles((math.random() - 0.5) * 0.04 * shake, (math.random() - 0.5) * 0.04 * shake, (math.random() - 0.5) * 0.06 * shake)
+		cam.FieldOfView = 48 + ck * 22
+		-- impacto: flash, rugido e "PEGO!"
+		if t >= 1.9 and not impact then
+			impact = true
+			flash.BackgroundColor3 = Color3.new(1, 1, 1)
+			flash.BackgroundTransparency = 0
+			tween(flash, 0.35, { BackgroundTransparency = 1, BackgroundColor3 = Color3.fromRGB(255, 30, 30) })
+			sound("rbxasset://sounds/uuhhh.mp3", 6, 0.25)
+			sound("rbxasset://sounds/swordlunge.wav", 2.5, 0.45)
+			shakeCamera(0.8, 1)
+			label = Instance.new("TextLabel")
+			label.BackgroundTransparency = 1
+			label.AnchorPoint = Vector2.new(0.5, 0.5)
+			label.Position = UDim2.fromScale(0.5, 0.86)
+			label.Size = UDim2.fromScale(0.7, 0.16)
+			label.Font = Enum.Font.FredokaOne
+			label.TextScaled = true
+			label.Text = "PEGO!"
+			label.TextColor3 = Color3.fromRGB(235, 160, 255)
+			label.ZIndex = 25
+			label.Parent = gui
+			local st = Instance.new("UIStroke")
+			st.Thickness = 6
+			st.Color = Color3.fromRGB(60, 0, 80)
+			st.Parent = label
+			local sc = Instance.new("UIScale")
+			sc.Scale = 3
+			sc.Parent = label
+			tween(sc, 0.3, { Scale = 1 }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+		end
+		if t >= 2.9 and not done then
+			done = true
+		end
+	end)
+	while not done do
+		task.wait()
+	end
+	local fade = 0.45
+	tween(bg, fade, { BackgroundTransparency = 1 })
+	tween(vp, fade, { ImageTransparency = 1 })
+	for _, e in ipairs(edges) do
+		tween(e, fade, { BackgroundTransparency = 1 })
+	end
+	if label then
+		tween(label, fade, { TextTransparency = 1 })
+	end
+	task.wait(fade)
+	conn:Disconnect()
+	gui:Destroy()
+	busy = false
+	return true
+end
+
 -- roda uma sequência com segurança (se der erro, limpa a tela e libera)
 local function run(fn, ...)
 	if busy then
@@ -457,7 +703,19 @@ end
 
 function Jumpscare.Init()
 	Remotes.Effect.OnClientEvent:Connect(function(kind, _position, amount)
-		if kind == "BossScare" then
+		if (kind == "BossScare" or kind == "BossKO") and palette(amount).style == "aranha" then
+			-- aranha: cena 3D (completa na 1ª vez, curta nas outras); sem modelo, usa a de desenho
+			task.spawn(run, function()
+				local ok = playSpider(amount, kind == "BossKO")
+				if ok == false and not busy then
+					if kind == "BossScare" then
+						playBig(amount)
+					else
+						playSmall()
+					end
+				end
+			end)
+		elseif kind == "BossScare" then
 			task.spawn(run, playBig, amount)
 		elseif kind == "BossKO" then
 			task.spawn(run, playSmall)
