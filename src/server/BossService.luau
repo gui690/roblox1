@@ -181,7 +181,7 @@ local BOSSES = {
 		light = Color3.fromRGB(180, 80, 255),
 		style = "aranha",
 		gait = "spider",
-		joints = { legL = V(-2.4, 8.6, -1.4), legR = V(2.4, 8.6, -1.4), armL = V(-1.2, 7.4, -5.2), armR = V(1.2, 7.4, -5.2) },
+		joints = { legL = V(-1.3, 5.1, -0.3), legR = V(1.3, 5.1, -0.3), armL = V(-0.4, 6.1, -4.2), armR = V(0.4, 6.1, -4.2) },
 	},
 	{
 		name = "Cérbero Infernal",

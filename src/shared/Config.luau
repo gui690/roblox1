@@ -705,7 +705,7 @@ Config.BossModels = {
 	polvo = { id = 0, yaw = 180, height = 21.85, center = Vector3.new(0.00, 11.74, 0.00) },
 	tartaruga = { id = 0, yaw = 180, height = 25.41, center = Vector3.new(0.00, 11.42, -2.33) },
 	serpente = { id = 0, yaw = 180, height = 20.58, center = Vector3.new(-0.26, 9.29, 5.11) },
-	aranha = { id = 0, yaw = 180, height = 19.52, center = Vector3.new(0.00, 9.81, 0.74) },
+	aranha = { id = 0, yaw = 180, height = 9.00, center = Vector3.new(0.00, 4.50, -0.85) }, -- base: "Spider Model" by PIXX0 (CC-BY 4.0)
 	cerbero = { id = 0, yaw = 180, height = 17.06, center = Vector3.new(0.00, 8.39, -0.14) },
 }
 Config.BossSpeedMult = 1.25
