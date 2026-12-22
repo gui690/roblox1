@@ -114,6 +114,15 @@ Creatures.Eggs = {
 	{ key = "ovo_infernal", name = "Ovo Infernal", style = "lava", colors = { base = rgb(45, 20, 18), spot = rgb(255, 60, 15), glow = rgb(255, 90, 20) } },
 }
 
+-- Criaturas Celestiais PAGAS (gamepass): não saem de ovo. Corpo arredondado e cara agressiva.
+-- Config.PaidPets gera uma versão por zona (chave .. "_z" .. zona) que acompanha o jogador.
+Creatures.Paid = {
+	{ key = "cel_dragao", name = "Dragão Astral", rarity = 9, plan = "quad", shape = "dragon", size = 1.0, glow = true, c = rgb(70, 40, 150), a = rgb(120, 240, 255), c2 = rgb(200, 170, 255), p = { horn = "horns", wings = "bat", tail = "croc", spikes = 6, neck = 0.5, snout = 1.2, fangs = true, eyesGlow = true, stars = true, w = 1.25, head = 1.2 } },
+	{ key = "cel_leao", name = "Leão Solar", rarity = 9, plan = "quad", size = 1.0, glow = true, c = rgb(255, 190, 60), a = rgb(255, 90, 20), c2 = rgb(255, 235, 170), p = { ears = "round", mane = true, maneC = rgb(255, 110, 30), fangs = true, eyesGlow = true, tail = "tuft", w = 1.3, head = 1.25, snout = 0.9, legH = 0.9 } },
+	{ key = "cel_fenix", name = "Fênix Estelar", rarity = 9, plan = "bird", shape = "star", size = 1.0, glow = true, c = rgb(255, 70, 140), a = rgb(255, 230, 90), c2 = rgb(255, 160, 60), p = { crest = 3, fan = true, spread = true, flames = true } },
+	{ key = "cel_kraken", name = "Kraken do Vazio", rarity = 9, plan = "blob", shape = "star", size = 1.0, glow = true, c = rgb(40, 20, 80), a = rgb(255, 60, 200), c2 = rgb(110, 60, 190), p = { stars = true } },
+}
+
 -- índice por chave: ByKey[key] = criatura (+ .zone)
 Creatures.ByKey = {}
 for z, list in ipairs(Creatures.Zones) do
@@ -122,6 +131,11 @@ for z, list in ipairs(Creatures.Zones) do
 		c.shape = c.shape or c.plan
 		Creatures.ByKey[c.key] = c
 	end
+end
+for _, c in ipairs(Creatures.Paid) do
+	c.shape = c.shape or c.plan
+	c.paid = true
+	Creatures.ByKey[c.key] = c
 end
 
 function Creatures.Get(key)

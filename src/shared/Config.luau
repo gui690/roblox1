@@ -343,6 +343,59 @@ for z = 1, #Config.Zones do
 	end
 end
 
+-- Criaturas Celestiais PAGAS (gamepass por criatura). Não saem de ovo.
+-- Cada uma tem uma versão por zona (chave .. "_z" .. zona): o jogador sempre tem a da
+-- maior zona que já liberou (nunca desce, nem ao renascer), com renda e poder de um
+-- Celestial daquela zona x bonus. passId = 0: ainda sem gamepass (no Studio a compra é simulada).
+Config.PaidPetBonus = 1.25
+Config.PaidPets = {
+	{ key = "cel_dragao", passId = 0, price = 799 },
+	{ key = "cel_leao", passId = 0, price = 599 },
+	{ key = "cel_fenix", passId = 0, price = 499 },
+	{ key = "cel_kraken", passId = 0, price = 399 },
+}
+Config.PaidPetByKey = {}
+do
+	local cel = Config.Rarities["Celestial"]
+	local paidList = (Creatures and Creatures.Paid) or {}
+	for _, pp in ipairs(Config.PaidPets) do
+		local c
+		for _, e in ipairs(paidList) do
+			if e.key == pp.key then
+				c = e
+			end
+		end
+		pp.name = (c and c.name) or pp.key
+		pp.color = (c and c.a) or cel.color
+		Config.PaidPetByKey[pp.key] = pp
+		for z = 1, #Config.Zones do
+			local def = {}
+			for k, v in pairs(c or {}) do
+				def[k] = v
+			end
+			def.key = pp.key .. "_z" .. z
+			def.mesh = pp.key -- modelo 3D / catálogo da criatura base
+			def.paid = pp.key
+			def.name = pp.name
+			def.color = def.color or (c and c.c)
+			def.accent = def.accent or (c and c.a)
+			def.rarityIndex = #Config.RarityOrder
+			def.rarity = "Celestial"
+			def.zone = z
+			def.egg = nil
+			def.cps = (Config.ZonePetCPS[z] or 1) * cel.mult * Config.PaidPetBonus
+			def.powerMult = Config.PaidPetBonus
+			def.size = cel.size * 1.05
+			def.chance = 0
+			Config.Pets[def.key] = def
+		end
+	end
+end
+-- chave do pet pago na zona z
+function Config.PaidPetKey(base, z)
+	return base .. "_z" .. math.clamp(math.floor(tonumber(z) or 1), 1, #Config.Zones)
+end
+
 -- Pets de saves antigos -> criatura da mesma zona e raridade mais próxima
 -- [chave antiga] = { zona, raridade nova }
 Config.LegacyPets = {

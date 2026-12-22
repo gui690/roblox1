@@ -122,7 +122,7 @@ function GameService.PetPower(data)
 		local pet = petByUid(data, uid)
 		local def = pet and Config.Pets[pet.k]
 		if def then
-			total += Config.Rarities[def.rarity].power * goldenMult(pet)
+			total += Config.Rarities[def.rarity].power * (def.powerMult or 1) * goldenMult(pet)
 		end
 	end
 	return total
@@ -194,6 +194,15 @@ function GameService.SyncZones(data)
 		end
 	end
 	data.Zones = zones
+	-- criaturas pagas: sempre na versão da maior zona já liberada (renascer não diminui)
+	data.PaidZone = math.max(tonumber(data.PaidZone) or 1, best)
+	for _, pet in ipairs(data.Pets) do
+		local def = Config.Pets[pet.k]
+		if def and def.paid then
+			pet.k = Config.PaidPetKey(def.paid, data.PaidZone)
+			data.Index[pet.k] = true
+		end
+	end
 	-- cada zona libera o ovo dela (ovos comprados em saves antigos continuam)
 	for i in ipairs(Config.Eggs) do
 		if zones[tostring(i)] then
@@ -542,6 +551,7 @@ function GameService.Sync(player)
 		Pets = petsSnapshot(data),
 		Equipped = data.Equipped,
 		Index = data.Index,
+		PaidPets = data.PaidPets,
 		Rebirths = data.Rebirths,
 		RebirthCost = GameService.RebirthCost(data),
 		GiftReadyIn = math.max(0, data.LastGift + Config.GiftCooldown - os.time()),
@@ -1327,6 +1337,10 @@ function Actions.DeletePet(player, data, uid)
 	if not pet then
 		return false
 	end
+	local pdef = Config.Pets[pet.k]
+	if pdef and pdef.paid then
+		return false, "✨ Criaturas Celestiais pagas não podem ser liberadas."
+	end
 	local equipped, ei = isEquipped(data, uid)
 	if equipped then
 		table.remove(data.Equipped, ei)
@@ -1339,6 +1353,10 @@ function Actions.DeletePet(player, data, uid)
 	data.Coins += refund
 	data.TotalCoins = (data.TotalCoins or 0) + refund
 	return true, "Pet liberado! +$" .. Format.Short(refund)
+end
+
+function Actions.BuyPaidPet(player, data, base)
+	return S.PaidPet.Buy(player, data, base)
 end
 
 function Actions.ClaimGift(player, data)

@@ -55,6 +55,8 @@ local function defaultData()
 		TotalCoins = nil, -- moedas ganhas na vida toda (placar); criado no reconcile
 		DailyDay = 1, -- dia da sequência diária a resgatar (1..7)
 		DailyLast = 0, -- número do dia UTC (os.time() // 86400) do último resgate
+		PaidPets = {}, -- [chave base] = true: criaturas Celestiais pagas (gamepass)
+		PaidZone = 1, -- maior zona já liberada (as criaturas pagas acompanham, nunca descem)
 	}
 end
 

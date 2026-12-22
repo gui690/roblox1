@@ -20,6 +20,7 @@ local TreadmillService = require(Server.TreadmillService)
 local LeaderboardService = require(Server.LeaderboardService)
 local ToolService = require(Server.ToolService)
 local BoostService = require(Server.BoostService)
+local PaidPetService = require(Server.PaidPetService)
 
 local services = {
 	Data = DataService,
@@ -34,6 +35,7 @@ local services = {
 	Leaderboard = LeaderboardService,
 	Tools = ToolService,
 	Boost = BoostService,
+	PaidPet = PaidPetService,
 }
 
 services.MapRefs = MapBuilder.Build()
@@ -47,6 +49,7 @@ TrainingService.Init(services)
 TreadmillService.Init(services)
 LeaderboardService.Init(services)
 BoostService.Init(services)
+PaidPetService.Init(services)
 
 local function setupLeaderstats(player)
 	local stats = Instance.new("Folder")
@@ -108,6 +111,7 @@ local function onPlayerAdded(player)
 		task.spawn(onCharacter, player, player.Character)
 	end
 	GameService.Sync(player)
+	task.spawn(PaidPetService.Check, player)
 	if not saved then
 		task.delay(3, function()
 			GameService.Notify(player, "⚠️ Progresso não será salvo (DataStore indisponível).", Color3.fromRGB(255, 200, 80))

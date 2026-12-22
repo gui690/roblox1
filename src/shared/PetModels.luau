@@ -523,7 +523,7 @@ local function legacySpec(def)
 end
 
 local function specOf(def)
-	return (def and Creatures.ByKey[def.key]) or legacySpec(def or {})
+	return (def and Creatures.ByKey[def.mesh or def.key]) or legacySpec(def or {})
 end
 
 -- Modelo 3D próprio (importado no Studio): ReplicatedStorage.PetMeshes.<chave do pet>
@@ -554,7 +554,8 @@ local function customMesh(def, spec)
 	if not folder or not def or not def.key then
 		return nil
 	end
-	local src = folder:FindFirstChild(def.key)
+	local meshKey = def.mesh or def.key
+	local src = folder:FindFirstChild(meshKey)
 	local clone, parts = nil, {}
 	if src and (src:IsA("Model") or src:IsA("BasePart")) then
 		clone = src:Clone()
@@ -568,7 +569,7 @@ local function customMesh(def, spec)
 			end
 		end
 	else
-		for _, d in ipairs(prefixedParts(folder, def.key) or {}) do
+		for _, d in ipairs(prefixedParts(folder, meshKey) or {}) do
 			local c = d:Clone()
 			local part = string.match(d.Name, "__(.+)$") or ""
 			for _, n in ipairs(LIMB_NAMES) do

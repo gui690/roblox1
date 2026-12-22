@@ -130012,6 +130012,59 @@ for z = 1, #Config.Zones do
 	end
 end
 
+-- Criaturas Celestiais PAGAS (gamepass por criatura). Não saem de ovo.
+-- Cada uma tem uma versão por zona (chave .. "_z" .. zona): o jogador sempre tem a da
+-- maior zona que já liberou (nunca desce, nem ao renascer), com renda e poder de um
+-- Celestial daquela zona x bonus. passId = 0: ainda sem gamepass (no Studio a compra é simulada).
+Config.PaidPetBonus = 1.25
+Config.PaidPets = {
+	{ key = "cel_dragao", passId = 0, price = 799 },
+	{ key = "cel_leao", passId = 0, price = 599 },
+	{ key = "cel_fenix", passId = 0, price = 499 },
+	{ key = "cel_kraken", passId = 0, price = 399 },
+}
+Config.PaidPetByKey = {}
+do
+	local cel = Config.Rarities["Celestial"]
+	local paidList = (Creatures and Creatures.Paid) or {}
+	for _, pp in ipairs(Config.PaidPets) do
+		local c
+		for _, e in ipairs(paidList) do
+			if e.key == pp.key then
+				c = e
+			end
+		end
+		pp.name = (c and c.name) or pp.key
+		pp.color = (c and c.a) or cel.color
+		Config.PaidPetByKey[pp.key] = pp
+		for z = 1, #Config.Zones do
+			local def = {}
+			for k, v in pairs(c or {}) do
+				def[k] = v
+			end
+			def.key = pp.key .. "_z" .. z
+			def.mesh = pp.key -- modelo 3D / catálogo da criatura base
+			def.paid = pp.key
+			def.name = pp.name
+			def.color = def.color or (c and c.c)
+			def.accent = def.accent or (c and c.a)
+			def.rarityIndex = #Config.RarityOrder
+			def.rarity = "Celestial"
+			def.zone = z
+			def.egg = nil
+			def.cps = (Config.ZonePetCPS[z] or 1) * cel.mult * Config.PaidPetBonus
+			def.powerMult = Config.PaidPetBonus
+			def.size = cel.size * 1.05
+			def.chance = 0
+			Config.Pets[def.key] = def
+		end
+	end
+end
+-- chave do pet pago na zona z
+function Config.PaidPetKey(base, z)
+	return base .. "_z" .. math.clamp(math.floor(tonumber(z) or 1), 1, #Config.Zones)
+end
+
 -- Pets de saves antigos -> criatura da mesma zona e raridade mais próxima
 -- [chave antiga] = { zona, raridade nova }
 Config.LegacyPets = {
@@ -130597,6 +130650,15 @@ Creatures.Eggs = {
 	{ key = "ovo_infernal", name = "Ovo Infernal", style = "lava", colors = { base = rgb(45, 20, 18), spot = rgb(255, 60, 15), glow = rgb(255, 90, 20) } },
 }
 
+-- Criaturas Celestiais PAGAS (gamepass): não saem de ovo. Corpo arredondado e cara agressiva.
+-- Config.PaidPets gera uma versão por zona (chave .. "_z" .. zona) que acompanha o jogador.
+Creatures.Paid = {
+	{ key = "cel_dragao", name = "Dragão Astral", rarity = 9, plan = "quad", shape = "dragon", size = 1.0, glow = true, c = rgb(70, 40, 150), a = rgb(120, 240, 255), c2 = rgb(200, 170, 255), p = { horn = "horns", wings = "bat", tail = "croc", spikes = 6, neck = 0.5, snout = 1.2, fangs = true, eyesGlow = true, stars = true, w = 1.25, head = 1.2 } },
+	{ key = "cel_leao", name = "Leão Solar", rarity = 9, plan = "quad", size = 1.0, glow = true, c = rgb(255, 190, 60), a = rgb(255, 90, 20), c2 = rgb(255, 235, 170), p = { ears = "round", mane = true, maneC = rgb(255, 110, 30), fangs = true, eyesGlow = true, tail = "tuft", w = 1.3, head = 1.25, snout = 0.9, legH = 0.9 } },
+	{ key = "cel_fenix", name = "Fênix Estelar", rarity = 9, plan = "bird", shape = "star", size = 1.0, glow = true, c = rgb(255, 70, 140), a = rgb(255, 230, 90), c2 = rgb(255, 160, 60), p = { crest = 3, fan = true, spread = true, flames = true } },
+	{ key = "cel_kraken", name = "Kraken do Vazio", rarity = 9, plan = "blob", shape = "star", size = 1.0, glow = true, c = rgb(40, 20, 80), a = rgb(255, 60, 200), c2 = rgb(110, 60, 190), p = { stars = true } },
+}
+
 -- índice por chave: ByKey[key] = criatura (+ .zone)
 Creatures.ByKey = {}
 for z, list in ipairs(Creatures.Zones) do
@@ -130605,6 +130667,11 @@ for z, list in ipairs(Creatures.Zones) do
 		c.shape = c.shape or c.plan
 		Creatures.ByKey[c.key] = c
 	end
+end
+for _, c in ipairs(Creatures.Paid) do
+	c.shape = c.shape or c.plan
+	c.paid = true
+	Creatures.ByKey[c.key] = c
 end
 
 function Creatures.Get(key)
@@ -131781,7 +131848,7 @@ local function legacySpec(def)
 end
 
 local function specOf(def)
-	return (def and Creatures.ByKey[def.key]) or legacySpec(def or {})
+	return (def and Creatures.ByKey[def.mesh or def.key]) or legacySpec(def or {})
 end
 
 -- Modelo 3D próprio (importado no Studio): ReplicatedStorage.PetMeshes.<chave do pet>
@@ -131812,7 +131879,8 @@ local function customMesh(def, spec)
 	if not folder or not def or not def.key then
 		return nil
 	end
-	local src = folder:FindFirstChild(def.key)
+	local meshKey = def.mesh or def.key
+	local src = folder:FindFirstChild(meshKey)
 	local clone, parts = nil, {}
 	if src and (src:IsA("Model") or src:IsA("BasePart")) then
 		clone = src:Clone()
@@ -131826,7 +131894,7 @@ local function customMesh(def, spec)
 			end
 		end
 	else
-		for _, d in ipairs(prefixedParts(folder, def.key) or {}) do
+		for _, d in ipairs(prefixedParts(folder, meshKey) or {}) do
 			local c = d:Clone()
 			local part = string.match(d.Name, "__(.+)$") or ""
 			for _, n in ipairs(LIMB_NAMES) do
@@ -133983,6 +134051,8 @@ local function defaultData()
 		TotalCoins = nil, -- moedas ganhas na vida toda (placar); criado no reconcile
 		DailyDay = 1, -- dia da sequência diária a resgatar (1..7)
 		DailyLast = 0, -- número do dia UTC (os.time() // 86400) do último resgate
+		PaidPets = {}, -- [chave base] = true: criaturas Celestiais pagas (gamepass)
+		PaidZone = 1, -- maior zona já liberada (as criaturas pagas acompanham, nunca descem)
 	}
 end
 
@@ -134806,7 +134876,7 @@ function GameService.PetPower(data)
 		local pet = petByUid(data, uid)
 		local def = pet and Config.Pets[pet.k]
 		if def then
-			total += Config.Rarities[def.rarity].power * goldenMult(pet)
+			total += Config.Rarities[def.rarity].power * (def.powerMult or 1) * goldenMult(pet)
 		end
 	end
 	return total
@@ -134878,6 +134948,15 @@ function GameService.SyncZones(data)
 		end
 	end
 	data.Zones = zones
+	-- criaturas pagas: sempre na versão da maior zona já liberada (renascer não diminui)
+	data.PaidZone = math.max(tonumber(data.PaidZone) or 1, best)
+	for _, pet in ipairs(data.Pets) do
+		local def = Config.Pets[pet.k]
+		if def and def.paid then
+			pet.k = Config.PaidPetKey(def.paid, data.PaidZone)
+			data.Index[pet.k] = true
+		end
+	end
 	-- cada zona libera o ovo dela (ovos comprados em saves antigos continuam)
 	for i in ipairs(Config.Eggs) do
 		if zones[tostring(i)] then
@@ -135226,6 +135305,7 @@ function GameService.Sync(player)
 		Pets = petsSnapshot(data),
 		Equipped = data.Equipped,
 		Index = data.Index,
+		PaidPets = data.PaidPets,
 		Rebirths = data.Rebirths,
 		RebirthCost = GameService.RebirthCost(data),
 		GiftReadyIn = math.max(0, data.LastGift + Config.GiftCooldown - os.time()),
@@ -136011,6 +136091,10 @@ function Actions.DeletePet(player, data, uid)
 	if not pet then
 		return false
 	end
+	local pdef = Config.Pets[pet.k]
+	if pdef and pdef.paid then
+		return false, "✨ Criaturas Celestiais pagas não podem ser liberadas."
+	end
 	local equipped, ei = isEquipped(data, uid)
 	if equipped then
 		table.remove(data.Equipped, ei)
@@ -136023,6 +136107,10 @@ function Actions.DeletePet(player, data, uid)
 	data.Coins += refund
 	data.TotalCoins = (data.TotalCoins or 0) + refund
 	return true, "Pet liberado! +$" .. Format.Short(refund)
+end
+
+function Actions.BuyPaidPet(player, data, base)
+	return S.PaidPet.Buy(player, data, base)
 end
 
 function Actions.ClaimGift(player, data)
@@ -136830,6 +136918,7 @@ local TreadmillService = require(Server.TreadmillService)
 local LeaderboardService = require(Server.LeaderboardService)
 local ToolService = require(Server.ToolService)
 local BoostService = require(Server.BoostService)
+local PaidPetService = require(Server.PaidPetService)
 
 local services = {
 	Data = DataService,
@@ -136844,6 +136933,7 @@ local services = {
 	Leaderboard = LeaderboardService,
 	Tools = ToolService,
 	Boost = BoostService,
+	PaidPet = PaidPetService,
 }
 
 services.MapRefs = MapBuilder.Build()
@@ -136857,6 +136947,7 @@ TrainingService.Init(services)
 TreadmillService.Init(services)
 LeaderboardService.Init(services)
 BoostService.Init(services)
+PaidPetService.Init(services)
 
 local function setupLeaderstats(player)
 	local stats = Instance.new("Folder")
@@ -136918,6 +137009,7 @@ local function onPlayerAdded(player)
 		task.spawn(onCharacter, player, player.Character)
 	end
 	GameService.Sync(player)
+	task.spawn(PaidPetService.Check, player)
 	if not saved then
 		task.delay(3, function()
 			GameService.Notify(player, "⚠️ Progresso não será salvo (DataStore indisponível).", Color3.fromRGB(255, 200, 80))
@@ -138537,6 +138629,121 @@ return MapBuilder
         </Properties>
       </Item>
       <Item class="ModuleScript" referent="1377">
+        <Properties>
+          <string name="Name">PaidPetService</string>
+          <string name="Source"><![CDATA[--!nocheck
+-- Criaturas Celestiais pagas: um gamepass por criatura (Config.PaidPets).
+-- Quem tem o gamepass ganha a criatura uma vez (fica em data.PaidPets); ela não pode ser
+-- liberada e sempre vale como um Celestial da maior zona já liberada (GameService.SyncZones).
+local Players = game:GetService("Players")
+local MarketplaceService = game:GetService("MarketplaceService")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared").Config)
+
+local PaidPetService = {}
+local S
+
+local CELESTIAL = Color3.fromRGB(120, 230, 255)
+
+-- garante a criatura `base` no inventário (uma só). Devolve true se acabou de ganhar.
+local function ensurePet(data, base)
+	data.PaidPets = type(data.PaidPets) == "table" and data.PaidPets or {}
+	data.PaidPets[base] = true
+	for _, pet in ipairs(data.Pets) do
+		local def = Config.Pets[pet.k]
+		if def and def.paid == base then
+			return false
+		end
+	end
+	local key = Config.PaidPetKey(base, data.PaidZone or 1)
+	local uid = data.NextUid
+	data.NextUid += 1
+	table.insert(data.Pets, { u = uid, k = key })
+	data.Index[key] = true
+	return true
+end
+
+local function grant(player, base)
+	local data = S.Data.Get(player)
+	local pp = Config.PaidPetByKey[base]
+	if not data or not pp then
+		return
+	end
+	if ensurePet(data, base) then
+		S.Game.Notify(player, ("✨ Você ganhou a criatura Celestial %s! Ela está na sua mochila."):format(pp.name), CELESTIAL)
+		for _, other in ipairs(Players:GetPlayers()) do
+			if other ~= player then
+				S.Game.Notify(other, ("✨ %s agora tem o %s Celestial!"):format(player.DisplayName, pp.name), CELESTIAL)
+			end
+		end
+	end
+	S.Game.Sync(player)
+end
+
+-- confere os gamepasses do jogador (chamado ao entrar)
+function PaidPetService.Check(player)
+	local data = S.Data.Get(player)
+	if not data then
+		return
+	end
+	local changed = false
+	for _, pp in ipairs(Config.PaidPets) do
+		local owns = type(data.PaidPets) == "table" and data.PaidPets[pp.key] == true
+		if not owns and (pp.passId or 0) ~= 0 then
+			local ok, res = pcall(MarketplaceService.UserOwnsGamePassAsync, MarketplaceService, player.UserId, pp.passId)
+			owns = ok and res == true
+		end
+		if owns and ensurePet(data, pp.key) then
+			changed = true
+			S.Game.Notify(player, ("✨ %s Celestial entregue na sua mochila!"):format(pp.name), CELESTIAL)
+		end
+	end
+	if changed and player.Parent then
+		S.Game.Sync(player)
+	end
+end
+
+-- botão da loja: abre a compra do gamepass (no Studio sem passId, entrega direto para testar)
+function PaidPetService.Buy(player, data, base)
+	local pp = Config.PaidPetByKey[base]
+	if not pp then
+		return false
+	end
+	if type(data.PaidPets) == "table" and data.PaidPets[base] then
+		return false, "Você já tem o " .. pp.name .. "!"
+	end
+	if (pp.passId or 0) == 0 then
+		if RunService:IsStudio() then
+			task.defer(grant, player, base)
+			return true, "(Studio) Compra simulada: " .. pp.name
+		end
+		return false, "🔒 " .. pp.name .. " chega em breve!"
+	end
+	MarketplaceService:PromptGamePassPurchase(player, pp.passId)
+	return true
+end
+
+function PaidPetService.Init(services)
+	S = services
+	MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passId, bought)
+		if not bought then
+			return
+		end
+		for _, pp in ipairs(Config.PaidPets) do
+			if pp.passId ~= 0 and pp.passId == passId then
+				grant(player, pp.key)
+			end
+		end
+	end)
+end
+
+return PaidPetService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="1378">
         <Properties>
           <string name="Name">PlotService</string>
           <string name="Source"><![CDATA[--!nocheck
@@ -140838,7 +141045,7 @@ return PlotService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="1378">
+      <Item class="ModuleScript" referent="1379">
         <Properties>
           <string name="Name">ToolService</string>
           <string name="Source"><![CDATA[-- Itens da mochila (Backpack): cada ovo recolhido e cada pet fora do cercado vira uma
@@ -141068,7 +141275,7 @@ return ToolService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="1379">
+      <Item class="ModuleScript" referent="1380">
         <Properties>
           <string name="Name">TrainingService</string>
           <string name="Source"><![CDATA[--!nocheck
@@ -141215,7 +141422,7 @@ return TrainingService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="1380">
+      <Item class="ModuleScript" referent="1381">
         <Properties>
           <string name="Name">TreadmillService</string>
           <string name="Source"><![CDATA[--!nocheck
@@ -141363,7 +141570,7 @@ return TreadmillService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="1381">
+      <Item class="ModuleScript" referent="1382">
         <Properties>
           <string name="Name">TreeService</string>
           <string name="Source"><![CDATA[--!nocheck
@@ -142156,19 +142363,19 @@ return TreeService
       </Item>
     </Item>
   </Item>
-  <Item class="StarterPlayer" referent="1382">
+  <Item class="StarterPlayer" referent="1383">
     <Properties>
       <string name="Name">StarterPlayer</string>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="1383">
+    <Item class="StarterPlayerScripts" referent="1384">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="1384">
+      <Item class="Folder" referent="1385">
         <Properties>
           <string name="Name">Client</string>
         </Properties>
-        <Item class="ModuleScript" referent="1385">
+        <Item class="ModuleScript" referent="1386">
           <Properties>
             <string name="Name">AdminPanel</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -142406,7 +142613,7 @@ return AdminPanel
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1386">
+        <Item class="ModuleScript" referent="1387">
           <Properties>
             <string name="Name">AnimationController</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -142784,7 +142991,7 @@ return AnimationController
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1387">
+        <Item class="ModuleScript" referent="1388">
           <Properties>
             <string name="Name">Aura</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -142923,7 +143130,7 @@ return Aura
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1388">
+        <Item class="ModuleScript" referent="1389">
           <Properties>
             <string name="Name">AxeController</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -143213,7 +143420,7 @@ return AxeController
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1389">
+        <Item class="ModuleScript" referent="1390">
           <Properties>
             <string name="Name">Boosts</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -143486,7 +143693,7 @@ return Boosts
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1390">
+        <Item class="ModuleScript" referent="1391">
           <Properties>
             <string name="Name">BossClient</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -143695,7 +143902,7 @@ return BossClient
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1391">
+        <Item class="ModuleScript" referent="1392">
           <Properties>
             <string name="Name">Effects</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -144128,7 +144335,7 @@ return Effects
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1392">
+        <Item class="ModuleScript" referent="1393">
           <Properties>
             <string name="Name">EggPlacer</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -144254,7 +144461,7 @@ return EggPlacer
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1393">
+        <Item class="ModuleScript" referent="1394">
           <Properties>
             <string name="Name">Hotbar</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -144586,7 +144793,7 @@ return Hotbar
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1394">
+        <Item class="ModuleScript" referent="1395">
           <Properties>
             <string name="Name">Jumpscare</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -145060,7 +145267,7 @@ return Jumpscare
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="1395">
+        <Item class="LocalScript" referent="1396">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -145134,7 +145341,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1396">
+        <Item class="ModuleScript" referent="1397">
           <Properties>
             <string name="Name">PetAnimator</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -145337,7 +145544,7 @@ return PetAnimator
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1397">
+        <Item class="ModuleScript" referent="1398">
           <Properties>
             <string name="Name">PetFollow</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -145549,7 +145756,7 @@ return PetFollow
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1398">
+        <Item class="ModuleScript" referent="1399">
           <Properties>
             <string name="Name">TreeFx</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -146121,7 +146328,7 @@ return TreeFx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1399">
+        <Item class="ModuleScript" referent="1400">
           <Properties>
             <string name="Name">UI</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -146938,6 +147145,8 @@ local function shopRow(list, order, swatch, title, subtitle, buttonText, buttonC
 	if swatch.egg then
 		icon.BackgroundColor3 = Color3.fromRGB(190, 220, 255)
 		Widgets.eggViewport(swatch.egg, { Parent = icon })
+	elseif swatch.pet then
+		Widgets.petViewport(swatch.pet, { Parent = icon })
 	elseif swatch.emoji then
 		label({ Size = UDim2.fromScale(0.85, 0.85), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), Text = swatch.emoji, StrokeThickness = 0, Parent = icon })
 	end
@@ -147055,6 +147264,34 @@ local function buildShop()
 			local _, b = shopRow(list, i, { egg = egg }, egg.name, (type(data.NestEgg) == "table" and "" or ("Comida: " .. Format.Short(egg.growth or 0) .. " • ")) .. table.concat(names, ", "), text, color, click)
 			if buyable then
 				table.insert(panel.prices, { button = b, price = egg.price })
+			end
+		end
+	elseif shopTab == "Paid" then
+		-- Criaturas Celestiais pagas (gamepass): acompanham a maior zona liberada
+		local owned = type(data.PaidPets) == "table" and data.PaidPets or {}
+		local best = 1
+		for i in ipairs(Config.Zones) do
+			if type(data.Zones) == "table" and data.Zones[tostring(i)] then
+				best = math.max(best, i)
+			end
+		end
+		label({ Size = UDim2.new(1, -20, 0, 52), Text = ("✨ CRIATURAS CELESTIAIS: força de Celestial +%d%%, crescem com a sua melhor zona!"):format(math.floor((Config.PaidPetBonus - 1) * 100 + 0.5)), TextColor3 = Color3.fromRGB(120, 230, 255), TextWrapped = true, StrokeThickness = 3, LayoutOrder = 0, Parent = list })
+		for i, pp in ipairs(Config.PaidPets) do
+			local def = Config.Pets[Config.PaidPetKey(pp.key, best)]
+			local text, color, click
+			if owned[pp.key] then
+				text, color = "✔ Tem", GRAY
+			else
+				text, color = "R$ " .. tostring(pp.price), GREEN
+				click = function()
+					action("BuyPaidPet", pp.key)
+				end
+			end
+			local sub = ("Renda $%s/s • Poder x%s"):format(Format.Short(def.cps * (data.Mult or 1)), Format.Short(Config.Rarities.Celestial.power * (def.powerMult or 1)))
+			local row = shopRow(list, i, { color = Color3.fromRGB(30, 20, 60), pet = def }, "✨ " .. pp.name, sub, text, color, click, nil, { "Exclusivo • não sai de ovo • não pode ser liberado", Color3.fromRGB(255, 170, 240) })
+			local stroke = row:FindFirstChildOfClass("UIStroke")
+			if stroke then
+				stroke.Color = pp.color
 			end
 		end
 	elseif shopTab == "Train" then
@@ -147178,9 +147415,9 @@ end
 local function createShop()
 	local panel = makePanel("Shop", "🛒 Loja", GREEN)
 	local tabs = {}
-	local tabDefs = { { "Axes", "Machados", "🪓" }, { "Eggs", "Ovos", "🥚" }, { "Train", "Treino", "💪" }, { "Zones", "Zonas", "🌲" } }
+	local tabDefs = { { "Axes", "Machados", "🪓" }, { "Eggs", "Ovos", "🥚" }, { "Train", "Treino", "💪" }, { "Zones", "Zonas", "🌲" }, { "Paid", "Celestiais", "✨" } }
 	for i, def in ipairs(tabDefs) do
-		local tab = button({ Text = def[2], Icon = def[3], Color = GRAY, Size = UDim2.fromOffset(152, 46), Position = UDim2.fromOffset(4 + (i - 1) * 162, 0), Parent = panel.body })
+		local tab = button({ Text = def[2], Icon = def[3], Color = GRAY, Size = UDim2.fromOffset(124, 46), Position = UDim2.fromOffset(4 + (i - 1) * 131, 0), Parent = panel.body })
 		tab.MouseButton1Click:Connect(function()
 			shopTab = def[1]
 			buildShop()
@@ -147364,7 +147601,10 @@ local function buildIndex()
 		return
 	end
 	local found, total = 0, 0
-	for key in pairs(Config.Pets) do
+	for key, def in pairs(Config.Pets) do
+		if def.paid then
+			continue -- criaturas pagas não contam no índice
+		end
 		total += 1
 		if type(data.Index) == "table" and data.Index[key] then
 			found += 1
@@ -149539,7 +149779,7 @@ return UI
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1400">
+        <Item class="ModuleScript" referent="1401">
           <Properties>
             <string name="Name">Widgets</string>
             <string name="Source"><![CDATA[--!nocheck
@@ -150079,7 +150319,7 @@ return Widgets
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1401">
+        <Item class="ModuleScript" referent="1402">
           <Properties>
             <string name="Name">ZoneWalls</string>
             <string name="Source"><![CDATA[--!nocheck

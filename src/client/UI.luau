@@ -812,6 +812,8 @@ local function shopRow(list, order, swatch, title, subtitle, buttonText, buttonC
 	if swatch.egg then
 		icon.BackgroundColor3 = Color3.fromRGB(190, 220, 255)
 		Widgets.eggViewport(swatch.egg, { Parent = icon })
+	elseif swatch.pet then
+		Widgets.petViewport(swatch.pet, { Parent = icon })
 	elseif swatch.emoji then
 		label({ Size = UDim2.fromScale(0.85, 0.85), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), Text = swatch.emoji, StrokeThickness = 0, Parent = icon })
 	end
@@ -929,6 +931,34 @@ local function buildShop()
 			local _, b = shopRow(list, i, { egg = egg }, egg.name, (type(data.NestEgg) == "table" and "" or ("Comida: " .. Format.Short(egg.growth or 0) .. " • ")) .. table.concat(names, ", "), text, color, click)
 			if buyable then
 				table.insert(panel.prices, { button = b, price = egg.price })
+			end
+		end
+	elseif shopTab == "Paid" then
+		-- Criaturas Celestiais pagas (gamepass): acompanham a maior zona liberada
+		local owned = type(data.PaidPets) == "table" and data.PaidPets or {}
+		local best = 1
+		for i in ipairs(Config.Zones) do
+			if type(data.Zones) == "table" and data.Zones[tostring(i)] then
+				best = math.max(best, i)
+			end
+		end
+		label({ Size = UDim2.new(1, -20, 0, 52), Text = ("✨ CRIATURAS CELESTIAIS: força de Celestial +%d%%, crescem com a sua melhor zona!"):format(math.floor((Config.PaidPetBonus - 1) * 100 + 0.5)), TextColor3 = Color3.fromRGB(120, 230, 255), TextWrapped = true, StrokeThickness = 3, LayoutOrder = 0, Parent = list })
+		for i, pp in ipairs(Config.PaidPets) do
+			local def = Config.Pets[Config.PaidPetKey(pp.key, best)]
+			local text, color, click
+			if owned[pp.key] then
+				text, color = "✔ Tem", GRAY
+			else
+				text, color = "R$ " .. tostring(pp.price), GREEN
+				click = function()
+					action("BuyPaidPet", pp.key)
+				end
+			end
+			local sub = ("Renda $%s/s • Poder x%s"):format(Format.Short(def.cps * (data.Mult or 1)), Format.Short(Config.Rarities.Celestial.power * (def.powerMult or 1)))
+			local row = shopRow(list, i, { color = Color3.fromRGB(30, 20, 60), pet = def }, "✨ " .. pp.name, sub, text, color, click, nil, { "Exclusivo • não sai de ovo • não pode ser liberado", Color3.fromRGB(255, 170, 240) })
+			local stroke = row:FindFirstChildOfClass("UIStroke")
+			if stroke then
+				stroke.Color = pp.color
 			end
 		end
 	elseif shopTab == "Train" then
@@ -1052,9 +1082,9 @@ end
 local function createShop()
 	local panel = makePanel("Shop", "🛒 Loja", GREEN)
 	local tabs = {}
-	local tabDefs = { { "Axes", "Machados", "🪓" }, { "Eggs", "Ovos", "🥚" }, { "Train", "Treino", "💪" }, { "Zones", "Zonas", "🌲" } }
+	local tabDefs = { { "Axes", "Machados", "🪓" }, { "Eggs", "Ovos", "🥚" }, { "Train", "Treino", "💪" }, { "Zones", "Zonas", "🌲" }, { "Paid", "Celestiais", "✨" } }
 	for i, def in ipairs(tabDefs) do
-		local tab = button({ Text = def[2], Icon = def[3], Color = GRAY, Size = UDim2.fromOffset(152, 46), Position = UDim2.fromOffset(4 + (i - 1) * 162, 0), Parent = panel.body })
+		local tab = button({ Text = def[2], Icon = def[3], Color = GRAY, Size = UDim2.fromOffset(124, 46), Position = UDim2.fromOffset(4 + (i - 1) * 131, 0), Parent = panel.body })
 		tab.MouseButton1Click:Connect(function()
 			shopTab = def[1]
 			buildShop()
@@ -1238,7 +1268,10 @@ local function buildIndex()
 		return
 	end
 	local found, total = 0, 0
-	for key in pairs(Config.Pets) do
+	for key, def in pairs(Config.Pets) do
+		if def.paid then
+			continue -- criaturas pagas não contam no índice
+		end
 		total += 1
 		if type(data.Index) == "table" and data.Index[key] then
 			found += 1
