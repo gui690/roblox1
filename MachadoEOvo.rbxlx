@@ -130368,7 +130368,7 @@ Config.SprintBonus = 0
 -- height/center (opcional): altura e centro do modelo nas medidas do boss (escala 1).
 Config.BossModels = {
 	-- chefes esculpidos no Blender (assets/models/bosses3_blender.py), no layout do rig
-	gorila = { id = 0, yaw = 180, height = 14.95, center = Vector3.new(0.00, 7.24, -1.85) },
+	gorila = { id = 0, yaw = 180, height = 15.19, center = Vector3.new(0.00, 7.33, -1.87) },
 	mamute = { id = 0, yaw = 180, height = 18.83, center = Vector3.new(0.00, 8.57, -4.15) },
 	dragao = { id = 0, yaw = 180, height = 19.03, center = Vector3.new(0.00, 9.44, 1.85) },
 	polvo = { id = 0, yaw = 180, height = 21.85, center = Vector3.new(0.00, 11.74, 0.00) },
