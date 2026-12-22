@@ -13,6 +13,7 @@ local SoundService = game:GetService("SoundService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Remotes = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Remotes"))
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 
 local player = Players.LocalPlayer
 
@@ -436,7 +437,7 @@ end
 -- Usa uma cópia do modelo do boss num ViewportFrame; cada pata mexe sozinha.
 ----------------------------------------------------------------------
 local function legGroup(name)
-	local leg = string.match(name, "leg[LR]%d")
+	local leg = string.match(name, "leg[LR]%d") -- fêmur (_A) e tíbia (_B) giram juntos no quadril
 	if leg then
 		return leg
 	end
@@ -461,6 +462,25 @@ local function ease(a)
 	return a * a * (3 - 2 * a)
 end
 
+local function duckSounds()
+	local saved = {}
+	for _, root in ipairs({ workspace, SoundService }) do
+		for _, d in ipairs(root:GetDescendants()) do
+			if d:IsA("Sound") and d.IsPlaying and d.Volume > 0 then
+				saved[d] = d.Volume
+				d.Volume = 0
+			end
+		end
+	end
+	return function()
+		for snd, vol in pairs(saved) do
+			if snd.Parent then
+				snd.Volume = vol
+			end
+		end
+	end
+end
+
 local function playSpider(zoneIndex, short)
 	local folder = workspace:FindFirstChild("Bosses")
 	local bossModel = folder and folder:FindFirstChild("Boss_" .. tostring(zoneIndex))
@@ -471,17 +491,24 @@ local function playSpider(zoneIndex, short)
 		return false
 	end
 	busy = true
+	-- silêncio antes: só uma batida abafada
+	local restoreSounds = duckSounds()
+	sound("rbxasset://sounds/action_jump_land.mp3", 1.2, 0.25)
+	task.wait(0.3)
 	local s = bossModel:GetAttribute("Scale") or 1
-	local mouthRig = bossModel:GetAttribute("Mouth") or Vector3.new(0, 5.6, -6.8)
+	local mouthRig = (Config and Config.SpiderRig and Config.SpiderRig.mouth) or Vector3.new(0, 5.6, -6.8)
 	local M = mouthRig * s
 	local base = CFrame.lookAt(rootPos, rootPos + look)
 
 	local gui = newGui("BossJumpscare", 50)
 	local bg = frame(gui, { Name = "Dark", BackgroundColor3 = Color3.fromRGB(4, 0, 9), BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 1 })
 	local vp = Instance.new("ViewportFrame")
-	vp.Size = UDim2.fromScale(1, 1)
+	-- 1,15x maior que a tela: a tremida não mostra a borda
+	vp.AnchorPoint = Vector2.new(0.5, 0.5)
+	vp.Position = UDim2.fromScale(0.5, 0.5)
+	vp.Size = UDim2.fromScale(1.15, 1.15)
 	vp.BackgroundTransparency = 1
-	vp.ImageTransparency = 1
+	vp.ImageTransparency = 0
 	vp.Ambient = Color3.fromRGB(70, 45, 95)
 	vp.LightColor = Color3.fromRGB(215, 180, 255)
 	vp.LightDirection = Vector3.new(0.35, -1, 0.6)
@@ -517,7 +544,7 @@ local function playSpider(zoneIndex, short)
 	local center = Vector3.new(0, 5.4 * s, -1.6 * s)
 	local pivots = {}
 	for _, pc in ipairs(pieces) do
-		if pc.group ~= "body" and (pc.main == pc.group) then
+		if pc.group ~= "body" and (pc.main == pc.group or pc.main == pc.group .. "_A") then
 			pivots[pc.group] = nearestOnBox(pc.rel, pc.part.Size, center)
 		end
 	end
@@ -548,16 +575,19 @@ local function playSpider(zoneIndex, short)
 		end
 	end
 
-	sound("rbxasset://sounds/uuhhh.mp3", 5, 0.3)
-	tween(bg, 0.25, { BackgroundTransparency = 0 })
-	tween(vp, 0.25, { ImageTransparency = 0 })
+	-- corte seco: tela preta, grito e flash no mesmo quadro
+	bg.BackgroundTransparency = 0
 	for _, e in ipairs(edges) do
-		tween(e, 0.4, { BackgroundTransparency = 0.25 })
+		e.BackgroundTransparency = 0.25
 	end
+	sound("rbxasset://sounds/uuhhh.mp3", 6, 0.3)
+	flash.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	flash.BackgroundTransparency = 0.2
+	tween(flash, 0.15, { BackgroundTransparency = 1 })
 
 	local label
-	local start = os.clock() - (short and 1.3 or 0)
-	local chomps = { 0.75, 1.0, 1.25 }
+	local start = os.clock() - (short and 0.85 or 0)
+	local chomps = { 0.45, 0.6, 0.75 }
 	local impact = false
 	local camStart = Vector3.new(14 * s / 1.9, M.Y + 4, M.Z - 30 * s / 1.9)
 	local camEnd = Vector3.new(0, M.Y + 0.5, M.Z - 8 * s / 1.9)
@@ -566,10 +596,10 @@ local function playSpider(zoneIndex, short)
 	conn = RunService.RenderStepped:Connect(function()
 		local t = os.clock() - start
 		-- garra: patas da frente sobem e fecham; mastigar; avanço final
-		local grab = ease(t / 0.6)
-		local chomp = (t > 0.6 and t < 1.35) and math.abs(math.sin(t * 18)) or 0
-		local open = ease((t - 1.35) / 0.4)
-		local lunge = ease((t - 1.45) / 0.45) * 7 * s / 1.9
+		local grab = ease(t / 0.45)
+		local chomp = (t > 0.4 and t < 0.85) and math.abs(math.sin(t * 18)) or 0
+		local open = ease((t - 0.85) / 0.3)
+		local lunge = ease((t - 0.9) / 0.35) * 7 * s / 1.9
 		local G = CFrame.new(0, math.sin(t * 9) * 0.15, -lunge) * CFrame.Angles(0.12 * open, 0, 0)
 		for _, pc in ipairs(pieces) do
 			local g = pc.group
@@ -596,11 +626,11 @@ local function playSpider(zoneIndex, short)
 		end
 		-- avatar: puxado até a boca, se debatendo
 		if avatar and avatar.Parent then
-			local k = ease((t - 0.25) / 1.0)
+			local k = ease((t - 0.1) / 0.65)
 			local pos = (M + Vector3.new(0, -1.5, -7)):Lerp(M + Vector3.new(0, 0, -1.5), k)
 			local flail = CFrame.Angles(math.sin(t * 24) * 0.35, 0, math.cos(t * 19) * 0.35)
 			avatar:PivotTo(G * CFrame.lookAt(pos, pos + Vector3.new(0, 0, -1)) * flail)
-			if t > 1.3 then
+			if t > 0.8 then
 				avatar:Destroy()
 				avatar = nil
 				flash.BackgroundColor3 = Color3.fromRGB(160, 0, 40)
@@ -616,15 +646,15 @@ local function playSpider(zoneIndex, short)
 			end
 		end
 		-- câmera: de lado vendo a pegada, depois de frente bem perto
-		local ck = ease((t - 1.3) / 0.6)
-		local shake = (t > 1.4 and t < 2.4) and (0.15 + ck * 0.5) or 0.04
+		local ck = ease((t - 0.8) / 0.45)
+		local shake = (t > 0.9 and t < 1.8) and (0.15 + ck * 0.5) or 0.04
 		local cp = camStart:Lerp(camEnd, ck)
 		local target = M:Lerp(M + Vector3.new(0, -0.5, 0), ck)
 		cam.CFrame = CFrame.lookAt(cp, target)
 			* CFrame.Angles((math.random() - 0.5) * 0.04 * shake, (math.random() - 0.5) * 0.04 * shake, (math.random() - 0.5) * 0.06 * shake)
 		cam.FieldOfView = 48 + ck * 22
 		-- impacto: flash, rugido e "PEGO!"
-		if t >= 1.9 and not impact then
+		if t >= 1.25 and not impact then
 			impact = true
 			flash.BackgroundColor3 = Color3.new(1, 1, 1)
 			flash.BackgroundTransparency = 0
@@ -652,7 +682,7 @@ local function playSpider(zoneIndex, short)
 			sc.Parent = label
 			tween(sc, 0.3, { Scale = 1 }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 		end
-		if t >= 2.9 and not done then
+		if t >= 1.8 and not done then
 			done = true
 		end
 	end)
@@ -671,6 +701,7 @@ local function playSpider(zoneIndex, short)
 	task.wait(fade)
 	conn:Disconnect()
 	gui:Destroy()
+	restoreSounds()
 	busy = false
 	return true
 end

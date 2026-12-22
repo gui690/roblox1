@@ -708,6 +708,25 @@ Config.BossModels = {
 	aranha = { id = 0, yaw = 180, height = 9.00, center = Vector3.new(0.00, 4.50, -0.85) }, -- base: "Spider Model" by PIXX0 (CC-BY 4.0)
 	cerbero = { id = 0, yaw = 180, height = 17.06, center = Vector3.new(0.00, 8.39, -0.14) },
 }
+-- Esqueleto da aranha (coordenadas do rig, escala 1), usado pelo servidor e pela marcha no cliente
+-- (SpiderClient). Cada pata: quadril, joelho e pé em repouso; a malha tem _A (fêmur) e _B (tíbia).
+Config.SpiderRig = {
+	legs = {
+		legL1 = { Vector3.new(-1.28, 5.01, -3.08), Vector3.new(-6.48, 7.64, -6.57), Vector3.new(-12.73, 0.01, -11.16) },
+		legL2 = { Vector3.new(-1.32, 5.07, -2.03), Vector3.new(-7.30, 7.59, -3.07), Vector3.new(-15.01, 0.05, -4.64) },
+		legL3 = { Vector3.new(-1.27, 5.22, -1.04), Vector3.new(-7.47, 7.44, 0.25), Vector3.new(-14.88, 0.05, 1.69) },
+		legL4 = { Vector3.new(-1.26, 5.26, 0.05), Vector3.new(-6.60, 7.47, 3.41), Vector3.new(-12.91, 0.05, 7.44) },
+		legR1 = { Vector3.new(1.31, 5.06, -2.95), Vector3.new(6.49, 7.63, -6.55), Vector3.new(12.75, 0.91, -10.96) },
+		legR2 = { Vector3.new(1.31, 5.09, -2.02), Vector3.new(7.30, 7.61, -3.05), Vector3.new(15.01, 0.15, -4.72) },
+		legR3 = { Vector3.new(1.23, 5.09, -1.06), Vector3.new(7.40, 7.43, 0.30), Vector3.new(14.91, 0.14, 1.61) },
+		legR4 = { Vector3.new(1.20, 5.26, -0.04), Vector3.new(6.60, 7.46, 3.40), Vector3.new(12.93, 0.09, 7.45) },
+	},
+	-- tetrápode alternado: grupo A = L1, R2, L3, R4; grupo B = R1, L2, R3, L4
+	group = { legL1 = 0, legR2 = 0, legL3 = 0, legR4 = 0, legR1 = 1, legL2 = 1, legR3 = 1, legL4 = 1 },
+	fangs = { armL = Vector3.new(-0.4, 6.1, -4.2), armR = Vector3.new(0.4, 6.1, -4.2) },
+	mouth = Vector3.new(0, 5.6, -6.8),
+	hinge = Vector3.new(0, 5.5, 2.5), -- o corpo empina em volta deste ponto
+}
 Config.BossSpeedMult = 1.25
 Config.BossSpeedZone1 = 250
 function Config.BossSpeedStat(zoneIndex)

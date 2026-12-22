@@ -126,17 +126,31 @@ for e in eyes:
 for lg in legs:
     facet(lg, 260)
     paint(lg, lambda f: "under" if f.normal.z < -0.5 else ("joint" if f.center.z > 0.80 * S else "leg"))
-# numera as patas da frente (1) para trás (4) em cada lado; a junta é o vértice mais perto do centro
+# numera as patas da frente (1) para trás (4) em cada lado e corta cada uma em 2 segmentos:
+# _A = fêmur (quadril -> joelho), _B = tíbia (joelho -> pé). Imprime quadril, joelho e pé (coordenadas do rig).
+def rig(v):
+    return f"V({v.x:.2f}, {v.z:.2f}, {-v.y:.2f})"
 for sx, side in ((-1, "legL"), (1, "legR")):
     mine = sorted([lg for lg in legs if (centroid(lg).x < 0) == (sx < 0)], key=lambda lg: -centroid(lg).y)
     for i, lg in enumerate(mine, 1):
         nm = f"{side}{i}"
-        root = min(lg.data.vertices, key=lambda v: abs(v.co.x)).co
-        tip = max(lg.data.vertices, key=lambda v: abs(v.co.x)).co
-        print(f"JOINT {nm} = V({root.x:.2f}, {root.z:.2f}, {-root.y:.2f}) TIP V({tip.x:.2f}, {tip.z:.2f}, {-tip.y:.2f})")
-        claw = split(lg, lambda f: f.center.z < 0.10 * S, "Lava_" + nm)
+        vs = [v.co.copy() for v in lg.data.vertices]
+        foot = max(vs, key=lambda v: abs(v.x))
+        hip0 = min(vs, key=lambda v: abs(v.x))
+        dirh = Vector((foot.x - hip0.x, foot.y - hip0.y, 0)).normalized()
+        hd = lambda v: (v - hip0).dot(dirh)
+        top = max(vs, key=lambda v: v.z)  # joelho = ponto mais alto da pata
+        kd = hd(top)
+        # quadril de verdade: onde a pata sai do corpo (~1 stud do centro)
+        near = [v for v in vs if 0.9 < abs(v.x) < 1.4] or vs
+        hip = sum(near, Vector()) / len(near)
+        kn = [v for v in vs if abs(hd(v) - kd) < 0.35] or [top]
+        knee = sum(kn, Vector()) / len(kn)
+        print(f"LEG {nm} = {{ {rig(hip)}, {rig(knee)}, {rig(foot)} }},")
+        tib = split(lg, lambda f, kd=kd, hip0=hip0, dirh=dirh: (f.center - hip0).dot(dirh) > kd, nm + "_B")
+        claw = split(tib, lambda f: f.center.z < 0.10 * S, "Lava_" + nm + "_B")
         paint(claw, lambda f: "lava")
-        lg.name = nm
+        lg.name = nm + "_A"
 
 
 def join(objs, name):

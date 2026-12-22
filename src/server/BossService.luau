@@ -183,18 +183,6 @@ local BOSSES = {
 		gait = "spider",
 		joints = { legL = V(-1.3, 5.1, -0.3), legR = V(1.3, 5.1, -0.3), armL = V(-0.4, 6.1, -4.2), armR = V(0.4, 6.1, -4.2) },
 		attack = "spider", -- agarra com as patas da frente e come; também atira teia
-		-- cada pata (1 = frente, 4 = trás): junta no corpo e ponta no chão (coordenadas do rig)
-		legs = {
-			legL1 = { V(-1.0, 5.5, -2.9), V(-12.7, 0, -11.2) },
-			legL2 = { V(-1.0, 5.3, -2.0), V(-15.0, 0, -4.6) },
-			legL3 = { V(-1.0, 5.5, -1.1), V(-14.9, 0, 1.7) },
-			legL4 = { V(-1.0, 5.5, -0.6), V(-12.9, 0, 7.4) },
-			legR1 = { V(1.0, 5.5, -2.9), V(12.7, 0, -11.0) },
-			legR2 = { V(1.0, 5.3, -2.0), V(15.0, 0, -4.7) },
-			legR3 = { V(1.0, 5.5, -1.1), V(14.9, 0, 1.6) },
-			legR4 = { V(1.0, 5.5, -0.6), V(12.9, 0, 7.4) },
-		},
-		mouth = V(0, 5.6, -6.8), -- onde a vítima fica presa na hora de ser comida
 	},
 	{
 		name = "Cérbero Infernal",
@@ -774,6 +762,7 @@ local function attachCustom(boss, torso)
 	local rootCF = CFrame.lookAt(boss.pos, boss.pos + boss.look)
 	local at = center and CFrame.new(center * s) or CFrame.new(0, bsize.Y / 2, 0)
 	model:PivotTo(rootCF * at * CFrame.Angles(0, yaw, 0) * offset:Inverse())
+	boss.model:SetAttribute("RestRoot", rootCF)
 	-- peças nomeadas como os grupos do rig (body/armL/armR/legL/legR) seguem a animação
 	-- daquele grupo; peças com "Glow" no nome viram neon
 	local groupPart = {}
@@ -820,10 +809,15 @@ local function attachCustom(boss, torso)
 					table.insert(boss.glowParts, d)
 				end
 			end
-			local w = Instance.new("WeldConstraint")
-			w.Part0 = groupPart[groupOf(d.Name) or "body"] or torso
-			w.Part1 = d
-			w.Parent = d
+			if boss.def.attack == "spider" then
+				-- a marcha da aranha roda no cliente: peças paradas no servidor
+				d.Anchored = true
+			else
+				local w = Instance.new("WeldConstraint")
+				w.Part0 = groupPart[groupOf(d.Name) or "body"] or torso
+				w.Part1 = d
+				w.Parent = d
+			end
 		elseif d:IsA("Script") or d:IsA("LocalScript") then
 			d:Destroy()
 		end
@@ -875,11 +869,8 @@ local function spawnBoss(zoneIndex)
 		patrolWait = math.random() * 2,
 	}
 	local torso, head = buildRig(boss)
-	if def.legs then
-		-- uma âncora invisível por pata: a malha de cada pata (legL1…legR4) segue a sua
-		for name, leg in pairs(def.legs) do
-			addPart(boss, name, V3(0.2, 0.2, 0.2), CFrame.new(leg[1]), def.limb, nil, { Transparency = 1, CastShadow = false })
-		end
+	if def.attack == "spider" then
+		model:SetAttribute("Scale", def.scale)
 	end
 	boss.custom = findCustomBoss(def.style)
 	boss.hasCustom = boss.custom ~= nil
@@ -919,74 +910,12 @@ local spiderPose
 -- do movimento (frente, trás, esquerda, direita) e girando no lugar ao virar.
 -- Ataques: patas da frente agarram, presas mastigam; empina para atirar teia.
 ----------------------------------------------------------------------
-local UP = Vector3.new(0, 1, 0)
--- patas que pisam juntas: L1, L3, R2, R4 (fase 0) e L2, L4, R1, R3 (fase π)
-local LEG_PHASE = {
-	legL1 = 0, legL2 = math.pi, legL3 = 0, legL4 = math.pi,
-	legR1 = math.pi, legR2 = 0, legR3 = math.pi, legR4 = 0,
-}
-
 spiderPose = function(boss, t, root, s)
-	local d = boss.def
-	local J = d.joints
-	local w = boss.walk
-	local mv = boss.moveLocal or Vector3.zero
-	local planar = Vector3.new(mv.X, 0, mv.Z)
-	local dir = planar.Magnitude > 0.5 and planar.Unit or Vector3.zero
-	local turn = math.clamp((boss.turnVel or 0) / 2.5, -1, 1)
-	local amount = math.max(w, math.abs(turn))
-	local ph = boss.phase * 1.6
-	local raise = boss.raise
-	local grab = boss.grab or 0 -- 0..1: patas da frente levantadas e fechando
-	local chomp = boss.chomp or 0 -- 0..1: presas mastigando
-
-	-- corpo: sobe e desce a cada passo, inclina para o lado em que anda, empina no ataque
-	local bob = math.abs(math.sin(ph)) * 0.35 * amount * s + math.sin(t * 2.2) * 0.06 * s
-	local tilt = CFrame.Angles(-dir.Z * 0.06 * w, 0, -dir.X * 0.08 * w)
-	local hinge = CFrame.new(0, 5.5 * s, 2.5 * s)
-	local sb = root * CFrame.new(0, bob, 0) * hinge * CFrame.Angles(boss.lean, 0, 0) * tilt * hinge:Inverse()
-
-	local pivots = {
-		body = sb,
-		legL = sb * CFrame.new(-HIP_X * s, HIP_Y * s, 0),
-		legR = sb * CFrame.new(HIP_X * s, HIP_Y * s, 0),
-	}
-	for name, leg in pairs(d.legs) do
-		local j, tip = leg[1], leg[2]
-		local r = Vector3.new(tip.X - j.X, 0, tip.Z - j.Z)
-		local len = r.Magnitude
-		local rh = r / len
-		local tan = UP:Cross(rh) -- girar em volta do eixo vertical leva a ponta nesta direção
-		local side = j.X < 0 and -1 or 1
-		local num = tonumber(string.sub(name, 5)) or 1
-		local p = ph + LEG_PHASE[name] + num * 0.35
-		local c = math.sin(p)
-		local lift = math.max(0, math.cos(p)) * 0.38 * amount
-		-- deslocamento que a ponta quer fazer: no sentido do passo (anda) e em volta do corpo (vira)
-		local D = (dir * w * 2.2 + tan * turn * 2.0) * c
-		local yaw = D:Dot(tan) / len
-		local reach = D:Dot(rh) / len -- esticar/encolher a pata para andar de lado
-		local axis = rh:Cross(UP)
-		local rot = CFrame.fromAxisAngle(UP, yaw) * CFrame.fromAxisAngle(axis, lift - reach * 0.9)
-		if num == 1 then
-			-- agarrar: levanta bem alto, abre e depois fecha na frente da boca
-			local open = math.clamp(raise / 3, 0, 1) * (1 - grab)
-			rot = rot * CFrame.fromAxisAngle(axis, (grab * 1.15 + open * 0.75))
-				* CFrame.fromAxisAngle(UP, side * (open * 0.45 - grab * 0.55))
-		elseif num == 2 then
-			rot = rot * CFrame.fromAxisAngle(axis, grab * 0.35 + math.clamp(raise / 3, 0, 1) * 0.25)
-		end
-		local js = j * s
-		pivots[name] = sb * CFrame.new(js) * rot * CFrame.new(-js)
-	end
-	-- presas: abrem no preparo, mastigam quando está comendo
-	local bite = math.clamp(raise / 3, 0, 1) * 0.5 + chomp * (0.35 + math.abs(math.sin(t * 18)) * 0.45)
-	local ja, jb = (J.armL or V3(-0.4, 6.1, -4.2)) * s, (J.armR or V3(0.4, 6.1, -4.2)) * s
-	local restArmL, restArmR = CFrame.new(-SHOULDER_X * s, SHOULDER_Y * s, 0), CFrame.new(SHOULDER_X * s, SHOULDER_Y * s, 0)
-	pivots.armL = sb * CFrame.new(ja) * CFrame.Angles(bite * 0.6, -bite * 0.5, 0) * CFrame.new(-ja) * restArmL
-	pivots.armR = sb * CFrame.new(jb) * CFrame.Angles(bite * 0.6, bite * 0.5, 0) * CFrame.new(-jb) * restArmR
-	return pivots
+	local h = Config.SpiderRig.hinge * s
+	local hinge = CFrame.new(h)
+	return { body = root * hinge * CFrame.Angles(boss.lean, 0, 0) * hinge:Inverse() }
 end
+
 ----------------------------------------------------------------------
 -- Animação: move todas as peças de uma vez (BulkMoveTo)
 ----------------------------------------------------------------------
@@ -1115,6 +1044,14 @@ local function setState(boss, state)
 		boss.held = nil
 		if held.root and held.root.Parent then
 			held.root.Anchored = false
+			local hum = held.root.Parent:FindFirstChildOfClass("Humanoid")
+			if hum then
+				hum.PlatformStand = false
+			end
+		end
+		if held.player then
+			held.player:SetAttribute("HeldBy", nil)
+			held.player:SetAttribute("Webbed", nil)
 		end
 		for _, part in ipairs(held.fx or {}) do
 			part:Destroy()
@@ -1148,6 +1085,8 @@ local function setState(boss, state)
 	elseif state == "web" then
 		setLabel(boss, "🕸️ TEIA!", Color3.fromRGB(235, 235, 255))
 		boss.growl:Play()
+	elseif state == "webbed" then
+		setLabel(boss, "🕸️ PRESO!", Color3.fromRGB(235, 235, 255))
 	elseif state == "eat" then
 		setLabel(boss, "😱 PEGOU!", Color3.fromRGB(255, 60, 60))
 		boss.growl:Play()
@@ -1280,7 +1219,7 @@ local function stompEffect(boss, position)
 	end)
 end
 
-local function hitPlayer(boss, player, noFx)
+local function hitPlayer(boss, player, noFx, damage)
 	local root, humanoid = characterRoot(player)
 	if not root then
 		return
@@ -1293,7 +1232,7 @@ local function hitPlayer(boss, player, noFx)
 
 	-- a fruta cai para trás, entre o jogador e o boss
 	S.Fruit.KnockOff(player, -away)
-	humanoid:TakeDamage(boss.def.damage)
+	humanoid:TakeDamage(damage or boss.def.damage)
 
 	if humanoid.Health <= 0 and not noFx then
 		-- morreu para o boss: na primeira vez, o "susto" (jumpscare) na tela
@@ -1366,13 +1305,15 @@ end
 local WEB_COOLDOWN = 7
 local WEB_SPEED = 110 -- studs/s do fio de teia
 local WEB_HIT_RADIUS = 5
-local PULL_TIME = 0.75
-local EAT_TIME = 1.5
+local PULL_TIME = 0.5
+local EAT_TIME = 1.6
+local WEB_HOLD = 2.6 -- segundos no casulo antes de ser puxado
+local WEB_PRESSES = 8 -- apertos para escapar da teia
 
 local function mouthCF(boss)
 	local s = boss.def.scale
 	local root = CFrame.lookAt(boss.pos, boss.pos + boss.look)
-	return root * CFrame.new((boss.def.mouth or V3(0, 5.6, -6.8)) * s)
+	return root * CFrame.new(Config.SpiderRig.mouth * s)
 end
 
 local function webPart(name, size, color)
@@ -1404,6 +1345,14 @@ local function releaseVictim(boss, keepWeb)
 		if held.root and held.root.Parent then
 			held.root.Anchored = false
 		end
+		local hum = held.root and held.root.Parent and held.root.Parent:FindFirstChildOfClass("Humanoid")
+		if hum then
+			hum.PlatformStand = false
+		end
+		if held.player then
+			held.player:SetAttribute("HeldBy", nil)
+			held.player:SetAttribute("Webbed", nil)
+		end
 		for _, part in ipairs(held.fx or {}) do
 			part:Destroy()
 		end
@@ -1414,17 +1363,21 @@ local function releaseVictim(boss, keepWeb)
 		end
 		boss.webFx = nil
 	end
+	boss.model:SetAttribute("Victim", nil)
 end
 
--- prende a vítima (ancorada pelo servidor) e começa o "comer"; o cliente mostra o susto 3D
+-- prende a vítima: PlatformStand + ancorada pelo servidor; o cliente trava os controles (HeldBy)
 local function grabVictim(boss, player, fromWeb)
-	local root = characterRoot(player)
+	local root, hum = characterRoot(player)
 	if not root then
 		return false
 	end
 	releaseVictim(boss, true)
+	hum.PlatformStand = true
 	root.Anchored = true
-	boss.held = { player = player, root = root, from = root.Position, fx = {} }
+	boss.held = { player = player, root = root, humanoid = hum, from = root.Position, fx = {}, bites = 0 }
+	player:SetAttribute("HeldBy", boss.def.name)
+	boss.model:SetAttribute("Victim", player.UserId)
 	if fromWeb then
 		-- casulo de teia em volta da vítima
 		for i = 1, 3 do
@@ -1434,49 +1387,62 @@ local function grabVictim(boss, player, fromWeb)
 			table.insert(boss.held.fx, ring)
 		end
 	end
+	return true
+end
+
+-- susto 3D: quando a aranha começa a comer (as mordidas matam); 1ª vez completo, depois curto
+local function fireScare(boss, player)
 	local data = S.Data and S.Data.Get and S.Data.Get(player)
 	local first = data and not data.BossScareSeen
 	if data then
 		data.BossScareSeen = true
 	end
-	-- o cliente monta a cena 3D com a aranha nesta posição e direção
 	boss.model:SetAttribute("GrabRoot", boss.pos)
 	boss.model:SetAttribute("GrabLook", boss.look)
-	boss.model:SetAttribute("Scale", boss.def.scale)
-	boss.model:SetAttribute("Mouth", boss.def.mouth)
 	Remotes.Effect:FireClient(player, first and "BossScare" or "BossKO", boss.pos, boss.zoneIndex)
-	return true
 end
 
-local function updateHeld(boss, k)
-	local held = boss.held
-	if not held then
-		return
-	end
-	if not held.root.Parent or held.player.Parent == nil then
-		releaseVictim(boss)
-		return
-	end
-	local mouth = mouthCF(boss)
-	-- sacode um pouco enquanto é mastigada
-	local wob = CFrame.Angles(math.sin(os.clock() * 25) * 0.25 * k, 0, math.cos(os.clock() * 21) * 0.25 * k)
-	local pos = held.from:Lerp(mouth.Position, math.clamp(k * 1.6, 0, 1))
-	held.root.CFrame = CFrame.lookAt(pos, pos - boss.look) * wob
+local function heldGone(held)
+	return not held.root.Parent or held.player.Parent == nil
+end
+
+local function placeCocoon(held, spin)
 	for i, ring in ipairs(held.fx) do
-		ring.CFrame = CFrame.new(held.root.Position + Vector3.new(0, (i - 2) * 1.3, 0)) * CFrame.Angles(0, os.clock() * (i % 2 == 0 and 3 or -3), math.rad(90))
+		ring.CFrame = CFrame.new(held.root.Position + Vector3.new(0, (i - 2) * 1.3, 0))
+			* CFrame.Angles(0, spin * (i % 2 == 0 and 1 or -1), math.rad(90))
 	end
 end
 
--- aranha come a vítima presa: patas da frente fecham, presas mastigam, depois solta
+-- come: puxa até as presas e dá 4 mordidas rápidas (dano por mordida); depois solta
+local BITES = { 0.45, 0.75, 1.05, 1.35 }
 local function updateEat(boss, dt)
-	boss.grab = math.min(1, (boss.grab or 0) + dt * 5)
-	boss.chomp = boss.stateTime > 0.35 and 1 or 0
-	updateHeld(boss, math.clamp(boss.stateTime / 0.6, 0, 1))
-	if boss.stateTime >= EAT_TIME then
-		local held = boss.held
+	local held = boss.held
+	if not held or heldGone(held) then
 		releaseVictim(boss)
-		if held and held.player.Parent then
-			hitPlayer(boss, held.player, true)
+		return true
+	end
+	boss.grab = math.min(1, (boss.grab or 0) + dt * 6)
+	local k = math.clamp(boss.stateTime / 0.4, 0, 1)
+	local mouth = mouthCF(boss)
+	local pos = held.from:Lerp(mouth.Position, k * k)
+	local shake = boss.stateTime > 0.4 and CFrame.Angles(math.sin(os.clock() * 25) * 0.25, 0, math.cos(os.clock() * 21) * 0.25)
+		or CFrame.identity
+	held.root.CFrame = CFrame.lookAt(pos, pos - boss.look) * shake
+	placeCocoon(held, os.clock() * 3)
+	local bite = BITES[held.bites + 1]
+	boss.chomp = boss.stateTime > 0.4 and 1 or 0
+	if bite and boss.stateTime >= bite then
+		held.bites += 1
+		boss.whoosh:Play()
+		if held.humanoid and held.humanoid.Health > 0 then
+			held.humanoid:TakeDamage(boss.def.biteDamage or 30)
+		end
+	end
+	if boss.stateTime >= EAT_TIME then
+		releaseVictim(boss)
+		if held.player.Parent then
+			-- derruba a fruta e empurra (sem dano extra: as mordidas já deram)
+			hitPlayer(boss, held.player, true, 0)
 			boss.aggro[held.player] = nil
 			clearChased(boss, held.player)
 		end
@@ -1647,6 +1613,7 @@ local function updateBoss(boss, dt, t)
 			local hit = root and (flat(root.Position) - flat(boss.pos)).Magnitude <= HIT_RANGE * boss.def.scale + SLAM_REACH
 			if hit and boss.def.attack == "spider" and grabVictim(boss, victim, false) then
 				boss.aggro[victim] = nil
+				fireScare(boss, victim)
 				setState(boss, "eat")
 				state = "eat"
 			elseif hit then
@@ -1665,11 +1632,11 @@ local function updateBoss(boss, dt, t)
 			end
 		end
 	elseif state == "web" then
-		-- empina, mira e atira a teia; se acertar, puxa a vítima até a boca
+		-- empina, mira e atira a teia
 		raiseGoal = 2.2
 		leanGoal = 0.4
 		local root = boss.victim and characterRoot(boss.victim)
-		if root and not boss.webShot and not boss.webFired then
+		if root and not boss.webFired then
 			faceToward(boss, root.Position, dt * 1.5)
 		end
 		if boss.stateTime >= 0.55 and not boss.webFired then
@@ -1682,8 +1649,10 @@ local function updateBoss(boss, dt, t)
 			local result, player = updateWeb(boss, dt)
 			if result == "hit" and grabVictim(boss, player, true) then
 				boss.aggro[player] = nil
-				setState(boss, "pull")
-				state = "pull"
+				boss.struggle = 0
+				player:SetAttribute("Webbed", WEB_PRESSES)
+				setState(boss, "webbed")
+				state = "webbed"
 			elseif result == "miss" then
 				releaseVictim(boss)
 				boss.webFired = nil
@@ -1692,13 +1661,48 @@ local function updateBoss(boss, dt, t)
 				state = "chase"
 			end
 		end
+	elseif state == "webbed" then
+		-- preso no casulo: dá para escapar apertando várias vezes (o cliente manda "struggle")
+		raiseGoal = 1.6
+		leanGoal = 0.25
+		local held = boss.held
+		if not held or heldGone(held) then
+			releaseVictim(boss)
+			boss.webFired = nil
+			setState(boss, "chase")
+			state = "chase"
+		else
+			local mouth = mouthCF(boss).Position
+			placeCocoon(held, os.clock() * 0.8)
+			if boss.webFx and boss.webFx[2] then
+				boss.webFx[1].Transparency = 1
+				placeStrand(boss.webFx[2], mouth, held.root.Position, 0.3)
+			end
+			held.player:SetAttribute("Webbed", math.max(0, WEB_PRESSES - (boss.struggle or 0)))
+			if (boss.struggle or 0) >= WEB_PRESSES then
+				local player = held.player
+				releaseVictim(boss)
+				boss.webFired = nil
+				if S.Game and S.Game.Notify then
+					S.Game.Notify(player, "🕸️ Você se soltou da teia! CORRA!", Color3.fromRGB(120, 255, 140))
+				end
+				boss.aggro[player] = true
+				setState(boss, "stun")
+				boss.stateTime = STUN_TIME - MISS_RECOVER
+				state = "stun"
+			elseif boss.stateTime >= WEB_HOLD then
+				held.player:SetAttribute("Webbed", nil)
+				setState(boss, "pull")
+				state = "pull"
+			end
+		end
 	elseif state == "pull" then
 		-- a vítima é arrastada pelo fio até a aranha
 		raiseGoal = 1.5
 		leanGoal = 0.2
 		boss.grab = math.min(1, (boss.grab or 0) + dt * 2)
 		local held = boss.held
-		if held and (not held.root.Parent or held.player.Parent == nil) then
+		if held and heldGone(held) then
 			releaseVictim(boss)
 			held = nil
 		end
@@ -1706,11 +1710,8 @@ local function updateBoss(boss, dt, t)
 			local k = math.clamp(boss.stateTime / PULL_TIME, 0, 1)
 			local mouth = mouthCF(boss).Position
 			held.root.CFrame = CFrame.lookAt(held.from:Lerp(mouth, k * k), boss.pos)
-			for i, ring in ipairs(held.fx) do
-				ring.CFrame = CFrame.new(held.root.Position + Vector3.new(0, (i - 2) * 1.3, 0)) * CFrame.Angles(0, 0, math.rad(90))
-			end
+			placeCocoon(held, 0)
 			if boss.webFx and boss.webFx[2] then
-				boss.webFx[1].Transparency = 1
 				placeStrand(boss.webFx[2], mouth, held.root.Position, 0.3)
 			end
 			if k >= 1 then
@@ -1722,6 +1723,7 @@ local function updateBoss(boss, dt, t)
 					end
 					boss.webFx = nil
 				end
+				fireScare(boss, held.player)
 				setState(boss, "eat")
 				state = "eat"
 			end
@@ -1807,20 +1809,15 @@ local function updateBoss(boss, dt, t)
 	if state == "chase" then
 		boss.alertLabel.Visible = false
 	end
-	if boss.def.legs then
-		local root = CFrame.lookAt(boss.pos, boss.pos + boss.look)
-		local vel = flat(boss.pos - (boss.lastPos or boss.pos)) / math.max(dt, 1e-3)
-		local lv = root:VectorToObjectSpace(vel)
-		boss.moveLocal = (boss.moveLocal or Vector3.zero):Lerp(lv, math.clamp(dt * 10, 0, 1))
-		local last = boss.lastLook or boss.look
-		local turnNow = math.atan2(last:Cross(boss.look).Y, last:Dot(boss.look)) / math.max(dt, 1e-3)
-		boss.turnVel = (boss.turnVel or 0) + (turnNow - (boss.turnVel or 0)) * math.clamp(dt * 10, 0, 1)
-		boss.phase += math.abs(boss.turnVel) * dt * 1.2
-		if vel.Magnitude > 0.5 and walkGoal < 0.3 then
-			boss.walk = math.max(boss.walk, math.clamp(vel.Magnitude / 8, 0, 1))
-		end
-		boss.lastPos = boss.pos
-		boss.lastLook = boss.look
+	if boss.def.attack == "spider" then
+		-- o cliente (SpiderClient) anima patas, presas e corpo a partir disto
+		local m = boss.model
+		m:SetAttribute("Root", CFrame.lookAt(boss.pos, boss.pos + boss.look))
+		m:SetAttribute("Raise", math.floor(boss.raise * 100 + 0.5) / 100)
+		m:SetAttribute("Lean", math.floor(boss.lean * 100 + 0.5) / 100)
+		m:SetAttribute("Grab", math.floor((boss.grab or 0) * 100 + 0.5) / 100)
+		m:SetAttribute("Chomp", boss.chomp or 0)
+		m:SetAttribute("State", state)
 	end
 	pose(boss, t)
 end
@@ -1886,6 +1883,27 @@ function BossService.Init(services)
 				boss.target = nil
 			end
 		end
+	end)
+
+	-- preso na teia: cada aperto do jogador conta para escapar (no máximo ~12 por segundo)
+	local lastPress = {}
+	Remotes.Boss.OnServerEvent:Connect(function(player, kind)
+		if kind ~= "struggle" then
+			return
+		end
+		local now = os.clock()
+		if lastPress[player] and now - lastPress[player] < 0.08 then
+			return
+		end
+		lastPress[player] = now
+		for _, boss in ipairs(bosses) do
+			if boss.state == "webbed" and boss.held and boss.held.player == player then
+				boss.struggle = (boss.struggle or 0) + 1
+			end
+		end
+	end)
+	Players.PlayerRemoving:Connect(function(player)
+		lastPress[player] = nil
 	end)
 
 	local t = 0
