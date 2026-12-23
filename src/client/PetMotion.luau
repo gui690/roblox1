@@ -231,6 +231,9 @@ function PetMotion.Rig(list, key, plan)
 	elseif gait == "seal" then
 		amp = 0.12 * r.len
 	end
+	if gait == "hop" then
+		amp = 0.01 * legLen -- pula com os pés juntos: não dá passos
+	end
 	r.amp = amp
 	r.duty = (gait == "heavy" and 0.68) or (gait == "stomp" and 0.6) or 0.54
 	for _, g in ipairs(r.legs) do
@@ -318,6 +321,292 @@ end
 
 local function about(pivot, rot)
 	return CFrame.new(pivot) * rot * CFrame.new(-pivot)
+end
+
+----------------------------------------------------------------------
+-- criaturas com ossos: list = { { name, parent = nome do osso pai, cf = repouso em relação ao Root } }
+-- mn/mx = caixa da malha em relação ao Root. PetMotion.Update preenche e.out (CFrame do osso em
+-- relação ao Root) e e.transform (valor de Bone.Transform).
+----------------------------------------------------------------------
+function PetMotion.BoneRig(list, key, plan, mn, mx)
+	local by = {}
+	for _, e in ipairs(list) do
+		by[e.name] = e
+	end
+	if not by.Hips then
+		return nil
+	end
+	-- peças de mentira, só para reaproveitar a montagem (tipo de passo, fases, medidas)
+	local fake = { { name = "Body", cf = CFrame.new((mn + mx) / 2), size = mx - mn } }
+	for _, e in ipairs(list) do
+		if string.match(e.name, "^Leg.*1$") then
+			local hip = e.cf.Position
+			table.insert(fake, { name = "Leg", leg = string.sub(e.name, 1, -2), cf = CFrame.new(hip.X, (hip.Y + mn.Y) / 2, hip.Z), size = Vector3.new(0.01, max(0.01, hip.Y - mn.Y), 0.01) })
+		end
+	end
+	local r = PetMotion.Rig(fake, key, plan)
+	r.bones, r.by = list, by
+	r.parts = {}
+	r.legLen = 0
+	for _, g in ipairs(r.legs) do
+		local n = g.parts[1].leg
+		g.b1, g.b2, g.b3 = by[n .. "1"], by[n .. "2"], by[n .. "3"]
+		if not (g.b1 and g.b2 and g.b3) then
+			return nil
+		end
+		g.p1, g.p2, g.p3 = g.b1.cf.Position, g.b2.cf.Position, g.b3.cf.Position
+		g.l1, g.l2 = (g.p2 - g.p1).Magnitude, (g.p3 - g.p2).Magnitude
+		g.hip, g.foot = g.p1, Vector3.new(g.p3.X, mn.Y, g.p3.Z)
+		g.ankle = g.p3.Y - mn.Y
+		g.bend = (#r.legs >= 4 and not g.front) and 1 or -1 -- jarrete de trás dobra para trás; o resto, para a frente
+		r.legLen += (g.p1.Y - mn.Y) / #r.legs
+		if by[n .. "1"].parent == "Chest" then
+			g.chest = true
+		end
+	end
+	local function seq(prefix)
+		local out, i = {}, 1
+		while by[prefix .. i] do
+			table.insert(out, by[prefix .. i])
+			i += 1
+		end
+		return out
+	end
+	r.neckB, r.tailB = seq("Neck"), seq("Tail")
+	r.armB, r.wingB, r.earB = {}, {}, {}
+	for side, n in pairs({ [-1] = "L", [1] = "R" }) do
+		local arm, wing = seq("Arm" .. n), seq("Wing" .. n)
+		if #arm > 0 then
+			table.insert(r.armB, { side = side, seq = arm })
+		end
+		if #wing > 0 then
+			table.insert(r.wingB, { side = side, seq = wing })
+		end
+		if by["Ear" .. n] then
+			table.insert(r.earB, { side = side, bone = by["Ear" .. n] })
+		end
+	end
+	if #r.legs > 0 then
+		r.hipY = mn.Y + r.legLen
+		if r.gait ~= "hop" and r.gait ~= "crawl" and r.gait ~= "spider" and r.gait ~= "swim" then
+			r.amp = 0.46 * r.legLen
+		end
+	end
+	r.mid = Vector3.new(0, by.Hips.cf.Position.Y, 0)
+	return r
+end
+
+-- p = números do quadro (calculados no Update). m[osso] = deformação (Root -> Root) a partir do repouso
+local function poseBones(r, p)
+	local by, w, t, k, act, ph = r.by, p.w, p.t, p.k, p.act, p.ph
+	local L, H, gait = r.legLen, r.h, r.gait
+	local c1, s1, s2 = cos(TAU * ph), sin(TAU * ph), sin(2 * TAU * ph)
+	local m = {}
+	local function at(name, base, rot)
+		local pv = by[name].cf.Position
+		m[name] = base * CFrame.new(pv) * rot * CFrame.new(-pv)
+		return m[name]
+	end
+	-- olhar em volta: a cabeça vai primeiro, o corpo só acompanha
+	local look = act == "look" and k * r.actSide * sin(TAU * min(1, p.a * 1.1)) or 0
+	local yaw = p.yaw - 0.2 * look
+	if gait == "hop" then
+		look *= 0.6 -- cabeça grande e pescoço curto: torce menos
+	end
+	-- agachar/esticar vira dobrar os joelhos
+	local dy = p.dy + (p.sy - 1) * 1.6 * L - 0.07 * L
+	local B = CFrame.new(p.dx, dy, p.dz) * about(r.mid, CFrame.Angles(p.pitch, yaw, p.roll))
+	if p.rearA ~= 0 then
+		B = B * about(r.rear, CFrame.Angles(p.rearA * 0.75, 0, 0))
+	end
+	m.Hips = B
+	-- tronco: ombros giram ao contrário do quadril; arqueia no pulo e ao empinar
+	local cp, cy, cr = 0.02 * sin(t * 2.2 * p.slow), 0, 0
+	if gait == "trot" or gait == "heavy" then
+		cy, cr = -0.11 * w * c1, -0.07 * w * s1
+		cp += 0.03 * w * s2
+	elseif gait == "stomp" or gait == "biped" then
+		cy = -0.24 * w * c1
+		cr = 0.08 * w * s1
+	elseif gait == "crawl" then
+		cy = -0.34 * w * s1
+	elseif gait == "hop" and p.moving then
+		cp += (1 - p.sy) * 0.8 - 0.12 * p.air
+	end
+	if p.rearA > 0 then
+		cp += p.rearA * 0.35
+	end
+	if act == "roar" and #r.legs < 4 then
+		cp += 0.22 * k
+	end
+	cy += 0.12 * look + clamp(r.turn * 0.03, -0.12, 0.12)
+	local C = by.Chest and at("Chest", B, CFrame.Angles(cp, cy, cr)) or B
+
+	-- pescoço e cabeça: compensam o balanço do corpo e olham para onde a criatura vira
+	local tilt = p.pitch + p.rearA * 0.75 + cp
+	local np = -0.55 * tilt + 0.03 * sin(t * 1.6 * p.slow) + 0.07 * w * sin(2 * TAU * ph + 0.8)
+	local hp = -0.3 * tilt + 0.025 * sin(t * 1.9 * p.slow + 1)
+	local ny = 0.55 * look + clamp(r.turn * 0.09, -0.35, 0.35) - 0.6 * (yaw + cy)
+	local hy, hr = 0.45 * look, 0.16 * look
+	local jaw = 0.02
+	local ears = 0.05 * sin(t * 1.3) + 0.09 * w * s2
+	if gait == "trot" then
+		jaw += (0.07 + 0.05 * sin(t * 11)) * (0.4 + 0.6 * w) -- ofega
+	end
+	if act == "sniff" then
+		np -= 0.5 * k
+		hp += 0.12 * k + 0.07 * k * sin(t * 13)
+		ny += 0.22 * k * sin(t * 1.7)
+	elseif act == "rear" then
+		np -= 0.15 * k
+		hp -= 0.12 * k
+		jaw += 0.42 * k
+		hy += 0.1 * k * sin(t * 9)
+	elseif act == "roar" then
+		if HOWL[r.key] then -- uivo: focinho para o céu
+			np += 0.5 * k
+			hp += 0.45 * k
+			jaw += 0.3 * k
+			ears += 0.45 * k
+		else
+			np += 0.12 * k
+			hp += 0.12 * k + 0.05 * k * sin(t * 24)
+			hy += 0.14 * k * sin(t * 15)
+			jaw += 0.5 * k
+		end
+	elseif act == "shake" then
+		hy += 0.3 * k * sin(t * 30 + 0.8)
+		hr += 0.2 * k * sin(t * 30)
+		ears += 0.3 * k * sin(t * 30 + 1.6)
+	end
+	if gait == "hop" then
+		ears += p.moving and (0.55 * p.air * cos(math.pi * clamp(((r.hopU or 0) - 0.22) / 0.5, 0, 1)) + 0.25 * p.air) or 0
+		-- focinho mexendo
+		hp += 0.03 * sin(t * 12) * max(0, sin(t * 0.9))
+	end
+	local up = C
+	local n = #r.neckB
+	for i, b in ipairs(r.neckB) do
+		-- pescoço comprido balança em onda, com atraso
+		local wave = n > 1 and 0.05 * sin(t * 1.5 * p.slow - i * 0.8) or 0
+		up = at(b.name, up, CFrame.Angles(np / n + wave, ny / n, 0))
+	end
+	if by.Head then
+		if n == 0 then
+			hp += 0.6 * np
+			hy += 0.6 * ny
+		end
+		at("Head", up, CFrame.Angles(hp, hy, hr))
+	end
+	if by.Jaw then
+		at("Jaw", m.Head, CFrame.Angles(-clamp(jaw, 0, 0.65), 0, 0))
+	end
+	for _, e in ipairs(r.earB) do
+		-- mexidinha solta de cada orelha de vez em quando
+		local tick = max(0, sin(t * 0.7 + e.side * 2) - 0.93) * 8 * sin(t * 22)
+		at(e.bone.name, m.Head, CFrame.Angles(ears, 0, e.side * (0.04 * sin(t * 1.1 + e.side) - 0.3 * tick)))
+	end
+
+	-- pernas: o tornozelo vai para o alvo e o joelho dobra (IK de 2 ossos)
+	for _, g in ipairs(r.legs) do
+		local along, lift = footCycle(ph + g.ph, r.duty)
+		local dir = r.key == "caranguejo_gigante" and Vector3.new(1, 0, 0) or Vector3.new(0, 0, -1)
+		local toe = 0
+		local planted = g.foot + dir * (along * r.amp * w) + Vector3.new(0, lift * p.lift * w, 0)
+		if lift > 0 then
+			toe = -0.55 * lift * w * sin(math.pi * clamp((1 - along) / 2, 0, 1)) -- ponta do pé cai no ar
+		end
+		local base = g.chest and C or B
+		local loose = p.air
+		if g.front and #r.legs >= 4 and act == "rear" then
+			loose = max(loose, k)
+		end
+		local target = planted + Vector3.new(0, g.ankle, 0)
+		if loose > 0 then
+			local held = base * g.p3
+			if gait == "hop" and p.moving and r.hopU then
+				local f = clamp((r.hopU - 0.22) / 0.5, 0, 1)
+				held += Vector3.new(0, 0.3 * L * sin(math.pi * f), (g.front and -0.5 or 0.95) * L * (1 - 1.5 * f))
+				toe += (g.front and -0.3 or -0.9) * (1 - f) * loose
+			elseif act == "rear" then
+				held += Vector3.new(0, 0.38 * L, (-0.25 + 0.3 * sin(t * 8 + g.side * 1.5)) * L)
+				toe += -0.7 * k
+			elseif gait == "fly" or gait == "hover" then
+				held += Vector3.new(0, 0.3 * L, 0.45 * L)
+				toe += -0.6
+			else
+				held += Vector3.new(0, 0.15 * L, 0)
+			end
+			target = target:Lerp(held, loose)
+		end
+		local hip = base * g.p1
+		local d = target - hip
+		local dist = clamp(d.Magnitude, abs(g.l1 - g.l2) + 0.02 * L, (g.l1 + g.l2) * 0.998)
+		local u = d.Magnitude > 1e-3 and d.Unit or Vector3.new(0, -1, 0)
+		local pole = base.Rotation * Vector3.new(0, 0, g.bend)
+		pole = pole - u * pole:Dot(u)
+		pole = pole.Magnitude > 1e-3 and pole.Unit or Vector3.new(0, 0, g.bend)
+		local ca = clamp((g.l1 * g.l1 + dist * dist - g.l2 * g.l2) / (2 * g.l1 * dist), -1, 1)
+		local knee = hip + (u * ca + pole * math.sqrt(1 - ca * ca)) * g.l1
+		local ankle = hip + u * dist
+		local Q = I:Lerp(base.Rotation, 0.5 + 0.5 * loose)
+		local R1 = between(Q * (g.p2 - g.p1), knee - hip) * Q
+		local R2 = between(Q * (g.p3 - g.p2), ankle - knee) * Q
+		m[g.b1.name] = CFrame.new(hip) * R1 * CFrame.new(-g.p1)
+		m[g.b2.name] = CFrame.new(knee) * R2 * CFrame.new(-g.p2)
+		m[g.b3.name] = CFrame.new(ankle) * I:Lerp(base.Rotation, loose) * CFrame.Angles(toe, 0, 0) * CFrame.new(-g.p3)
+	end
+
+	-- braços: ombro oposto à perna, cotovelo sempre um pouco dobrado
+	for _, g in ipairs(r.armB) do
+		local swing = -g.side * cos(TAU * ph) * p.armSwing
+		local raise = act == "roar" and 1.5 * k or 0
+		local beat = act == "roar" and 0.22 * k * sin(t * 13 + g.side * 1.5) or 0
+		local up2 = at(g.seq[1].name, C, CFrame.Angles(swing + raise + beat + 0.04 * sin(t * 1.5 + g.side), 0, g.side * (max(0, p.armOut * 0.6) + 0.05)))
+		if g.seq[2] then
+			up2 = at(g.seq[2].name, up2, CFrame.Angles(0.22 + 0.45 * max(0, swing) + 0.9 * (act == "roar" and k or 0) + beat, 0, 0))
+		end
+		if g.seq[3] then
+			at(g.seq[3].name, up2, CFrame.Angles(0.1 + 0.2 * swing, 0, 0))
+		end
+	end
+
+	-- asas em duas partes: recolhidas para trás andando; abertas, a ponta atrasa em relação à raiz
+	r.flap = (r.flap or r.seed) + p.dt * p.flapW
+	local open = max(r.fly, (act == "rear" or act == "flap") and k or 0)
+	for _, g in ipairs(r.wingB) do
+		local beat = sin(r.flap) + 0.25 * sin(2 * r.flap)
+		local ang = p.wingUp + p.flapA * beat - 0.12 * (1 - open)
+		local tip = p.flapA * 0.9 * sin(r.flap - 0.9) - 0.75 * (1 - open)
+		local up2 = at(g.seq[1].name, C, CFrame.Angles(0, -g.side * 0.55 * (1 - open), 0) * CFrame.Angles(0.35 * p.flapA * cos(r.flap), 0, g.side * ang))
+		if g.seq[2] then
+			at(g.seq[2].name, up2, CFrame.Angles(0, -g.side * 0.35 * (1 - open), g.side * tip))
+		end
+	end
+
+	-- cauda: onda da base para a ponta; ergue ao empinar/uivar e fica para trás nas curvas
+	r.wag = (r.wag or r.seed) + p.dt * p.wagW
+	local chainB, nt = B, max(1, #r.tailB)
+	for i, b in ipairs(r.tailB) do
+		local lag = (i - 1) * 0.75
+		local body = (gait == "crawl" or gait == "swim") and TAU * ph + math.pi or 0
+		local swing = p.wagA * (1.5 / math.sqrt(nt)) * sin(r.wag - lag + body)
+		chainB = at(b.name, chainB, CFrame.Angles((p.tailPitch - 0.8 * tilt) / nt + 0.06 * sin(t * 1.4 * p.slow - lag) + 0.07 * w * sin(2 * TAU * ph - lag), swing - clamp(r.turn * 0.08, -0.35, 0.35) / math.sqrt(nt), 0))
+	end
+
+	-- deformação -> CFrame do osso (em relação ao Root) -> Transform em relação ao osso pai
+	for _, b in ipairs(r.bones) do
+		b.m = m[b.name] or (b.parent and by[b.parent] and m[b.parent]) or I
+		b.out = b.m * b.cf
+	end
+	for _, b in ipairs(r.bones) do
+		local par = b.parent and by[b.parent]
+		if par then
+			b.transform = (par.out * par.cf:Inverse() * b.cf):Inverse() * b.out
+		else
+			b.transform = b.cf:Inverse() * b.out
+		end
+	end
 end
 
 ----------------------------------------------------------------------
@@ -556,6 +845,15 @@ function PetMotion.Update(r, now, dt, walk, rest)
 	end
 
 	local rootCF = CFrame.new(pos) * CFrame.Angles(0, r.yaw, 0)
+	if r.bones then
+		poseBones(r, {
+			w = w, t = t, k = k, a = a, act = act, ph = ph, air = air, moving = wTarget > 0,
+			dx = dx, dy = dy, dz = dz, pitch = pitch, yaw = yaw, roll = roll, rearA = rearA, sy = sy,
+			lift = lift, armSwing = armSwing, armOut = armOut, flapA = flapA, wingUp = wingUp,
+			wagA = wagA, tailPitch = tailPitch, slow = slow, dt = dt, flapW = flapW, wagW = wagW,
+		})
+		return rootCF
+	end
 	local B
 	if gait == "roll" then
 		local mid = Vector3.new(0, r.ground + 0.5 * H, 0)

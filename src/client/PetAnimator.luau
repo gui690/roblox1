@@ -17,12 +17,46 @@ local SETTLE = 0.4 -- espera as peças do modelo terminarem de chegar
 
 local states = {} -- [model] = { at = hora em que chegou } ou { rig = ..., root = ... }
 
+-- criatura com ossos: as peças continuam juntas (a pele só segue os ossos se as juntas do
+-- importador ficarem); o Root leva tudo e os ossos dobram por Bone.Transform
+local function initRig(model, root, key, plan)
+	local rootCF = root.CFrame
+	local list = {}
+	local mn, mx
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("Bone") then
+			table.insert(list, { bone = d, name = d.Name, parent = d.Parent:IsA("Bone") and d.Parent.Name or nil, cf = rootCF:ToObjectSpace(d.WorldCFrame) })
+		elseif d:IsA("MeshPart") and d.Transparency < 1 then
+			local cf, s = rootCF:ToObjectSpace(d.CFrame), d.Size / 2
+			for i = 0, 7 do
+				local p = cf * Vector3.new(i % 2 == 0 and s.X or -s.X, i % 4 < 2 and s.Y or -s.Y, i < 4 and s.Z or -s.Z)
+				mn, mx = mn and mn:Min(p) or p, mx and mx:Max(p) or p
+			end
+		end
+	end
+	if #list == 0 or not mn then
+		return nil
+	end
+	return PetMotion.BoneRig(list, key, plan, mn, mx)
+end
+
 local function init(model)
 	local root = model.PrimaryPart
 	if not root then
 		return nil
 	end
 	local rootCF = root.CFrame
+	if model:GetAttribute("Rigged") then
+		local key = model:GetAttribute("PetKey")
+		local spec = key and Creatures.ByKey[key]
+		local rig = initRig(model, root, key, spec and spec.plan)
+		if not rig then
+			return nil
+		end
+		local look = rootCF.LookVector
+		rig.yaw = math.atan2(-look.X, -look.Z)
+		return { rig = rig, root = root, rest = rootCF.Position, h = rig.h, dt = 0, odd = false, bones = true }
+	end
 	local list = {}
 	for _, d in ipairs(model:GetDescendants()) do
 		if d:IsA("BasePart") and (d ~= root or d.Transparency < 1) then
@@ -111,6 +145,15 @@ local function step(dt)
 			end
 			rootCF = PetMotion.Update(rig, now, math.min(st.dt, 0.1), walk, st.rest)
 			st.dt = 0
+		end
+		if st.bones then
+			st.root.CFrame = rootCF
+			if not st.placed then
+				for _, b in ipairs(rig.bones) do
+					b.bone.Transform = b.transform
+				end
+			end
+			continue
 		end
 		if st.moveRoot then
 			table.insert(parts, st.root)

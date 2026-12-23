@@ -2,6 +2,8 @@
 #   python creatures_voxel.py -- <pasta_saida> [chave1,chave2,...]
 # Cada criatura é descrita com formas simples (elipsoide, caixa, cone, tubo, placa) em
 # coordenadas do rig (x, y para cima, frente = -z). As formas viram uma grade de cubinhos.
+# RIG=1: em vez disso, um arquivo por criatura (<chave>_ossos.glb) com pele e ossos, animada
+# pelo PetMotion (Hips, Chest, Neck1.., Head, Jaw, EarL/R, Leg..1/2/3, Arm..1/2/3, Wing..1/2, Tail1..).
 # Peças exportadas: <chave>__Body, __Glow, __Leg.., __Arm.., __Wing.., __Tail.. (animadas no jogo).
 import bpy, bmesh, math, random, sys, os
 from mathutils import Vector, Euler
@@ -37,6 +39,10 @@ class Shape:
 
 
 SHAPES = []
+# juntas do esqueleto (RIG=1): neck/tail = cadeias; legs/arms/wings = {lado: [juntas]};
+# jaw/ears = caixas (lo, hi, junta) que viram peça própria
+RIG = os.environ.get("RIG") == "1"
+J = {}
 
 
 def add(lo, hi, f, c, part, noise=True):
@@ -163,6 +169,11 @@ def dragon(c, a, belly, glow, style):
             B((sx * 0.92, 0.17, fz - 0.22), (0.36, 0.17, 0.45), dk, part)
             for dx in (-0.2, 0.2):
                 B((sx * 0.92 + dx, 0.1, fz - 0.72), (0.08, 0.1, 0.1), claw, part, False)
+    J.update(hips=(0, 2.2, 1.0), chest=((0, 2.25, 0.0), (0, 0, -1), 0.7),
+             neck=[(0, 2.75, -1.35), (0, 3.4, -1.95)], head=((0, 4.1, -2.2), (0, 0.75, -0.66)), jaw=((-0.6, 3.8, -3.9), (0.6, 4.1, -2.78), (0, 4.08, -2.7)),
+             legs={nx + nz: [(sx * 0.87, 1.75, fz), (sx * 0.9, 1.05, fz), (sx * 0.92, 0.4, fz)] for sx, nx in ((-1, "L"), (1, "R")) for fz, nz in ((-1.0, "F"), (1.15, "B"))},
+             wings={nx: [(sx * 0.75, 3.05, -0.3), (sx * 1.9, 4.5, -0.1)] for sx, nx in ((-1, "L"), (1, "R"))},
+             tail=[(0, 2.4, 1.85), (0, 2.05, 2.9), (0, 1.75, 3.7), (0.12, 1.52, 4.5)])
     # corpo
     E((0, 2.25, 0.1), (1.2, 1.0, 1.95), c)
     E((0, 1.75, -0.1), (0.85, 0.55, 1.6), belly)
@@ -358,6 +369,21 @@ def quad(c, a, c2, L=1.4, W=0.72, H=0.68, legH=1.1, legR=0.27, hd=0.5, sn=0.5, n
     if fangs:
         for sx in (-1, 1):
             B((sx * hd * 0.3, hy - hd * 0.8, sz0 - sn * 0.3), (0.05, 0.1, 0.05), WHITE, noise=False)
+    ny = by + H * 0.3
+    J.update(hips=(0, by, L * 0.55), chest=((0, by, 0), (0, 0, -1), L * 0.35),
+             neck=[(0, ny, -L * 0.72)], head=((0, (hy + ny) / 2, hz + hd * 0.9), (0, 0.3 if neck else 0, -1)),
+             legs={nx + nz: [(sx * W * 0.55, by, fz), (sx * W * 0.57, by * 0.55, fz), (sx * W * 0.58, 0.3 if by > 1 else 0.24, fz)]
+                   for sx, nx in ((-1, "L"), (1, "R")) for fz, nz in ((-L * 0.58, "F"), (L * 0.6, "B"))}, ears={})
+    if sn > 0.35 and not trunk:
+        J["jaw"] = ((-hd, hy - hd * 1.1, hz - hd - sn - 0.3), (hd, hy - hd * 0.42, hz - hd - 0.02), (0, hy - hd * 0.4, hz - hd * 0.9))
+    if ears in ("point", "long", "big"):
+        top = 3.5 if ears == "long" else 2.2
+        for sx, nx in ((-1, "L"), (1, "R")):
+            xs = sorted((sx * 0.02, sx * hd * (1.7 if ears == "big" else 1.3)))
+            y0 = hy - hd * 1.3 if ears == "big" else hy + hd * 0.92
+            if ears == "big":
+                xs = sorted((sx * hd * 1.01, sx * hd * 1.7))
+            J["ears"][nx] = ((xs[0], y0, hz - hd * 0.2), (xs[1], hy + hd * top, hz + hd * (1.3 if ears == "big" else 0.75)), (sx * hd * (1.0 if ears == "big" else 0.55), hy + hd * (0.6 if ears == "big" else 0.9), hz + hd * 0.25))
     ec = earC or c
     for sx in (-1, 1):
         ex, ey, ez = sx * hd * 0.6, hy + hd * 0.75, hz + hd * 0.25
@@ -397,6 +423,10 @@ def quad(c, a, c2, L=1.4, W=0.72, H=0.68, legH=1.1, legR=0.27, hd=0.5, sn=0.5, n
         z = -L * 0.6 + i * (1.6 * L / max(1, spikes - 1))
         C((0, by + H * 0.85, z), (0, by + H * 1.5, z + 0.2), 0.17, 0.03, a)
     ty, tz = by + H * 0.25, L * 0.92
+    J["tail"] = {"bushy": [(0, ty, tz), (0, ty + 0.4, tz + 0.7), (0, ty + 0.25, tz + 1.2)], "puff": [(0, ty, tz)], "short": [(0, ty, tz)],
+                 "long": [(0, ty, tz), (0, ty + 0.1, tz + 0.45), (0, ty + 0.3, tz + 0.9)], "mane": [(0, ty, tz), (0, ty - 0.3, tz + 0.5)],
+                 "croc": [(0, by, tz - 0.1), (0, by - 0.13, tz + 0.5), (0, by - 0.28, tz + 1.0), (0, 0.6, tz + 1.5)],
+                 "flame": [(0, ty, tz), (0, ty + 0.4, tz + 0.5)], "tuft": [(0, ty, tz), (0, ty - 0.1, tz + 0.5), (0, ty - 0.1, tz + 1.0)]}.get(tail, [])
     if tail == "bushy":
         T([(0, ty, tz), (0, ty + 0.4, tz + 0.7), (0, ty + 0.1, tz + 1.4)], [0.22, 0.38, 0.32], c, "Tail0")
         E((0, ty + 0.05, tz + 1.6), (0.25, 0.25, 0.3), c2, "Tail0")
@@ -418,6 +448,7 @@ def quad(c, a, c2, L=1.4, W=0.72, H=0.68, legH=1.1, legR=0.27, hd=0.5, sn=0.5, n
         T([(0, ty, tz), (0, ty - 0.2, tz + 0.9), (0, ty + 0.2, tz + 1.4)], [0.1, 0.08, 0.06], c, "Tail0")
         E((0, ty + 0.25, tz + 1.5), (0.18, 0.25, 0.22), a, "Tail0")
     if wings:
+        J["wings"] = {nx: [(sx * W * 0.75, by + H * 0.65, -L * 0.1), (sx * (W + 1.0), by + H + 0.9, -L * 0.1)] for sx, nx in ((-1, "L"), (1, "R"))}
         for sx, nx in ((-1, "L"), (1, "R")):
             sh = (sx * W * 0.75, by + H * 0.65, -L * 0.25)
             pts = [sh, (sx * (W + 1.0), by + H + 1.4, -L * 0.3), (sx * (W + 2.2), by + H + 1.9, -L * 0.1),
@@ -566,6 +597,9 @@ def slime(c, a, c2):
 
 
 def golem(c, a, c2):
+    J.update(hips=(0, 1.35, 0), chest=((0, 2.0, 0), (0, 1, 0), 0.25), neck=[], head=((0, 3.3, -0.05), (0, 1, 0)),
+             legs={nx: [(sx * 0.55, 1.3, 0), (sx * 0.56, 0.75, 0), (sx * 0.58, 0.27, 0)] for sx, nx in ((-1, "L"), (1, "R"))},
+             arms={nx: [(sx * 1.2, 2.9, 0), (sx * 1.42, 2.15, -0.03), (sx * 1.5, 1.4, -0.1)] for sx, nx in ((-1, "L"), (1, "R"))})
     for sx, nx in ((-1, "L"), (1, "R")):
         B((sx * 0.55, 0.65, 0), (0.42, 0.65, 0.45), c, "Leg" + nx)
         B((sx * 0.58, 0.12, -0.1), (0.48, 0.13, 0.55), dark(c, 0.3), "Leg" + nx)
@@ -1260,15 +1294,17 @@ def h3(i, j, k):
 
 meshes = []  # (nome, ox, {cell: color_index})
 BBOX = {}
+RIGS = {}
 for idx, (key, fn) in enumerate(CREATURES):
     if ONLY and key not in ONLY:
         continue
     # cada criatura fica com ~VOXH cubinhos de altura (estilo pixel)
     V = V0
+    J.clear()
     SHAPES.clear()
     fn()
     H = max(sh.hi.y for sh in SHAPES) - min(0.0, min(sh.lo.y for sh in SHAPES))
-    V = H / VOXH
+    V = H / (VOXH * (1.4 if RIG and key.startswith("dragao") else 1))  # dragões são enormes no jogo: mais detalhe
     SHAPES.clear()
     fn()
     grid = {}  # cell -> (part, colorindex)
@@ -1311,11 +1347,24 @@ for idx, (key, fn) in enumerate(CREATURES):
                     break
     ks = list(grid)
     BBOX[key] = (min(c[1] for c in ks) * V, max(c[1] for c in ks) * V)
+    if RIG:
+        if not J:
+            print("SEM JUNTAS", key)
+            continue
+        # mandíbula e orelhas viram peças fechadas (a boca abre sem esticar a cabeça)
+        boxes = ([("Jaw", J["jaw"])] if J.get("jaw") else []) + [("Ear" + n, b) for n, b in J.get("ears", {}).items()]
+        for cell, (part, ci) in list(grid.items()):
+            q = [(v + 0.5) * V for v in cell]
+            for n, (lo, hi, _) in boxes:
+                if part == "Body" and all(lo[a] <= q[a] <= hi[a] for a in range(3)):
+                    grid[cell] = (n, ci)
     parts = {}
     for cell, (part, ci) in grid.items():
         parts.setdefault(part, {})[cell] = ci
     for part, cells in parts.items():
-        meshes.append((f"{key}__{part}", idx * 14.0, cells, V))
+        meshes.append((f"{key}__{part}", 0.0 if RIG else idx * 14.0, cells, V))
+    if RIG:
+        RIGS[key] = dict(J)
     print(key, {p: len(c) for p, c in parts.items()})
 
 # ---------------- textura e malhas ----------------
@@ -1399,6 +1448,125 @@ for name, ox, cells, VM in meshes:
     tris[name] = len(me.polygons) * 2
     final.append(o)
 print("MAX TRIS", max(tris.items(), key=lambda kv: kv[1]))
+
+
+# ---------------- esqueleto ----------------
+def ramp(q, joint, d, width):
+    # 0 antes da junta, 1 depois (transição suave em "width")
+    d = Vector(d).normalized()
+    t = max(0.0, min(1.0, (Vector(q) - Vector(joint)).dot(d) / width + 0.5))
+    return t * t * (3 - 2 * t)
+
+
+def chain(q, bones):
+    # bones = [(nome, junta, direção, largura)] em ordem; devolve {nome: peso}
+    out = {bones[0][0]: 1.0}
+    for i in range(1, len(bones)):
+        n, joint, d, wd = bones[i]
+        f = ramp(q, joint, d, wd)
+        for k in out:
+            out[k] *= 1 - f
+        out[n] = f
+    return {k: v for k, v in out.items() if v > 0.01}
+
+
+def skeleton(j):
+    """[(nome, pai, junta)] e a função de peso (peça, ponto) -> {osso: peso}"""
+    bones = [("Hips", None, j["hips"]), ("Chest", "Hips", j["chest"][0])]
+    body = [("Hips", None, None, None), ("Chest", *j["chest"])]
+    up, prev = "Chest", None
+    pts = list(j.get("neck", [])) + [j["head"][0]]
+    for i, q in enumerate(j.get("neck", [])):
+        n = f"Neck{i + 1}"
+        bones.append((n, up, q))
+        body.append((n, q, Vector(pts[i + 1]) - Vector(q), 0.45))
+        up = n
+    bones.append(("Head", up, j["head"][0]))
+    body.append(("Head", *j["head"], 0.3 if j.get("neck") else 0.12))
+    limbs = {"Body": body, "Glow": body}
+    if j.get("jaw"):
+        bones.append(("Jaw", "Head", j["jaw"][2]))
+        limbs["Jaw"] = [("Jaw", None, None, None)]
+    for n, b in j.get("ears", {}).items():
+        bones.append(("Ear" + n, "Head", b[2]))
+        limbs["Ear" + n] = [("Ear" + n, None, None, None)]
+    for kind, par in (("legs", None), ("arms", "Chest"), ("wings", "Chest")):
+        for n, js in j.get(kind, {}).items():
+            pre = kind[:-1].capitalize() + n
+            up = par or ("Chest" if n.endswith("F") else "Hips")
+            seq = []
+            for i, q in enumerate(js):
+                bn = f"{pre}{i + 1}"
+                bones.append((bn, up, q))
+                d = (Vector(q) - Vector(js[i - 1])) if i else None
+                seq.append((bn, q, d, 0.4 if kind == "wings" else 0.22))
+                up = bn
+            limbs[pre] = seq
+    up, seq, js = "Hips", [], j.get("tail", [])
+    for i, q in enumerate(js):
+        bones.append((f"Tail{i + 1}", up, q))
+        seq.append((f"Tail{i + 1}", q, (Vector(q) - Vector(js[i - 1])) if i else None, 0.4))
+        up = f"Tail{i + 1}"
+    if seq:
+        limbs["Tail0"] = limbs["Tail1"] = seq
+    return bones, lambda part, q: chain(q, limbs.get(part, body))
+
+
+def to_b(q):
+    return Vector((-q[0], q[2], q[1]))
+
+
+if RIG:
+    import json
+    byname = {o.name: o for o in final}
+    for key, j in RIGS.items():
+        bones, weight = skeleton(j)
+        ad = bpy.data.armatures.new(f"{key}_Rig")
+        arm = bpy.data.objects.new(f"{key}_Rig", ad)
+        scene.collection.objects.link(arm)
+        bpy.context.view_layer.objects.active = arm
+        bpy.ops.object.mode_set(mode="EDIT")
+        for n, up, q in bones:
+            e = ad.edit_bones.new(n)
+            e.head = to_b(q)
+            e.tail = e.head + Vector((0, 0, 0.3))
+            if up:
+                e.parent = ad.edit_bones[up]
+        bpy.ops.object.mode_set(mode="OBJECT")
+        out = []
+        for glow in (False, True):
+            src = [o for n, o in byname.items() if n.startswith(key + "__") and n.endswith("__Glow") == glow]
+            if not src:
+                continue
+            for o in src:
+                part = o.name.split("__")[1]
+                for v in o.data.vertices:
+                    q = (-v.co.x, v.co.z, v.co.y)
+                    for bn, w in weight(part, q).items():
+                        (o.vertex_groups.get(bn) or o.vertex_groups.new(name=bn)).add([v.index], w, "REPLACE")
+            bpy.ops.object.select_all(action="DESELECT")
+            for o in src:
+                o.select_set(True)
+            body = next((o for o in src if o.name.endswith("__Body")), src[0])
+            bpy.context.view_layer.objects.active = body
+            if len(src) > 1:
+                bpy.ops.object.join()
+            body.name = body.data.name = f"{key}__{'Glow' if glow else 'Body'}"
+            body.parent = arm
+            body.modifiers.new("Armature", "ARMATURE").object = arm
+            t = len(body.data.polygons) * 2
+            print("PELE", body.name, t, "tris")
+            assert t <= 20000 and max(len(v.groups) for v in body.data.vertices) <= 4
+            out.append(body)
+        bpy.ops.object.select_all(action="DESELECT")
+        for o in [arm] + out:
+            o.select_set(True)
+        bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, f"{key}_ossos.glb"), export_format="GLB", use_selection=True, export_skins=True, export_animations=False)
+        zs = [v.co for o in out for v in o.data.vertices]
+        json.dump({"bones": bones, "mn": [-max(v.x for v in zs), min(v.z for v in zs), min(v.y for v in zs)], "mx": [-min(v.x for v in zs), max(v.z for v in zs), max(v.y for v in zs)]},
+                  open(os.path.join(OUT, f"{key}_ossos.json"), "w"))
+    print("DONE")
+    sys.exit(0)
 
 bpy.ops.object.select_all(action="DESELECT")
 for o in final:

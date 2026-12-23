@@ -533,13 +533,41 @@ end
 -- chamadas <chave>__<Parte>; Leg/Arm/Wing/Tail são animadas e Glow vira neon.
 local LIMB_NAMES = { "Leg", "Arm", "Wing", "Tail", "Glow" }
 local prefixed -- [chave] = { peças }
+
+-- Criaturas com ossos (assets/models/*_ossos.glb): Model importado com a malha <chave>__Body e
+-- Bones. Têm preferência sobre as versões de peças soltas; quem dobra os ossos é o PetAnimator.
+local function riggedModel(p, folder)
+	local a = p.Parent
+	while a and a ~= folder and a:IsA("Model") do
+		if a:FindFirstChildWhichIsA("Bone", true) then
+			return a
+		end
+		a = a.Parent
+	end
+	return nil
+end
+
+local rigged -- [chave] = Model importado
+local function riggedSource(folder, key)
+	if not rigged then
+		rigged = {}
+		for _, d in ipairs(folder:GetDescendants()) do
+			local k = d:IsA("BasePart") and string.match(d.Name, "^(.-)__Body")
+			local m = k and riggedModel(d, folder)
+			if m then
+				rigged[k] = m
+			end
+		end
+	end
+	return rigged[key]
+end
 local function prefixedParts(folder, key)
 	if not prefixed then
 		prefixed = {}
 		for _, d in ipairs(folder:GetDescendants()) do
 			if d:IsA("BasePart") then
 				local k = string.match(d.Name, "^(.-)__")
-				if k and k ~= "" then
+				if k and k ~= "" and not riggedModel(d, folder) then
 					prefixed[k] = prefixed[k] or {}
 					table.insert(prefixed[k], d)
 				end
@@ -577,12 +605,82 @@ local function preparePart(c, spec)
 	end
 end
 
+local function customRig(src, def, spec)
+	local clone = src:Clone()
+	-- vira a frente para -Z: o lado direito (patas/braços R) tem que ficar em +X
+	local l, r
+	for _, b in ipairs(clone:GetDescendants()) do
+		if b:IsA("Bone") then
+			if string.match(b.Name, "^LegL.*1$") or b.Name == "ArmL1" then
+				l = l or b.WorldPosition
+			elseif string.match(b.Name, "^LegR.*1$") or b.Name == "ArmR1" then
+				r = r or b.WorldPosition
+			end
+		end
+	end
+	if l and r then
+		local d = r - l
+		-- pernas de pares diferentes podem vir misturadas: arredonda para 90 graus
+		local yaw = math.floor(math.atan2(-d.Z, d.X) / (math.pi / 2) + 0.5) * (math.pi / 2)
+		clone:PivotTo(CFrame.Angles(0, -yaw, 0) * clone:GetPivot())
+	end
+	local mn, mx = Vector3.new(math.huge, math.huge, math.huge), Vector3.new(-math.huge, -math.huge, -math.huge)
+	local model = Instance.new("Model")
+	model.Name = def.name or spec.name or "Pet"
+	local keep = {}
+	for _, p in ipairs(clone:GetDescendants()) do
+		if p:IsA("BasePart") then
+			table.insert(keep, p)
+			p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.Massless = false, false, false, false, true
+			if p:IsA("MeshPart") and string.find(p.Name, "__", 1, true) then
+				preparePart(p, spec)
+				local cf, sz = p.CFrame, p.Size
+				local ext = Vector3.new(
+					0.5 * (math.abs(cf.XVector.X) * sz.X + math.abs(cf.YVector.X) * sz.Y + math.abs(cf.ZVector.X) * sz.Z),
+					0.5 * (math.abs(cf.XVector.Y) * sz.X + math.abs(cf.YVector.Y) * sz.Y + math.abs(cf.ZVector.Y) * sz.Z),
+					0.5 * (math.abs(cf.XVector.Z) * sz.X + math.abs(cf.YVector.Z) * sz.Y + math.abs(cf.ZVector.Z) * sz.Z)
+				)
+				mn, mx = mn:Min(cf.Position - ext), mx:Max(cf.Position + ext)
+			else
+				-- RootPart do importador: guarda os ossos; as juntas dela com as malhas têm que ficar
+				p.Transparency = 1
+				p.Size = Vector3.new(0.05, 0.05, 0.05)
+			end
+		end
+	end
+	local root = Instance.new("Part")
+	root.Name = "Root"
+	root.Size = Vector3.new(1, 1, 1)
+	root.Transparency = 1
+	root.CanCollide, root.CanQuery, root.CanTouch = false, false, false
+	root.Anchored = true
+	root.CFrame = CFrame.new((mn + mx) / 2)
+	root.Parent = model
+	for _, p in ipairs(keep) do
+		p.Parent = model
+	end
+	clone:Destroy()
+	model.PrimaryPart = root
+	local c0 = cfg()
+	local target = (c0 and c0.PetBaseHeight or 2.6) * (def.size or spec.size or 1)
+	pcall(function()
+		model:ScaleTo(target / math.max(0.1, mx.Y - mn.Y))
+	end)
+	model:SetAttribute("CustomMesh", true)
+	model:SetAttribute("Rigged", true)
+	return model, root
+end
+
 local function customMesh(def, spec)
 	local folder = game:GetService("ReplicatedStorage"):FindFirstChild("PetMeshes")
 	if not folder or not def or not def.key then
 		return nil
 	end
 	local meshKey = def.mesh or def.key
+	local rigSrc = riggedSource(folder, meshKey)
+	if rigSrc then
+		return customRig(rigSrc, def, spec)
+	end
 	local src = folder:FindFirstChild(meshKey)
 	local clone, parts = nil, {}
 	if src and (src:IsA("Model") or src:IsA("BasePart")) then
@@ -941,7 +1039,7 @@ function PetModels.GroundOffset(def, size)
 	local model, root = buildRaw(def)
 	local minY = math.huge
 	for _, p in ipairs(model:GetChildren()) do
-		if p:IsA("BasePart") then
+		if p:IsA("BasePart") and p.Name ~= "RootPart" then
 			local cf, sz = p.CFrame, p.Size
 			local ext = 0.5 * (math.abs(cf.XVector.Y) * sz.X + math.abs(cf.YVector.Y) * sz.Y + math.abs(cf.ZVector.Y) * sz.Z)
 			minY = math.min(minY, cf.Y - ext)
