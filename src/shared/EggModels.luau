@@ -154,6 +154,7 @@ local DECOR = {
 }
 
 -- Ovos voxel por criatura (ReplicatedStorage.EggMeshes, peças "egg_<pet>__Body/Glow")
+-- Criaturas Lendárias (raridade 5) usam o ovo de escamas "egg_lendario__*" (assets/models/ovo_lendario.glb), se importado.
 local eggPartsCache
 local function eggParts(petKey)
 	if not eggPartsCache then
@@ -176,11 +177,11 @@ local function eggParts(petKey)
 end
 
 local function creatureEgg(petKey, height)
-	local src = eggParts(petKey)
+	local c = Creatures.ByKey[petKey] or {}
+	local src = (c.rarity == 5 and eggParts("lendario")) or eggParts(petKey)
 	if not src then
 		return nil
 	end
-	local c = Creatures.ByKey[petKey] or {}
 	local model = Instance.new("Model")
 	for _, d in ipairs(src) do
 		local p = d:Clone()
