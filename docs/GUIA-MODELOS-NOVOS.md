@@ -38,3 +38,22 @@ Dragão e Serpente são CC-BY 3.0 e exigem crédito. O texto para a descrição 
 
 ## Modelos fiéis ao download
 Os 3 modelos mantêm a forma original do arquivo baixado; só as cores mudaram. Scripts: `assets/models/boss_dragao_fiel_blender.py`, `boss_serpente_fiel_blender.py` e `ovo_lendario_fiel_blender.py`.
+
+## Animações (Dragão e Serpente com esqueleto)
+Os arquivos `dragao.glb` e `serpente.glb` agora vêm com **ossos** (Bones). Quem anima é o cliente (`src/client/BeastClient.luau`),
+igual à aranha. Ao importar no Studio (3D Importer):
+1. Deixe o importador detectar o esqueleto (rig **Custom**). Depois de importar, abra as peças e confira que existem objetos
+   **Bone** dentro delas (dragão: `Hips`, `Chest`, `Neck1`, `Head`, `Jaw`, `WingRoot_L`, `Tail1`…; serpente: `S01` … `S26`).
+2. Não converta para R15/Humanoid. Pode apagar `AnimationController`/`Humanoid` se o importador criar.
+3. Salve como antes em `assets/BossMeshes/dragao.rbxm` e `serpente.rbxm`.
+Se o modelo importado não tiver ossos, o jogo continua funcionando com o boss parado (sem animação).
+
+**Dragão**: decola ao acordar e persegue voando baixo (sobe só ~4 studs), batendo as asas com som; pousa para dar o bote;
+anda no chão com passo cruzado; mexe a cauda o tempo todo; para longe, puxa o ar e **sopra fogo** num cone (dá dano).
+**Serpente**: parada, fica **enrolada**; ao acordar ergue o pescoço (postura de naja) e balança; rasteja em **S** (cada parte
+do corpo passa pelo rastro da cabeça); **arma o bote** (pescoço em S) e dispara; faz sons de sibilo, bote e rastejar.
+
+## Sons novos (suba no Creator Hub → Audio e cole os ids em `Config.BossSounds`)
+- `assets/sounds/dragao_asa.ogg`, `dragao_fogo.ogg`, `dragao_rugido.ogg`
+- `assets/sounds/cobra_sibilo.ogg`, `cobra_bote.ogg`, `cobra_rastejar.ogg`
+Enquanto o id for 0, toca um som padrão no lugar (o rastejar fica mudo).

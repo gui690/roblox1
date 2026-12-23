@@ -748,8 +748,10 @@ local function attachCustom(boss, torso)
 	local s = boss.def.scale
 	local cfg = (Config.BossModels and Config.BossModels[boss.def.style]) or {}
 	-- height/center: tamanho e centro da caixa do modelo nas coordenadas do rig (escala 1)
-	local height = tonumber(cfg.height) or 15
-	local center = typeof(cfg.center) == "Vector3" and cfg.center or nil
+	local rigged = model:FindFirstChildWhichIsA("Bone", true) ~= nil
+	local height = tonumber((not rigged and cfg.heightNoRig) or cfg.height) or 15
+	local c0 = (not rigged and cfg.centerNoRig) or cfg.center
+	local center = typeof(c0) == "Vector3" and c0 or nil
 	local _, size = model:GetBoundingBox()
 	if size.Y > 0 then
 		pcall(function()
@@ -784,6 +786,9 @@ local function attachCustom(boss, torso)
 		end
 		return nil
 	end
+	-- Dragão/Serpente com esqueleto (Bones): o BeastClient anima no cliente, como a aranha
+	local style = boss.def.style
+	boss.clientAnim = (style == "dragao" or style == "serpente") and model:FindFirstChildWhichIsA("Bone", true) ~= nil
 	for _, d in ipairs(model:GetDescendants()) do
 		if d:IsA("BasePart") then
 			d.Anchored = false
@@ -809,8 +814,8 @@ local function attachCustom(boss, torso)
 					table.insert(boss.glowParts, d)
 				end
 			end
-			if boss.def.attack == "spider" then
-				-- a marcha da aranha roda no cliente: peças paradas no servidor
+			if boss.def.attack == "spider" or boss.clientAnim then
+				-- a marcha da aranha (e os ossos do dragão/serpente) rodam no cliente: peças paradas no servidor
 				d.Anchored = true
 			else
 				local w = Instance.new("WeldConstraint")
@@ -885,6 +890,20 @@ local function spawnBoss(zoneIndex)
 	boss.webSound = boss.whoosh
 	boss.biteSound = boss.whoosh
 	boss.eatSound = boss.growl
+	if def.style == "dragao" or def.style == "serpente" then
+		local function bs(key, fallback, vol, speed)
+			local id, custom = Config.BossSound(def.style, key, fallback)
+			return makeSound(torso, id, custom and vol or 2, custom and 1 or speed)
+		end
+		if def.style == "dragao" then
+			boss.roar = bs("rugido", "rbxasset://sounds/uuhhh.mp3", 3, 0.3)
+			boss.fireSound = bs("fogo", "rbxasset://sounds/swordslash.wav", 3, 0.25)
+		else
+			boss.roar = bs("sibilo", "rbxasset://sounds/uuhhh.mp3", 2.5, 0.45)
+			boss.growl = bs("sibilo", "rbxasset://sounds/uuhhh.mp3", 2.5, 0.6)
+			boss.whoosh = bs("bote", "rbxasset://sounds/swordslash.wav", 2.5, 0.55)
+		end
+	end
 	if def.attack == "spider" then
 		local function sp(key, fallback, vol, speed)
 			local id, custom = Config.SpiderSound(key, fallback)
@@ -1101,6 +1120,9 @@ local function setState(boss, state)
 		boss.growl:Play()
 	elseif state == "webbed" then
 		setLabel(boss, "🕸️ PRESO!", Color3.fromRGB(235, 235, 255))
+	elseif state == "fire" then
+		setLabel(boss, "🔥 FOGO!", Color3.fromRGB(255, 140, 40))
+		boss.roar:Play()
 	elseif state == "eat" then
 		setLabel(boss, "😱 PEGOU!", Color3.fromRGB(255, 60, 60))
 		boss.eatSound:Play()
@@ -1317,6 +1339,10 @@ end
 -- Ataques da aranha: teia (puxa a vítima) e agarrar + comer
 ----------------------------------------------------------------------
 local WEB_COOLDOWN = 7
+local FIRE_RANGE = 40 -- o dragão sopra fogo de até esta distância (x escala)
+local FIRE_COOLDOWN = 8
+local FIRE_INHALE = 0.7
+local FIRE_TIME = 1.8
 local WEB_SPEED = 110 -- studs/s do fio de teia
 local WEB_HIT_RADIUS = 5
 local PULL_TIME = 0.5
@@ -1569,7 +1595,13 @@ local function updateBoss(boss, dt, t)
 			remaining, speedNow = stepToward(boss, root.Position, chaseSpeed(boss), dt)
 			local reach = (flat(root.Position) - flat(boss.pos)).Magnitude
 			local isSpider = boss.def.attack == "spider"
-			if isSpider and reach > (HIT_RANGE + 4) * boss.def.scale and reach < 75
+			if boss.clientAnim and boss.def.style == "dragao" and reach > (HIT_RANGE + 6) * boss.def.scale
+				and reach < FIRE_RANGE * boss.def.scale and boss.stateTime > 1.5 and os.clock() >= (boss.fireReady or 0) then
+				boss.victim = boss.target
+				boss.fireReady = os.clock() + FIRE_COOLDOWN
+				setState(boss, "fire")
+				state = "fire"
+			elseif isSpider and reach > (HIT_RANGE + 4) * boss.def.scale and reach < 75
 				and boss.stateTime > 1.2 and os.clock() >= (boss.webReady or 0) then
 				boss.victim = boss.target
 				boss.webReady = os.clock() + WEB_COOLDOWN
@@ -1746,6 +1778,41 @@ local function updateBoss(boss, dt, t)
 			setState(boss, "chase")
 			state = "chase"
 		end
+	elseif state == "fire" then
+		-- dragão: puxa o ar (empina o pescoço) e sopra fogo num cone à frente, pairando
+		local root = boss.victim and characterRoot(boss.victim)
+		if root then
+			faceToward(boss, root.Position, dt * (boss.stateTime < FIRE_INHALE and 1.5 or 0.6))
+		end
+		local breathing = boss.stateTime >= FIRE_INHALE and boss.stateTime < FIRE_INHALE + FIRE_TIME
+		if breathing and not boss.fireOn then
+			boss.fireOn = true
+			if boss.fireSound then
+				boss.fireSound:Play()
+			end
+		end
+		if breathing and os.clock() >= (boss.fireTick or 0) then
+			boss.fireTick = os.clock() + 0.25
+			local s = boss.def.scale
+			local cfg = Config.BossModels and Config.BossModels.dragao or {}
+			local range = (cfg.fireRange or 34) * s
+			for _, plr in ipairs(Players:GetPlayers()) do
+				local r = characterRoot(plr)
+				local hum = r and r.Parent:FindFirstChildOfClass("Humanoid")
+				if hum and hum.Health > 0 then
+					local d = flat(r.Position - boss.pos)
+					if d.Magnitude < range and d.Magnitude > 0.1 and d.Unit:Dot(flat(boss.look).Unit) > math.cos(math.rad(24)) then
+						hum:TakeDamage(boss.def.damage * 0.12)
+					end
+				end
+			end
+		end
+		if boss.stateTime >= FIRE_INHALE + FIRE_TIME + 0.4 then
+			boss.fireOn = false
+			boss.victim = nil
+			setState(boss, "chase")
+			state = "chase"
+		end
 	elseif state == "eat" then
 		raiseGoal = 1.2
 		leanGoal = 0.28
@@ -1822,6 +1889,24 @@ local function updateBoss(boss, dt, t)
 	end
 	if state == "chase" then
 		boss.alertLabel.Visible = false
+	end
+	if boss.clientAnim then
+		-- o cliente (BeastClient) anima os ossos a partir disto
+		local flyGoal = 0
+		if boss.def.style == "dragao" then
+			if state == "chase" or state == "fire" or (state == "wake" and boss.stateTime > 0.9)
+				or (state == "stun" and boss.stateTime > STUN_TIME * 0.6) then
+				flyGoal = 1
+			end
+		end
+		local rate = flyGoal > (boss.fly or 0) and 0.9 or ((state == "windup" or state == "slam") and 3.5 or 1.2)
+		boss.fly = (boss.fly or 0) + math.clamp(flyGoal - (boss.fly or 0), -rate * dt, rate * dt)
+		local m = boss.model
+		m:SetAttribute("Root", CFrame.lookAt(boss.pos, boss.pos + boss.look))
+		m:SetAttribute("State", state)
+		m:SetAttribute("Walk", math.floor(boss.walk * 100 + 0.5) / 100)
+		m:SetAttribute("Fly", math.floor(boss.fly * 100 + 0.5) / 100)
+		m:SetAttribute("Fire", boss.fireOn and true or false)
 	end
 	if boss.def.attack == "spider" then
 		-- o cliente (SpiderClient) anima patas, presas e corpo a partir disto

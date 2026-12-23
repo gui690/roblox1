@@ -701,10 +701,12 @@ Config.BossModels = {
 	-- chefes esculpidos no Blender (assets/models/bosses3_blender.py), no layout do rig
 	gorila = { id = 0, yaw = 180, height = 15.19, center = Vector3.new(0.00, 7.33, -1.87) },
 	mamute = { id = 0, yaw = 180, height = 18.83, center = Vector3.new(0.00, 8.57, -4.15) },
-	dragao = { id = 0, yaw = 180, height = 19.00, center = Vector3.new(1.40, 9.50, 2.72) }, -- base: "BGE Dragon 2.0" by DennisH2010 (CC-BY 3.0)
+	dragao = { id = 0, yaw = 180, height = 19.00, center = Vector3.new(1.40, 9.50, 2.72), fly = 4, fireRange = 34 }, -- base: "BGE Dragon 2.0" by DennisH2010 (CC-BY 3.0)
 	polvo = { id = 0, yaw = 180, height = 21.85, center = Vector3.new(0.00, 11.74, 0.00) },
 	tartaruga = { id = 0, yaw = 180, height = 25.41, center = Vector3.new(0.00, 11.42, -2.33) },
-	serpente = { id = 0, yaw = 180, height = 20.00, center = Vector3.new(0.00, 10.00, 0.00) }, -- base: "Monster Cobra" by Calore (CC-BY 3.0)
+	serpente = { id = 0, yaw = 180, height = 2.18, center = Vector3.new(0.00, 1.09, 0.00), length = 80,
+		-- modelo antigo sem esqueleto (enrolado): medidas usadas se o .rbxm importado não tiver ossos
+		heightNoRig = 20.58, centerNoRig = Vector3.new(-0.26, 9.29, 5.11) }, -- base: "Monster Cobra" by Calore (CC-BY 3.0)
 	aranha = { id = 0, yaw = 180, height = 9.00, center = Vector3.new(0.00, 4.50, -0.85) }, -- base: "Spider Model" by PIXX0 (CC-BY 4.0)
 	cerbero = { id = 0, yaw = 180, height = 17.06, center = Vector3.new(0.00, 8.39, -0.14) },
 }
@@ -722,6 +724,21 @@ Config.SpiderSounds = {
 }
 function Config.SpiderSound(key, fallback)
 	local id = Config.SpiderSounds[key]
+	if id and id ~= 0 then
+		return "rbxassetid://" .. tostring(id), true
+	end
+	return fallback, false
+end
+
+-- Sons do Dragão e da Serpente (assets/sounds/dragao_*.ogg e cobra_*.ogg). Suba no Creator Hub e cole os ids.
+-- 0 = sem id ainda: usa o som padrão antigo.
+Config.BossSounds = {
+	dragao = { asa = 0, fogo = 0, rugido = 0 }, -- bater de asas (cliente), sopro de fogo, rugido
+	serpente = { sibilo = 0, bote = 0, rastejar = 0 }, -- sibilo (acordar/armar o bote), bote, rastejar (loop no cliente)
+}
+function Config.BossSound(style, key, fallback)
+	local t = Config.BossSounds[style]
+	local id = t and t[key]
 	if id and id ~= 0 then
 		return "rbxassetid://" .. tostring(id), true
 	end
