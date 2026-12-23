@@ -19,9 +19,9 @@ Os 3 modelos já estão convertidos e o código já está pronto. Só falta impo
 
 O importador pode criar pastas no meio; não tem problema. O que importa é o nome de cada MeshPart.
 
-- **Dragão:** `body`, `armL`, `armR`, `legL`, `legR`, `Glow_body` (olhos), `Lava_body`, `Lava_armL`, `Lava_armR`, `Lava_legL`, `Lava_legR`.
-- **Serpente:** `body`, `Glow_body` (olhos), `Lava_body` (marcas do capuz e presas).
-- **Ovo:** `egg_lendario__Body` e `egg_lendario__Glow` (as fendas que brilham).
+- **Dragão:** `body`, `bodyWing` (asas), `bodyTail` (cauda), `armL`, `armR`, `legL`, `legR`, `Glow_body` (olhos). A cor vem da textura original recolorida (o importador traz a textura junto).
+- **Serpente:** `body`, `Glow_body` (olhos).
+- **Ovo:** `egg_lendario__Top` e `egg_lendario__Bottom` (a escultura foi dividida em 2 porque o Roblox aceita no máximo 20 mil triângulos por peça).
 
 Se algum nome chegar com sufixo (`.001`, por exemplo), apague o sufixo.
 
@@ -34,3 +34,7 @@ Se algum nome chegar com sufixo (`.001`, por exemplo), apague o sufixo.
 ## Créditos
 
 Dragão e Serpente são CC-BY 3.0 e exigem crédito. O texto para a descrição do jogo está em `CREDITS.md`.
+
+
+## Modelos fiéis ao download
+Os 3 modelos mantêm a forma original do arquivo baixado; só as cores mudaram. Scripts: `assets/models/boss_dragao_fiel_blender.py`, `boss_serpente_fiel_blender.py` e `ovo_lendario_fiel_blender.py`.

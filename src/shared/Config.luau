@@ -701,10 +701,10 @@ Config.BossModels = {
 	-- chefes esculpidos no Blender (assets/models/bosses3_blender.py), no layout do rig
 	gorila = { id = 0, yaw = 180, height = 15.19, center = Vector3.new(0.00, 7.33, -1.87) },
 	mamute = { id = 0, yaw = 180, height = 18.83, center = Vector3.new(0.00, 8.57, -4.15) },
-	dragao = { id = 0, yaw = 180, height = 19.00, center = Vector3.new(0.28, 9.50, -2.02) }, -- base: "BGE Dragon 2.0" by DennisH2010 (CC-BY 3.0)
+	dragao = { id = 0, yaw = 180, height = 19.00, center = Vector3.new(1.40, 9.50, 2.72) }, -- base: "BGE Dragon 2.0" by DennisH2010 (CC-BY 3.0)
 	polvo = { id = 0, yaw = 180, height = 21.85, center = Vector3.new(0.00, 11.74, 0.00) },
 	tartaruga = { id = 0, yaw = 180, height = 25.41, center = Vector3.new(0.00, 11.42, -2.33) },
-	serpente = { id = 0, yaw = 180, height = 20.01, center = Vector3.new(0.00, 10.01, -0.03) }, -- base: "Monster Cobra" by Calore (CC-BY 3.0)
+	serpente = { id = 0, yaw = 180, height = 20.00, center = Vector3.new(0.00, 10.00, 0.00) }, -- base: "Monster Cobra" by Calore (CC-BY 3.0)
 	aranha = { id = 0, yaw = 180, height = 9.00, center = Vector3.new(0.00, 4.50, -0.85) }, -- base: "Spider Model" by PIXX0 (CC-BY 4.0)
 	cerbero = { id = 0, yaw = 180, height = 17.06, center = Vector3.new(0.00, 8.39, -0.14) },
 }
