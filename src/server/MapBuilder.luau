@@ -642,7 +642,75 @@ local function present(parent, cf, size, color, ribbon)
 	return box
 end
 
+-- Enfeites importados no Studio (ReplicatedStorage.DecorMeshes, de assets/models/natal.glb):
+-- peças <nome>__Body e <nome>__Glow_<Cor> (as Glow viram neon). Pé em cf, altura pedida.
+local GLOW_COLORS = {
+	Red = Color3.fromRGB(255, 60, 60),
+	Yellow = Color3.fromRGB(255, 210, 60),
+	Blue = Color3.fromRGB(80, 160, 255),
+	Star = Color3.fromRGB(255, 220, 50),
+}
+local function decorMesh(parent, prefix, height, cf)
+	local folder = game:GetService("ReplicatedStorage"):FindFirstChild("DecorMeshes")
+	if not folder then
+		return nil
+	end
+	local model = Instance.new("Model")
+	model.Name = prefix
+	local mn = Vector3.new(math.huge, math.huge, math.huge)
+	local mx = -mn
+	for _, d in ipairs(folder:GetDescendants()) do
+		if d:IsA("BasePart") and string.sub(d.Name, 1, #prefix + 2) == prefix .. "__" then
+			local c = d:Clone()
+			c.Anchored = true
+			local g = string.match(d.Name, "__Glow_(%a+)$")
+			if g then
+				c.Material = Enum.Material.Neon
+				c.Color = GLOW_COLORS[g] or Color3.new(1, 1, 1)
+				c.CanCollide = false
+				pcall(function()
+					c.TextureID = ""
+				end)
+			end
+			c.Parent = model
+			local p, sz = c.CFrame, c.Size
+			local ext = Vector3.new(
+				0.5 * (math.abs(p.XVector.X) * sz.X + math.abs(p.YVector.X) * sz.Y + math.abs(p.ZVector.X) * sz.Z),
+				0.5 * (math.abs(p.XVector.Y) * sz.X + math.abs(p.YVector.Y) * sz.Y + math.abs(p.ZVector.Y) * sz.Z),
+				0.5 * (math.abs(p.XVector.Z) * sz.X + math.abs(p.YVector.Z) * sz.Y + math.abs(p.ZVector.Z) * sz.Z)
+			)
+			mn = mn:Min(p.Position - ext)
+			mx = mx:Max(p.Position + ext)
+		end
+	end
+	if #model:GetChildren() == 0 then
+		model:Destroy()
+		return nil
+	end
+	model.WorldPivot = CFrame.new((mn.X + mx.X) / 2, mn.Y, (mn.Z + mx.Z) / 2)
+	pcall(function()
+		model:ScaleTo(height / math.max(0.1, mx.Y - mn.Y))
+	end)
+	model:PivotTo(cf)
+	model.Parent = parent
+	return model
+end
+
 local function holidayTree(parent, position)
+	-- árvore importada (natal_arvore), se existir; senão a de blocos
+	local mesh = decorMesh(parent, "natal_arvore", 30, CFrame.new(position))
+	if mesh then
+		mesh.Name = "ArvoreDaPraca"
+		local star = mesh:FindFirstChild("natal_arvore__Glow_Star")
+		if star then
+			local light = Instance.new("PointLight")
+			light.Color = Color3.fromRGB(255, 220, 120)
+			light.Range = 24
+			light.Brightness = 1.5
+			light.Parent = star
+		end
+		return mesh
+	end
 	local model = Instance.new("Model")
 	model.Name = "ArvoreDaPraca"
 	model.Parent = parent
@@ -764,6 +832,10 @@ local function buildPlaza(map)
 	end
 
 	holidayTree(hub, Vector3.new(0, 0.4, -20))
+	-- bonecos de neve (natal_boneco, importado), olhando para o spawn
+	for _, p in ipairs({ { -22, -14 }, { 22, -14 }, { -36, -36 }, { 36, -36 } }) do
+		decorMesh(hub, "natal_boneco", 7, CFrame.new(p[1], 0.4, p[2]) * CFrame.Angles(0, math.pi, 0))
+	end
 
 	for _, p in ipairs({ { 44, -44 }, { -44, 9 }, { 44, 9 }, { -12, -44 }, { 12, -44 } }) do
 		lamp(hub, Vector3.new(p[1], 0.4, p[2]))

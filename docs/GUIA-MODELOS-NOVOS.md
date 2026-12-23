@@ -57,3 +57,13 @@ do corpo passa pelo rastro da cabeça); **arma o bote** (pescoço em S) e dispar
 - `assets/sounds/dragao_asa.ogg`, `dragao_fogo.ogg`, `dragao_rugido.ogg`
 - `assets/sounds/cobra_sibilo.ogg`, `cobra_bote.ogg`, `cobra_rastejar.ogg`
 Enquanto o id for 0, toca um som padrão no lugar (o rastejar fica mudo).
+
+## T-Rex (pet) e enfeites de Natal
+
+1. Importe `assets/models/trex.glb` e mova as 6 peças `trex__*` para dentro de `ReplicatedStorage/PetMeshes`
+   (salve como `assets/PetMeshes/trex.rbxm`). O T-Rex Ancestral é o Lendário do ovo da Floresta Ancestral
+   (substituiu a Lâmina Voadora; quem tinha ela ganha o T-Rex).
+2. Importe `assets/models/natal.glb` e coloque as peças `natal_arvore__*` e `natal_boneco__*` em
+   `ReplicatedStorage/DecorMeshes` (salve como `assets/DecorMeshes/natal.rbxm`).
+   A árvore da praça vira a importada (bolinhas e estrela em neon) e aparecem 4 bonecos de neve.
+   Sem o arquivo, fica a árvore de blocos e sem bonecos.

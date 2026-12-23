@@ -17,6 +17,9 @@
       },
       "BossMeshes": {
         "$path": "assets/BossMeshes"
+      },
+      "DecorMeshes": {
+        "$path": "assets/DecorMeshes"
       }
     },
     "ServerScriptService": {

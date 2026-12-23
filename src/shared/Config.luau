@@ -403,6 +403,7 @@ Config.LegacyPets = {
 	pinguim = { 2, 1 }, foca = { 2, 2 }, raposa_artica = { 2, 3 }, urso_polar = { 2, 4 }, dragao_gelo = { 2, 5 },
 	salamandra = { 3, 1 }, golem_magma = { 3, 2 }, lobo_brasa = { 3, 3 }, fenix = { 3, 4 }, dragao_lava = { 3, 5 },
 	alien = { 4, 1 }, estrela = { 4, 3 }, polvo_espacial = { 4, 4 }, unicornio_galaxia = { 4, 5 }, dragao_cosmico = { 4, 6 },
+	lamina_voadora = { 5, 5 }, -- virou o T-Rex Ancestral
 }
 function Config.MigratePetKey(key)
 	if type(key) ~= "string" then
