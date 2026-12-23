@@ -733,8 +733,8 @@ end
 -- Sons do Dragão e da Serpente (assets/sounds/dragao_*.ogg e cobra_*.ogg). Suba no Creator Hub e cole os ids.
 -- 0 = sem id ainda: usa o som padrão antigo.
 Config.BossSounds = {
-	dragao = { asa = 0, fogo = 0, rugido = 0 }, -- bater de asas (cliente), sopro de fogo, rugido
-	serpente = { sibilo = 0, bote = 0, rastejar = 0 }, -- sibilo (acordar/armar o bote), bote, rastejar (loop no cliente)
+	dragao = { asa = 78341065293784, fogo = 83907035476995, rugido = 130189054711599 }, -- bater de asas (cliente), sopro de fogo, rugido
+	serpente = { sibilo = 108398209706161, bote = 0, rastejar = 0 }, -- sibilo (acordar/armar o bote), bote, rastejar (loop no cliente)
 }
 function Config.BossSound(style, key, fallback)
 	local t = Config.BossSounds[style]
