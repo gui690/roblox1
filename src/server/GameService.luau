@@ -751,7 +751,7 @@ function GameService.Feed(player, nestIndex)
 	if not data then
 		return
 	end
-	nestIndex = tonumber(nestIndex) or nearestNest(player, data)
+	nestIndex = math.floor(tonumber(nestIndex) or nearestNest(player, data))
 	local nest = GameService.NestEggAt(data, nestIndex)
 	if not nest then
 		GameService.Notify(player, "🔒 Esse ninho está trancado! Compre para usar.", YELLOW)
@@ -866,25 +866,6 @@ local function givePet(player, data, key, eggIndex, level)
 	data.TotalHatched += 1
 	-- o pet novo vai para a mochila; o jogador leva e solta no cercado
 	Remotes.Hatched:FireClient(player, key, isNew, eggIndex, level, m, sz)
-	-- aviso para o servidor inteiro: criatura Lendária+ ou mutação rara
-	do
-		local def = Config.Pets[key]
-		local rank = def and def.rarityIndex or 1
-		local cm = m and Config.ColorMutationByKey[m]
-		local smut = sz and Config.SizeMutationByKey[sz]
-		local rare = rank >= 5 or (cm and cm.key ~= "dourado") or (smut and (smut.mult or 1) >= 5)
-		if def and rare then
-			local tag = ""
-			if smut then
-				tag ..= smut.name .. " "
-			end
-			if cm then
-				tag ..= cm.name .. " "
-			end
-			local color = (Config.Rarities[def.rarity] and Config.Rarities[def.rarity].color) or Color3.new(1, 1, 1)
-			Remotes.Notify:FireAllClients(("🎉 %s chocou %s%s (%s)!"):format(player.DisplayName, tag, def.name, def.rarity), color)
-		end
-	end
 	local def = Config.Pets[key]
 	local pet = { k = key, m = m, s = sz }
 	local colorMut = Config.ColorMutationByKey[m]
@@ -1016,7 +997,7 @@ end
 
 -- Recolhe o ovo do ninho: ele vai para a mão do jogador, que leva até uma chocadeira
 function Actions.CollectEgg(player, data, nestIndex)
-	nestIndex = tonumber(nestIndex) or nearestNest(player, data)
+	nestIndex = math.floor(tonumber(nestIndex) or nearestNest(player, data))
 	local nest = GameService.NestEggAt(data, nestIndex)
 	if not nest then
 		return false, "🔒 Esse ninho está trancado!"
@@ -1769,7 +1750,21 @@ end
 function GameService.Init(services)
 	S = services
 
+	-- cada ação refaz o snapshot inteiro: limita a 15 por segundo (rajada de 30) por jogador
+	local budget = setmetatable({}, { __mode = "k" }) -- [Player] = { fichas, os.clock() }
 	Remotes.Action.OnServerInvoke = function(player, action, arg, arg2, arg3)
+		local b = budget[player]
+		local now = os.clock()
+		if not b then
+			b = { 30, now }
+			budget[player] = b
+		end
+		b[1] = math.min(30, b[1] + (now - b[2]) * 15)
+		b[2] = now
+		if b[1] < 1 then
+			return false
+		end
+		b[1] -= 1
 		local handler = Actions[action]
 		local data = S.Data.Get(player)
 		if type(action) ~= "string" or not handler or not data then

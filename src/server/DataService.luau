@@ -152,6 +152,11 @@ local function reconcile(data, template)
 			data[field] = 0
 		end
 	end
+	nonNegative("Coins")
+	nonNegative("Rebirths")
+	nonNegative("LastGift")
+	nonNegative("TotalChopped")
+	nonNegative("TotalHatched")
 	nonNegative("TrainProgress")
 	nonNegative("Speed")
 	nonNegative("TreadProgress")
@@ -358,9 +363,17 @@ local function key(player)
 	return "p_" .. player.UserId
 end
 
+local releasing = {} -- [UserId] = nº de salvamentos de saída em andamento
+
 function DataService.Load(player)
 	local data
 	local ok = false
+	-- saiu e voltou para o mesmo servidor: espera o salvamento da saída terminar,
+	-- senão carregaria o progresso antigo
+	local t0 = os.clock()
+	while releasing[player.UserId] and os.clock() - t0 < 15 do
+		task.wait(0.1)
+	end
 	if storeOk and store then
 		for attempt = 1, 3 do
 			local success, result = pcall(function()
@@ -413,9 +426,23 @@ function DataService.Save(player)
 end
 
 function DataService.Release(player)
-	DataService.Save(player)
+	if not profiles[player] then
+		return
+	end
+	local id = player.UserId
+	releasing[id] = (releasing[id] or 0) + 1
+	-- último salvamento da sessão: tenta de novo se o DataStore falhar
+	for attempt = 1, 3 do
+		if DataService.Save(player) or not canSave[player] then
+			break
+		end
+		if attempt < 3 then
+			task.wait(attempt)
+		end
+	end
 	profiles[player] = nil
 	canSave[player] = nil
+	releasing[id] = releasing[id] > 1 and releasing[id] - 1 or nil
 end
 
 function DataService.All()
