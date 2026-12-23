@@ -825,6 +825,9 @@ local function attachCustom(boss, torso)
 			end
 		elseif d:IsA("Script") or d:IsA("LocalScript") then
 			d:Destroy()
+		elseif boss.clientAnim and (d:IsA("JointInstance") or d:IsA("AnimationController") or d:IsA("Animator")) then
+			-- o importador prende as peças com Motor6D; quem anima é o cliente (ossos), então as juntas saem
+			d:Destroy()
 		end
 	end
 	if model:IsA("BasePart") then
