@@ -134480,7 +134480,7 @@ end
 -- 0 = sem id ainda: usa o som padrão antigo.
 Config.BossSounds = {
 	dragao = { asa = 78341065293784, fogo = 83907035476995, rugido = 130189054711599 }, -- bater de asas (cliente), sopro de fogo, rugido
-	serpente = { sibilo = 108398209706161, bote = 0, rastejar = 81889203657312 }, -- sibilo (acordar/armar o bote), bote, rastejar (loop no cliente)
+	serpente = { sibilo = 108398209706161, bote = 75257686575434, rastejar = 81889203657312 }, -- sibilo (acordar/armar o bote), bote, rastejar (loop no cliente)
 }
 function Config.BossSound(style, key, fallback)
 	local t = Config.BossSounds[style]
