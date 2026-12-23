@@ -134461,12 +134461,12 @@ Config.BossModels = {
 -- Sons da aranha (assets/sounds/aranha_*.ogg). Suba cada arquivo no Creator Hub (Audio) e cole o id aqui.
 -- 0 = ainda sem id: usa o som padrão antigo no lugar.
 Config.SpiderSounds = {
-	chiado = 0, -- aranha_chiado.ogg: acorda / prepara bote / vai soltar teia
-	estalos = 0, -- aranha_estalos.ogg: comendo
-	passo = 0, -- aranha_passo.ogg: cada pata que pisa (cliente)
-	teia = 0, -- aranha_teia.ogg: disparo da teia
+	chiado = 97939547390594, -- aranha_chiado.ogg: acorda / prepara bote / vai soltar teia
+	estalos = 139682773242645, -- aranha_estalos.ogg: comendo
+	passo = 133605265323989, -- aranha_passo.ogg: cada pata que pisa (cliente)
+	teia = 93080285605820, -- aranha_teia.ogg: disparo da teia
 	mordida = 0, -- aranha_mordida.ogg: cada mordida
-	grito = 0, -- aranha_grito.ogg: susto 3D
+	grito = 136193029372745, -- aranha_grito.ogg: susto 3D
 }
 function Config.SpiderSound(key, fallback)
 	local id = Config.SpiderSounds[key]
@@ -134480,7 +134480,7 @@ end
 -- 0 = sem id ainda: usa o som padrão antigo.
 Config.BossSounds = {
 	dragao = { asa = 78341065293784, fogo = 83907035476995, rugido = 130189054711599 }, -- bater de asas (cliente), sopro de fogo, rugido
-	serpente = { sibilo = 108398209706161, bote = 0, rastejar = 0 }, -- sibilo (acordar/armar o bote), bote, rastejar (loop no cliente)
+	serpente = { sibilo = 108398209706161, bote = 0, rastejar = 81889203657312 }, -- sibilo (acordar/armar o bote), bote, rastejar (loop no cliente)
 }
 function Config.BossSound(style, key, fallback)
 	local t = Config.BossSounds[style]
