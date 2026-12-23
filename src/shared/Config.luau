@@ -719,7 +719,7 @@ Config.SpiderSounds = {
 	estalos = 139682773242645, -- aranha_estalos.ogg: comendo
 	passo = 133605265323989, -- aranha_passo.ogg: cada pata que pisa (cliente)
 	teia = 93080285605820, -- aranha_teia.ogg: disparo da teia
-	mordida = 0, -- aranha_mordida.ogg: cada mordida
+	mordida = 140722892512130, -- aranha_mordida.ogg: cada mordida
 	grito = 136193029372745, -- aranha_grito.ogg: susto 3D
 }
 function Config.SpiderSound(key, fallback)
