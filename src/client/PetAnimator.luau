@@ -1,29 +1,21 @@
 --!nocheck
 -- Anima as criaturas do cercado no cliente: o servidor só diz de onde/para onde
--- cada uma anda (atributos WFrom/WTo/WT0/WDur); aqui ela caminha balançando o corpo,
--- mexendo as pernas, batendo as asas e abanando a cauda.
+-- cada uma anda (atributos WFrom/WTo/WT0/WDur). O jeito de se mexer de cada tipo
+-- (trote, pulo, voo, rastejo...) está em PetMotion; aqui as peças são movidas.
 local CollectionService = game:GetService("CollectionService")
 local RunService = game:GetService("RunService")
 
 local Widgets = require(script.Parent:WaitForChild("Widgets"))
+local PetMotion = require(script.Parent:WaitForChild("PetMotion"))
+local Creatures = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Creatures"))
 
 local PetAnimator = {}
 
-local LEGS = { Leg = true, Foot = true, Thigh = true, Paw = true, Hand = true, Arm = true, Flipper = true }
-local WINGS = { Wing = true, WingTip = true, WingBone = true, Feather = true }
-local TAILS = { Tail = true, TailTip = true, TailF = true, TailFin = true }
-local MAX_DIST = 140
+local MAX_DIST = 140 -- além disso fica na posição de repouso
+local HALF_DIST = 75 -- além disso anima quadro sim, quadro não
+local SETTLE = 0.4 -- espera as peças do modelo terminarem de chegar
 
-local states = {}
-
-local function yawOf(v)
-	return math.atan2(-v.X, -v.Z)
-end
-
-local function angleLerp(a, b, t)
-	local d = (b - a + math.pi) % (math.pi * 2) - math.pi
-	return a + d * t
-end
+local states = {} -- [model] = { at = hora em que chegou } ou { rig = ..., root = ... }
 
 local function init(model)
 	local root = model.PrimaryPart
@@ -31,108 +23,56 @@ local function init(model)
 		return nil
 	end
 	local rootCF = root.CFrame
-	local st = {
-		model = model,
-		root = root,
-		yaw = yawOf(rootCF.LookVector),
-		rest = rootCF.Position,
-		h = model:GetExtentsSize().Y,
-		phase = 0,
-		seed = math.random() * 10,
-		limbs = {},
-		custom = model:GetAttribute("CustomMesh") == true,
-	}
 	local list = {}
-	for _, part in ipairs(model:GetDescendants()) do
-		if part:IsA("BasePart") and part ~= root then
-			local kind = (LEGS[part.Name] and "leg") or (WINGS[part.Name] and "wing") or (TAILS[part.Name] and "tail")
-			if kind then
-				table.insert(list, { part = part, kind = kind, off = rootCF:ToObjectSpace(part.CFrame) })
-			end
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("BasePart") and (d ~= root or d.Transparency < 1) then
+			table.insert(list, {
+				part = d,
+				name = d.Name,
+				cf = rootCF:ToObjectSpace(d.CFrame),
+				size = d.Size,
+				glow = d.Name == "Glow",
+				ghost = d.Transparency >= 1,
+			})
 		end
 	end
-	-- pivôs: asas giram perto do corpo, cauda gira na base
-	local wingBase = {}
-	local tailZ, tailY = nil, 0
-	for _, l in ipairs(list) do
-		local p = l.off.Position
-		if l.kind == "wing" then
-			local side = p.X >= 0 and 1 or -1
-			local b = wingBase[side]
-			if not b or math.abs(p.X) < math.abs(b.X) then
-				wingBase[side] = p
-			end
-		elseif l.kind == "tail" and (not tailZ or p.Z < tailZ) then
-			tailZ, tailY = p.Z, p.Y
+	if #list == 0 then
+		return nil
+	end
+	-- solta as peças só aqui no cliente, para poder mexer cada uma
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("WeldConstraint") or d:IsA("JointInstance") then
+			d:Destroy()
 		end
 	end
-	-- modelos do Blender (CustomMesh): cada membro é uma peça só, então gira
-	-- pela ponta presa ao corpo (topo da perna, raiz da asa, base da cauda)
-	local custom = model:GetAttribute("CustomMesh") == true
-	local tailFront, tailFrontY = nil, 0
-	for _, l in ipairs(list) do
-		if l.kind == "tail" then
-			local z = l.off.Position.Z - l.part.Size.Z / 2
-			if not tailFront or z < tailFront then
-				tailFront, tailFrontY = z, l.off.Position.Y
-			end
-		end
+	for _, e in ipairs(list) do
+		e.part.Anchored = true
 	end
-	for _, l in ipairs(list) do
-		local p = l.off.Position
-		local half = l.part.Size / 2
-		if custom and l.kind == "leg" then
-			l.sign = (p.X >= 0) == (p.Z >= 0) and 1 or -1
-			if l.part.Name == "Arm" then
-				l.sign = p.X >= 0 and -1 or 1
-			end
-			l.pivot = Vector3.new(p.X, p.Y + half.Y * 0.8, p.Z)
-		elseif custom and l.kind == "wing" then
-			l.sign = p.X >= 0 and 1 or -1
-			l.pivot = Vector3.new(p.X - l.sign * half.X * 0.9, p.Y, p.Z)
-		elseif custom then
-			l.pivot = Vector3.new(0, tailFrontY, tailFront or p.Z)
-		elseif l.kind == "leg" then
-			local diag = ((p.X >= 0) == (p.Z >= 0)) and 1 or -1
-			if l.part.Name == "Arm" or l.part.Name == "Hand" then
-				diag = p.X >= 0 and -1 or 1
-			elseif math.abs(p.Z) < 0.15 then
-				diag = p.X >= 0 and 1 or -1
-			end
-			l.sign = diag
-			l.pivot = Vector3.new(p.X, 0, p.Z)
-		elseif l.kind == "wing" then
-			local side = p.X >= 0 and 1 or -1
-			local b = wingBase[side]
-			l.sign = side
-			l.pivot = Vector3.new(b.X * 0.5, b.Y, b.Z)
-		else
-			l.pivot = Vector3.new(0, tailY, tailZ or p.Z)
-		end
-		-- solta da solda só aqui no cliente para poder mexer a peça
-		for _, w in ipairs(l.part:GetChildren()) do
-			if w:IsA("WeldConstraint") then
-				w:Destroy()
-			end
-		end
-		l.part.Anchored = true
-		table.insert(st.limbs, l)
-	end
-	return st
+	local key = model:GetAttribute("PetKey")
+	local spec = key and Creatures.ByKey[key]
+	local rig = PetMotion.Rig(list, key, spec and spec.plan)
+	local look = rootCF.LookVector
+	rig.yaw = math.atan2(-look.X, -look.Z)
+	return { rig = rig, root = root, rest = rootCF.Position, h = rig.h, moveRoot = root.Transparency >= 1, dt = 0, odd = false }
 end
 
 local function step(dt)
 	local now = workspace:GetServerTimeNow()
 	local cam = workspace.CurrentCamera
-	local camPos = cam and cam.CFrame.Position or Vector3.zero
+	local camCF = cam and cam.CFrame or CFrame.new()
+	local parts, cfs = {}, {}
 	for model, st in pairs(states) do
 		if not model.Parent then
 			states[model] = nil
 			continue
 		end
-		if st == true then
+		if not st.rig then
+			if os.clock() - st.at < SETTLE then
+				continue
+			end
 			local s = init(model)
 			if not s then
+				st.at = os.clock()
 				continue
 			end
 			states[model] = s
@@ -142,59 +82,59 @@ local function step(dt)
 		end
 		local from, to = model:GetAttribute("WFrom"), model:GetAttribute("WTo")
 		local t0, dur = model:GetAttribute("WT0"), model:GetAttribute("WDur")
-		local pos, w = st.rest, 0
+		local walk
 		if typeof(from) == "Vector3" and typeof(to) == "Vector3" and t0 and dur and dur > 0 then
-			local a = (now - t0) / dur
-			if a >= 0 and a < 1 then
-				pos = from:Lerp(to, (1 - math.cos(math.pi * a)) / 2)
-				w = math.min(1, math.sin(math.pi * a) * 1.8)
-				local dir = Vector3.new(to.X - from.X, 0, to.Z - from.Z)
-				if dir.Magnitude > 0.1 then
-					st.yaw = angleLerp(st.yaw, yawOf(dir), math.min(1, dt * 10))
-				end
-			else
-				pos = a >= 1 and to or from
-			end
-			st.rest = pos
+			walk = { from = from, to = to, t0 = t0, dur = dur }
+			st.rest = to
 		end
-		if (pos - camPos).Magnitude > MAX_DIST then
-			-- longe não anima, mas o servidor já pôs o Root no destino: leva as pernas/asas junto
-			-- (elas estão ancoradas aqui, sem solda), uma vez por passeio
-			local goal = typeof(to) == "Vector3" and to or pos
-			if st.placed == goal then
+		local rig = st.rig
+		local rel = (rig.pos or st.rest) - camCF.Position
+		local dist = rel.Magnitude
+		local rootCF
+		if dist > MAX_DIST then
+			-- longe: o servidor já pôs o Root no destino; leva as peças junto, uma vez por passeio
+			if st.placed == st.rest then
 				continue
 			end
-			st.placed = goal
-			pos, w = goal, 0
+			st.placed = st.rest
+			rootCF = PetMotion.Rest(rig, st.rest)
 		else
 			st.placed = nil
-		end
-		st.phase += dt * (3 + 11 * w)
-		local h = st.h
-		local sw = math.sin(st.phase)
-		local bob = math.abs(sw) * 0.14 * h * w + math.sin(now * 2.2 + st.seed) * 0.025 * h
-		local rootCF = CFrame.new(pos + Vector3.new(0, bob, 0)) * CFrame.Angles(0, st.yaw, 0) * CFrame.Angles(-0.06 * w, 0, sw * 0.1 * w)
-		st.root.CFrame = rootCF
-		local flap = math.sin(now * (4 + 10 * w) + st.seed) * (0.25 + 0.35 * w)
-		local wag = math.sin(now * 5 + st.seed) * (0.25 + 0.15 * w)
-		for _, l in ipairs(st.limbs) do
-			local rot
-			if l.kind == "leg" then
-				rot = CFrame.Angles(sw * (st.custom and 0.45 or 0.6) * w * l.sign, 0, 0)
-			elseif l.kind == "wing" then
-				rot = CFrame.Angles(0, 0, flap * l.sign)
-			else
-				rot = CFrame.Angles(0, wag, 0)
+			st.dt += dt
+			-- atrás da câmera não precisa animar; mais longe, quadro sim, quadro não
+			if dist > 25 + 2 * st.h and rel:Dot(camCF.LookVector) < 0 then
+				continue
 			end
-			l.part.CFrame = rootCF * CFrame.new(l.pivot) * rot * CFrame.new(-l.pivot) * l.off
+			st.odd = not st.odd
+			if dist > HALF_DIST + 2 * st.h and st.odd then
+				continue
+			end
+			rootCF = PetMotion.Update(rig, now, math.min(st.dt, 0.1), walk, st.rest)
+			st.dt = 0
 		end
+		if st.moveRoot then
+			table.insert(parts, st.root)
+			table.insert(cfs, rootCF)
+		end
+		for _, e in ipairs(rig.parts) do
+			table.insert(parts, e.part)
+			table.insert(cfs, e.out)
+			local size = e.outSize
+			if size and size ~= e.lastSize then
+				e.lastSize = size
+				e.part.Size = size
+			end
+		end
+	end
+	if #parts > 0 then
+		workspace:BulkMoveTo(parts, cfs, Enum.BulkMoveMode.FireCFrameChanged)
 	end
 end
 
 function PetAnimator.Init()
 	local function add(model)
 		if model:IsA("Model") and not states[model] then
-			states[model] = true
+			states[model] = { at = os.clock() }
 		end
 	end
 	for _, m in ipairs(CollectionService:GetTagged("PenPet")) do

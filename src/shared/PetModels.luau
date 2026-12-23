@@ -523,7 +523,7 @@ local function legacySpec(def)
 end
 
 local function specOf(def)
-	return (def and Creatures.ByKey[def.mesh or def.key]) or legacySpec(def or {})
+	return (def and (Creatures.ByKey[def.key] or Creatures.ByKey[def.mesh])) or legacySpec(def or {})
 end
 
 -- Modelo 3D próprio (importado no Studio): ReplicatedStorage.PetMeshes.<chave do pet>
@@ -610,6 +610,25 @@ local function customMesh(def, spec)
 			clone:Destroy()
 		end
 		return nil
+	end
+	-- aves: o corpo vinha solto no ar, acima dos pés; desce até encostar
+	local legTop, bodyLow, low, high = math.huge, nil, math.huge, -math.huge
+	for _, p in ipairs(parts) do
+		local y, hy = p.Position.Y, p.Size.Y / 2
+		low, high = math.min(low, y - hy), math.max(high, y + hy)
+		if p.Name == "Leg" then
+			legTop = math.min(legTop, y + hy)
+		elseif p.Name == "Body" then
+			bodyLow = math.min(bodyLow or math.huge, y - hy)
+		end
+	end
+	if bodyLow and legTop < math.huge and bodyLow > legTop then
+		local drop = Vector3.new(0, bodyLow - legTop + 0.04 * (high - low), 0)
+		for _, p in ipairs(parts) do
+			if p.Name ~= "Leg" then
+				p.CFrame -= drop
+			end
+		end
 	end
 	local model = Instance.new("Model")
 	model.Name = def.name or spec.name or "Pet"
@@ -882,6 +901,7 @@ end
 -- opts (opcional): { golden = true, mutation = "neon", size = "gigante" | 2.0 }
 function PetModels.Build(def, opts)
 	local model, root, spec = buildRaw(def)
+	model:SetAttribute("PetKey", def.mesh or def.key) -- o PetMotion escolhe o jeito de andar por aqui
 	weld(model, root)
 	applyRarity(spec, root)
 	if type(opts) ~= "table" then

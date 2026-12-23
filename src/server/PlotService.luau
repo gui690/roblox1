@@ -1959,13 +1959,19 @@ local function refreshPenPets(plot, data)
 	end
 end
 
+-- os grandes andam mais rápido (passada maior), senão parecem em câmera lenta
+local function petSpeed(entry)
+	local size = (tonumber(entry.def.size) or 1) * PetModels.ScaleOf(entry.size)
+	return PET_WALK * math.clamp(math.sqrt(size), 1, 3)
+end
+
 -- passo do passeio: escolhe um ponto novo no gramado e vai até lá devagar
 local function wanderStep(plot, now)
 	for _, entry in pairs(plot.penPets) do
 		if now >= entry.nextMove and entry.root.Parent then
 			local from = entry.root.Position
 			local target = randomPenPos(plot, entry.def, entry.size)
-			local duration = math.max(0.6, (target - from).Magnitude / PET_WALK)
+			local duration = math.max(0.6, (target - from).Magnitude / petSpeed(entry))
 			local flat = Vector3.new(target.X, from.Y, target.Z)
 			local facing = ((flat - from).Magnitude > 0.1) and CFrame.lookAt(from, flat) or entry.root.CFrame
 			-- o cliente anima o passeio (PetAnimator.luau); aqui só fica a posição final
