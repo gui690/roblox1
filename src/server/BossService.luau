@@ -877,9 +877,8 @@ local function spawnBoss(zoneIndex)
 		patrolWait = math.random() * 2,
 	}
 	local torso, head = buildRig(boss)
-	if def.attack == "spider" then
-		model:SetAttribute("Scale", def.scale)
-	end
+	-- escala do boss: o cliente (SpiderClient/BeastClient) precisa dela para animar
+	model:SetAttribute("Scale", def.scale)
 	boss.custom = findCustomBoss(def.style)
 	boss.hasCustom = boss.custom ~= nil
 	boss.torso = torso
