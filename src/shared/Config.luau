@@ -710,6 +710,24 @@ Config.BossModels = {
 }
 -- Esqueleto da aranha (coordenadas do rig, escala 1), usado pelo servidor e pela marcha no cliente
 -- (SpiderClient). Cada pata: quadril, joelho e pé em repouso; a malha tem _A (fêmur) e _B (tíbia).
+-- Sons da aranha (assets/sounds/aranha_*.ogg). Suba cada arquivo no Creator Hub (Audio) e cole o id aqui.
+-- 0 = ainda sem id: usa o som padrão antigo no lugar.
+Config.SpiderSounds = {
+	chiado = 0, -- aranha_chiado.ogg: acorda / prepara bote / vai soltar teia
+	estalos = 0, -- aranha_estalos.ogg: comendo
+	passo = 0, -- aranha_passo.ogg: cada pata que pisa (cliente)
+	teia = 0, -- aranha_teia.ogg: disparo da teia
+	mordida = 0, -- aranha_mordida.ogg: cada mordida
+	grito = 0, -- aranha_grito.ogg: susto 3D
+}
+function Config.SpiderSound(key, fallback)
+	local id = Config.SpiderSounds[key]
+	if id and id ~= 0 then
+		return "rbxassetid://" .. tostring(id), true
+	end
+	return fallback, false
+end
+
 Config.SpiderRig = {
 	legs = {
 		legL1 = { Vector3.new(-1.28, 5.01, -3.08), Vector3.new(-6.48, 7.64, -6.57), Vector3.new(-12.73, 0.01, -11.16) },

@@ -114,6 +114,21 @@ local function build(model)
 			end
 			table.insert(st.parts, d)
 			table.insert(st.kinds, kind)
+			if not st.stepSounds and kind.fang == nil and kind.leg == nil then
+				local id, custom = Config.SpiderSound("passo", nil)
+				if custom then
+					st.stepSounds = {}
+					for _ = 1, 4 do
+						local snd = Instance.new("Sound")
+						snd.SoundId = id
+						snd.Volume = 0.9
+						snd.RollOffMinDistance = 12
+						snd.RollOffMaxDistance = 110
+						snd.Parent = d
+						table.insert(st.stepSounds, snd)
+					end
+				end
+			end
 		end
 	end
 	-- pés começam plantados no lugar de repouso
@@ -208,6 +223,15 @@ local function update(st, dt)
 				L.stepping = false
 				L.planted = L.to
 				st.bob -= 0.05 * s
+				local snds = st.stepSounds
+				local now = os.clock()
+				if snds and now - (st.lastStep or 0) > 0.05 then
+					st.lastStep = now
+					st.stepIdx = (st.stepIdx or 0) % #snds + 1
+					local snd = snds[st.stepIdx]
+					snd.PlaybackSpeed = 0.85 + math.random() * 0.35
+					snd:Play()
+				end
 				foot = L.planted
 			end
 		else

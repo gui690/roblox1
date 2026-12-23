@@ -882,6 +882,20 @@ local function spawnBoss(zoneIndex)
 	boss.growl = makeSound(torso, "rbxasset://sounds/uuhhh.mp3", 2.2, 0.28)
 	boss.whoosh = makeSound(torso, "rbxasset://sounds/swordslash.wav", 1.6, 0.55)
 	boss.thud = makeSound(torso, "rbxasset://sounds/action_jump_land.mp3", 3, 0.45)
+	boss.webSound = boss.whoosh
+	boss.biteSound = boss.whoosh
+	boss.eatSound = boss.growl
+	if def.attack == "spider" then
+		local function sp(key, fallback, vol, speed)
+			local id, custom = Config.SpiderSound(key, fallback)
+			return makeSound(torso, id, custom and vol or 2, custom and 1 or speed)
+		end
+		boss.roar = sp("chiado", "rbxasset://sounds/uuhhh.mp3", 2.5, 0.45)
+		boss.growl = sp("chiado", "rbxasset://sounds/uuhhh.mp3", 2, 0.28)
+		boss.eatSound = sp("estalos", "rbxasset://sounds/uuhhh.mp3", 2.2, 0.28)
+		boss.webSound = sp("teia", "rbxasset://sounds/swordslash.wav", 2, 0.55)
+		boss.biteSound = sp("mordida", "rbxasset://sounds/swordslash.wav", 2.5, 0.55)
+	end
 	local rage = Instance.new("PointLight")
 	rage.Name = "RageLight"
 	rage.Color = EYE_RAGE
@@ -1089,7 +1103,7 @@ local function setState(boss, state)
 		setLabel(boss, "🕸️ PRESO!", Color3.fromRGB(235, 235, 255))
 	elseif state == "eat" then
 		setLabel(boss, "😱 PEGOU!", Color3.fromRGB(255, 60, 60))
-		boss.growl:Play()
+		boss.eatSound:Play()
 	elseif state == "stun" then
 		setLabel(boss, "CORRA!", Color3.fromRGB(255, 160, 60))
 	elseif state == "return" then
@@ -1433,7 +1447,7 @@ local function updateEat(boss, dt)
 	boss.chomp = boss.stateTime > 0.4 and 1 or 0
 	if bite and boss.stateTime >= bite then
 		held.bites += 1
-		boss.whoosh:Play()
+		boss.biteSound:Play()
 		if held.humanoid and held.humanoid.Health > 0 then
 			held.humanoid:TakeDamage(boss.def.biteDamage or 30)
 		end
@@ -1468,7 +1482,7 @@ local function shootWeb(boss, player)
 	strand.Transparency = 0.2
 	boss.webFx = { ball, strand }
 	boss.webShot = { from = from, to = aim, t = 0, dur = math.max(0.12, (aim - from).Magnitude / WEB_SPEED), player = player }
-	boss.whoosh:Play()
+	boss.webSound:Play()
 end
 
 -- devolve "hit", "miss" ou nil (ainda voando)

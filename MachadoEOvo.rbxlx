@@ -134456,6 +134456,24 @@ Config.BossModels = {
 }
 -- Esqueleto da aranha (coordenadas do rig, escala 1), usado pelo servidor e pela marcha no cliente
 -- (SpiderClient). Cada pata: quadril, joelho e pé em repouso; a malha tem _A (fêmur) e _B (tíbia).
+-- Sons da aranha (assets/sounds/aranha_*.ogg). Suba cada arquivo no Creator Hub (Audio) e cole o id aqui.
+-- 0 = ainda sem id: usa o som padrão antigo no lugar.
+Config.SpiderSounds = {
+	chiado = 0, -- aranha_chiado.ogg: acorda / prepara bote / vai soltar teia
+	estalos = 0, -- aranha_estalos.ogg: comendo
+	passo = 0, -- aranha_passo.ogg: cada pata que pisa (cliente)
+	teia = 0, -- aranha_teia.ogg: disparo da teia
+	mordida = 0, -- aranha_mordida.ogg: cada mordida
+	grito = 0, -- aranha_grito.ogg: susto 3D
+}
+function Config.SpiderSound(key, fallback)
+	local id = Config.SpiderSounds[key]
+	if id and id ~= 0 then
+		return "rbxassetid://" .. tostring(id), true
+	end
+	return fallback, false
+end
+
 Config.SpiderRig = {
 	legs = {
 		legL1 = { Vector3.new(-1.28, 5.01, -3.08), Vector3.new(-6.48, 7.64, -6.57), Vector3.new(-12.73, 0.01, -11.16) },
@@ -137478,6 +137496,20 @@ local function spawnBoss(zoneIndex)
 	boss.growl = makeSound(torso, "rbxasset://sounds/uuhhh.mp3", 2.2, 0.28)
 	boss.whoosh = makeSound(torso, "rbxasset://sounds/swordslash.wav", 1.6, 0.55)
 	boss.thud = makeSound(torso, "rbxasset://sounds/action_jump_land.mp3", 3, 0.45)
+	boss.webSound = boss.whoosh
+	boss.biteSound = boss.whoosh
+	boss.eatSound = boss.growl
+	if def.attack == "spider" then
+		local function sp(key, fallback, vol, speed)
+			local id, custom = Config.SpiderSound(key, fallback)
+			return makeSound(torso, id, custom and vol or 2, custom and 1 or speed)
+		end
+		boss.roar = sp("chiado", "rbxasset://sounds/uuhhh.mp3", 2.5, 0.45)
+		boss.growl = sp("chiado", "rbxasset://sounds/uuhhh.mp3", 2, 0.28)
+		boss.eatSound = sp("estalos", "rbxasset://sounds/uuhhh.mp3", 2.2, 0.28)
+		boss.webSound = sp("teia", "rbxasset://sounds/swordslash.wav", 2, 0.55)
+		boss.biteSound = sp("mordida", "rbxasset://sounds/swordslash.wav", 2.5, 0.55)
+	end
 	local rage = Instance.new("PointLight")
 	rage.Name = "RageLight"
 	rage.Color = EYE_RAGE
@@ -137685,7 +137717,7 @@ local function setState(boss, state)
 		setLabel(boss, "🕸️ PRESO!", Color3.fromRGB(235, 235, 255))
 	elseif state == "eat" then
 		setLabel(boss, "😱 PEGOU!", Color3.fromRGB(255, 60, 60))
-		boss.growl:Play()
+		boss.eatSound:Play()
 	elseif state == "stun" then
 		setLabel(boss, "CORRA!", Color3.fromRGB(255, 160, 60))
 	elseif state == "return" then
@@ -138029,7 +138061,7 @@ local function updateEat(boss, dt)
 	boss.chomp = boss.stateTime > 0.4 and 1 or 0
 	if bite and boss.stateTime >= bite then
 		held.bites += 1
-		boss.whoosh:Play()
+		boss.biteSound:Play()
 		if held.humanoid and held.humanoid.Health > 0 then
 			held.humanoid:TakeDamage(boss.def.biteDamage or 30)
 		end
@@ -138064,7 +138096,7 @@ local function shootWeb(boss, player)
 	strand.Transparency = 0.2
 	boss.webFx = { ball, strand }
 	boss.webShot = { from = from, to = aim, t = 0, dur = math.max(0.12, (aim - from).Magnitude / WEB_SPEED), player = player }
-	boss.whoosh:Play()
+	boss.webSound:Play()
 end
 
 -- devolve "hit", "miss" ou nil (ainda voando)
@@ -149906,7 +149938,10 @@ local function playSpider(zoneIndex, short)
 	for _, e in ipairs(edges) do
 		e.BackgroundTransparency = 0.25
 	end
-	sound("rbxasset://sounds/uuhhh.mp3", 6, 0.3)
+	do
+		local id, custom = Config.SpiderSound("grito", "rbxasset://sounds/uuhhh.mp3")
+		sound(id, custom and 4 or 6, custom and 1 or 0.3)
+	end
 	flash.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	flash.BackgroundTransparency = 0.2
 	tween(flash, 0.15, { BackgroundTransparency = 1 })
@@ -149962,7 +149997,8 @@ local function playSpider(zoneIndex, short)
 				flash.BackgroundColor3 = Color3.fromRGB(160, 0, 40)
 				flash.BackgroundTransparency = 0.3
 				tween(flash, 0.3, { BackgroundTransparency = 1 })
-				sound("rbxasset://sounds/action_jump_land.mp3", 4, 0.35)
+				local id, custom = Config.SpiderSound("mordida", "rbxasset://sounds/action_jump_land.mp3")
+				sound(id, custom and 4 or 4, custom and 0.8 or 0.35)
 			end
 		end
 		for i, ct in ipairs(chomps) do
@@ -150694,6 +150730,21 @@ local function build(model)
 			end
 			table.insert(st.parts, d)
 			table.insert(st.kinds, kind)
+			if not st.stepSounds and kind.fang == nil and kind.leg == nil then
+				local id, custom = Config.SpiderSound("passo", nil)
+				if custom then
+					st.stepSounds = {}
+					for _ = 1, 4 do
+						local snd = Instance.new("Sound")
+						snd.SoundId = id
+						snd.Volume = 0.9
+						snd.RollOffMinDistance = 12
+						snd.RollOffMaxDistance = 110
+						snd.Parent = d
+						table.insert(st.stepSounds, snd)
+					end
+				end
+			end
 		end
 	end
 	-- pés começam plantados no lugar de repouso
@@ -150788,6 +150839,15 @@ local function update(st, dt)
 				L.stepping = false
 				L.planted = L.to
 				st.bob -= 0.05 * s
+				local snds = st.stepSounds
+				local now = os.clock()
+				if snds and now - (st.lastStep or 0) > 0.05 then
+					st.lastStep = now
+					st.stepIdx = (st.stepIdx or 0) % #snds + 1
+					local snd = snds[st.stepIdx]
+					snd.PlaybackSpeed = 0.85 + math.random() * 0.35
+					snd:Play()
+				end
 				foot = L.planted
 			end
 		else

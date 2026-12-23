@@ -580,7 +580,10 @@ local function playSpider(zoneIndex, short)
 	for _, e in ipairs(edges) do
 		e.BackgroundTransparency = 0.25
 	end
-	sound("rbxasset://sounds/uuhhh.mp3", 6, 0.3)
+	do
+		local id, custom = Config.SpiderSound("grito", "rbxasset://sounds/uuhhh.mp3")
+		sound(id, custom and 4 or 6, custom and 1 or 0.3)
+	end
 	flash.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	flash.BackgroundTransparency = 0.2
 	tween(flash, 0.15, { BackgroundTransparency = 1 })
@@ -636,7 +639,8 @@ local function playSpider(zoneIndex, short)
 				flash.BackgroundColor3 = Color3.fromRGB(160, 0, 40)
 				flash.BackgroundTransparency = 0.3
 				tween(flash, 0.3, { BackgroundTransparency = 1 })
-				sound("rbxasset://sounds/action_jump_land.mp3", 4, 0.35)
+				local id, custom = Config.SpiderSound("mordida", "rbxasset://sounds/action_jump_land.mp3")
+				sound(id, custom and 4 or 4, custom and 0.8 or 0.35)
 			end
 		end
 		for i, ct in ipairs(chomps) do
