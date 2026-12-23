@@ -605,6 +605,12 @@ local function preparePart(c, spec)
 	end
 end
 
+-- a criatura já tem o modelo com ossos importado?
+function PetModels.HasBones(def)
+	local folder = game:GetService("ReplicatedStorage"):FindFirstChild("PetMeshes")
+	return folder ~= nil and def ~= nil and riggedSource(folder, def.mesh or def.key) ~= nil
+end
+
 local function customRig(src, def, spec)
 	local clone = src:Clone()
 	-- vira a frente para -Z: o lado direito (patas/braços R) tem que ficar em +X

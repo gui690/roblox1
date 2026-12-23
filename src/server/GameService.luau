@@ -1485,17 +1485,56 @@ function Actions.Admin(player, data, cmd, arg)
 		GameService.ApplyWalkSpeed(player, data)
 		return true, "🛠 Força e Velocidade no máximo, zonas liberadas"
 	elseif cmd == "pets" then
-		local n = 0
-		for _, egg in ipairs(Config.Eggs) do
-			for _, entry in ipairs(egg.pets or {}) do
-				if Config.Pets[entry[1]] then
-					table.insert(data.Pets, { u = data.NextUid, k = entry[1] })
-					data.NextUid += 1
-					n += 1
-				end
+		-- só as espécies que faltam (clicar de novo não repete)
+		local own, total, n = {}, 0, 0
+		for _, pet in ipairs(data.Pets) do
+			own[pet.k] = true
+		end
+		for key in pairs(Config.Pets) do
+			total += 1
+			if not own[key] then
+				table.insert(data.Pets, { u = data.NextUid, k = key })
+				data.NextUid += 1
+				n += 1
+			end
+			data.Index[key] = true
+		end
+		return true, ("🛠 +%d criaturas novas! Você tem as %d."):format(n, total)
+	elseif cmd == "bones" then
+		-- solta no cercado as criaturas cujo modelo com ossos já foi importado (as outras voltam para a mochila)
+		local PetModels = require(game:GetService("ReplicatedStorage").Shared.PetModels)
+		local keys = {}
+		for key, def in pairs(Config.Pets) do
+			if PetModels.HasBones(def) then
+				table.insert(keys, key)
 			end
 		end
-		return true, ("🛠 %d criaturas na mochila"):format(n)
+		if #keys == 0 then
+			return false, "🦴 Nenhum modelo com ossos em ReplicatedStorage > PetMeshes. Importe os arquivos _ossos.glb e arraste para lá."
+		end
+		table.sort(keys)
+		local levels = Config.Pen.levels
+		while GameService.PenPetCap(data) < #keys and (data.PenLevel or 1) < #levels do
+			data.PenLevel = (data.PenLevel or 1) + 1
+		end
+		local first = {}
+		for _, pet in ipairs(data.Pets) do
+			pet.p = nil
+			first[pet.k] = first[pet.k] or pet
+		end
+		local names = {}
+		for i = 1, math.min(#keys, GameService.PenPetCap(data)) do
+			local pet = first[keys[i]]
+			if not pet then
+				pet = { u = data.NextUid, k = keys[i] }
+				data.NextUid += 1
+				table.insert(data.Pets, pet)
+			end
+			pet.p = true
+			table.insert(names, Config.Pets[keys[i]].name)
+		end
+		S.Plot.TeleportHome(player)
+		return true, "🦴 No cercado: " .. table.concat(names, ", ")
 	elseif cmd == "tp" or cmd == "boss" then
 		local i = tonumber(arg)
 		if not i or not Config.Zones[i] or not character then

@@ -185,8 +185,17 @@ function ToolService.Sync(player, data)
 		end
 		return a.u > b.u
 	end)
-	for i = 1, math.min(#loose, PET_TOOL_MAX) do
-		want["P:" .. tostring(loose[i].u)] = { kind = "pet", pet = loose[i] }
+	-- o melhor de cada espécie sempre aparece; repetidos só até o limite
+	local seen, count = {}, 0
+	for pass = 1, 2 do
+		for _, pet in ipairs(loose) do
+			local tag = "P:" .. tostring(pet.u)
+			if (pass == 1 and not seen[pet.k]) or (pass == 2 and not want[tag] and count < PET_TOOL_MAX) then
+				seen[pet.k] = true
+				count += 1
+				want[tag] = { kind = "pet", pet = pet }
+			end
+		end
 	end
 	local have = {}
 	for _, c in ipairs(list) do

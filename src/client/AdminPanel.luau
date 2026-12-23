@@ -208,6 +208,7 @@ local function build()
 	local blue, green, red, purple = Color3.fromRGB(60, 120, 220), Color3.fromRGB(60, 170, 80), Color3.fromRGB(200, 70, 60), Color3.fromRGB(140, 80, 200)
 	button("👁 Ver todas as criaturas", purple, toggleGallery)
 	button("🐾 Ganhar todas as criaturas", green, action("pets"))
+	button("🦴 Testar criaturas com ossos", green, action("bones"))
 	button("💰 +$1T", green, action("money"))
 	button("⚡ Força/Velocidade máx", green, action("stats"))
 	for i, zone in ipairs(Config.Zones) do
