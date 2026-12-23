@@ -253,19 +253,33 @@ end
 local function shakeCamera(duration, strength)
 	local name = "JumpscareShake"
 	local start = os.clock()
+	local base, shaken
 	pcall(function()
 		RunService:UnbindFromRenderStep(name)
+		RunService:UnbindFromRenderStep(name .. "Undo")
 	end)
-	RunService:BindToRenderStep(name, Enum.RenderPriority.Camera.Value + 1, function()
+	-- desfaz a tremida antes da câmera padrão calcular o quadro (senão a mira termina desviada).
+	-- Prioridades -2/+2: por fora da tremida do AnimationController (-1/+1)
+	RunService:BindToRenderStep(name .. "Undo", Enum.RenderPriority.Camera.Value - 2, function()
+		local camera = workspace.CurrentCamera
+		if shaken and camera and camera.CFrame == shaken then
+			camera.CFrame = base
+		end
+		base, shaken = nil, nil
+	end)
+	RunService:BindToRenderStep(name, Enum.RenderPriority.Camera.Value + 2, function()
 		local camera = workspace.CurrentCamera
 		local k = 1 - (os.clock() - start) / duration
 		if k <= 0 or not camera then
 			RunService:UnbindFromRenderStep(name)
+			RunService:UnbindFromRenderStep(name .. "Undo")
 			return
 		end
 		local s = strength * k
-		camera.CFrame = camera.CFrame
+		base = camera.CFrame
+		camera.CFrame = base
 			* CFrame.Angles((math.random() - 0.5) * 0.04 * s, (math.random() - 0.5) * 0.04 * s, (math.random() - 0.5) * 0.06 * s)
+		shaken = camera.CFrame
 	end)
 end
 
@@ -720,6 +734,7 @@ local function run(fn, ...)
 		busy = false
 		pcall(function()
 			RunService:UnbindFromRenderStep("JumpscareShake")
+			RunService:UnbindFromRenderStep("JumpscareShakeUndo")
 		end)
 		local pg = player:FindFirstChild("PlayerGui")
 		for _, name in ipairs({ "BossJumpscare", "BossKO" }) do

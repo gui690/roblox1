@@ -549,6 +549,34 @@ local function prefixedParts(folder, key)
 	return prefixed[key]
 end
 
+-- peça <chave>__<Parte>: troca o nome pelo que o PetAnimator conhece (Leg/Arm/Wing/Tail/Body)
+-- e deixa o Glow em neon. Peças sem "__" ficam como estão.
+local function preparePart(c, spec)
+	local part = string.match(c.Name, "^.-__(.+)$")
+	if not part then
+		return
+	end
+	c.Name = "Body"
+	for _, n in ipairs(LIMB_NAMES) do
+		if string.sub(part, 1, #n) == n then
+			c.Name = n
+			break
+		end
+	end
+	if c.Name == "Glow" then
+		c.Material = NEON
+		c.Color = spec.a or WHITE
+		pcall(function()
+			c.TextureID = ""
+		end)
+		for _, sa in ipairs(c:GetChildren()) do
+			if sa:IsA("SurfaceAppearance") then
+				sa:Destroy()
+			end
+		end
+	end
+end
+
 local function customMesh(def, spec)
 	local folder = game:GetService("ReplicatedStorage"):FindFirstChild("PetMeshes")
 	if not folder or not def or not def.key then
@@ -560,10 +588,12 @@ local function customMesh(def, spec)
 	if src and (src:IsA("Model") or src:IsA("BasePart")) then
 		clone = src:Clone()
 		if clone:IsA("BasePart") then
+			preparePart(clone, spec)
 			table.insert(parts, clone)
 		else
 			for _, d in ipairs(clone:GetDescendants()) do
 				if d:IsA("BasePart") then
+					preparePart(d, spec)
 					table.insert(parts, d)
 				end
 			end
@@ -571,27 +601,7 @@ local function customMesh(def, spec)
 	else
 		for _, d in ipairs(prefixedParts(folder, meshKey) or {}) do
 			local c = d:Clone()
-			local part = string.match(d.Name, "__(.+)$") or ""
-			for _, n in ipairs(LIMB_NAMES) do
-				if string.sub(part, 1, #n) == n then
-					c.Name = n
-					break
-				end
-			end
-			if c.Name == "Glow" then
-				c.Material = NEON
-				c.Color = spec.a or WHITE
-				pcall(function()
-					c.TextureID = ""
-				end)
-				for _, sa in ipairs(c:GetChildren()) do
-					if sa:IsA("SurfaceAppearance") then
-						sa:Destroy()
-					end
-				end
-			elseif c.Name == string.match(c.Name, "^.-__.+$") then
-				c.Name = "Body"
-			end
+			preparePart(c, spec)
 			table.insert(parts, c)
 		end
 	end
@@ -889,7 +899,8 @@ function PetModels.Build(def, opts)
 	end
 	local scale = PetModels.ScaleOf(opts.size)
 	if scale ~= 1 then
-		model:ScaleTo(scale)
+		-- ScaleTo é absoluto: multiplica pela escala já aplicada em buildRaw (altura do pet)
+		model:ScaleTo(model:GetScale() * scale)
 		model:SetAttribute("SizeScale", scale)
 		if type(opts.size) == "string" then
 			model:SetAttribute("SizeMutation", opts.size)

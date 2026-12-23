@@ -201,8 +201,9 @@ function FruitService.Spawn(player, zoneIndex, position, sizeIndex)
 		end
 	end)
 
+	-- (se o boss já a derrubou uma vez, quem manda é o prazo novo do KnockOff)
 	task.delay(Config.FruitDespawn, function()
-		if fruit.Parent == fruitsFolder then
+		if fruit.Parent == fruitsFolder and not fruit:GetAttribute("DropId") then
 			fruit:Destroy()
 		end
 	end)

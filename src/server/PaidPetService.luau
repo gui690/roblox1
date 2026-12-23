@@ -59,8 +59,18 @@ function PaidPetService.Check(player)
 	for _, pp in ipairs(Config.PaidPets) do
 		local owns = type(data.PaidPets) == "table" and data.PaidPets[pp.key] == true
 		if not owns and (pp.passId or 0) ~= 0 then
-			local ok, res = pcall(MarketplaceService.UserOwnsGamePassAsync, MarketplaceService, player.UserId, pp.passId)
-			owns = ok and res == true
+			-- falha de rede: tenta de novo (senão quem pagou só recebe na próxima entrada)
+			for attempt = 1, 3 do
+				local ok, res = pcall(MarketplaceService.UserOwnsGamePassAsync, MarketplaceService, player.UserId, pp.passId)
+				if not player.Parent then
+					return -- saiu durante a consulta (os dados já foram salvos)
+				end
+				if ok then
+					owns = res == true
+					break
+				end
+				task.wait(2 * attempt)
+			end
 		end
 		if owns and ensurePet(data, pp.key) then
 			changed = true

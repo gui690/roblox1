@@ -1451,8 +1451,13 @@ local function fireScare(boss, player)
 	Remotes.Effect:FireClient(player, first and "BossScare" or "BossKO", boss.pos, boss.zoneIndex)
 end
 
-local function heldGone(held)
-	return not held.root.Parent or held.player.Parent == nil
+local function heldGone(boss, held)
+	if held.root.Parent and held.player.Parent then
+		return false
+	end
+	-- a vítima já saiu do aggro ao ser agarrada: sem isto o aviso de perseguição ficaria aceso
+	clearChased(boss, held.player)
+	return true
 end
 
 local function placeCocoon(held, spin)
@@ -1466,7 +1471,7 @@ end
 local BITES = { 0.45, 0.75, 1.05, 1.35 }
 local function updateEat(boss, dt)
 	local held = boss.held
-	if not held or heldGone(held) then
+	if not held or heldGone(boss, held) then
 		releaseVictim(boss)
 		return true
 	end
@@ -1721,7 +1726,7 @@ local function updateBoss(boss, dt, t)
 		raiseGoal = 1.6
 		leanGoal = 0.25
 		local held = boss.held
-		if not held or heldGone(held) then
+		if not held or heldGone(boss, held) then
 			releaseVictim(boss)
 			boss.webFired = nil
 			setState(boss, "chase")
@@ -1757,7 +1762,7 @@ local function updateBoss(boss, dt, t)
 		leanGoal = 0.2
 		boss.grab = math.min(1, (boss.grab or 0) + dt * 2)
 		local held = boss.held
-		if held and heldGone(held) then
+		if held and heldGone(boss, held) then
 			releaseVictim(boss)
 			held = nil
 		end

@@ -28,13 +28,14 @@ function Format.Short(n: number): string
 		n /= 1000
 		i += 1
 	end
+	-- a folga compensa o erro de ponto flutuante (2300 -> 2.3 * 100 = 229.99999 -> "2.29K")
 	local s
 	if n >= 100 then
 		s = tostring(math.floor(n))
 	elseif n >= 10 then
-		s = trim(string.format("%.1f", math.floor(n * 10) / 10))
+		s = trim(string.format("%.1f", math.floor(n * 10 + 1e-6) / 10))
 	else
-		s = trim(string.format("%.2f", math.floor(n * 100) / 100))
+		s = trim(string.format("%.2f", math.floor(n * 100 + 1e-6) / 100))
 	end
 	return prefix .. s .. SUFFIXES[i]
 end

@@ -1354,6 +1354,9 @@ function Actions.ClaimGift(player, data)
 end
 
 function Actions.Rebirth(player, data)
+	if player:GetAttribute("HeldBy") then
+		return false, "🕷️ Você está preso! Escape primeiro."
+	end
 	local cost = GameService.RebirthCost(data)
 	if data.Coins < cost then
 		return false, "Precisa de $" .. Format.Short(cost) .. " para renascer."
@@ -1405,6 +1408,9 @@ function Actions.Teleport(player, data, zoneIndex)
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if not character or not character.PrimaryPart or not humanoid or humanoid.Health <= 0 then
 		return false
+	end
+	if player:GetAttribute("HeldBy") then
+		return false, "🕷️ Você está preso! Escape primeiro."
 	end
 	if player:GetAttribute("Carrying") or S.Fruit.IsCarrying(player) then
 		return false, "🍎 Entregue a fruta primeiro!"
@@ -1680,8 +1686,16 @@ function Actions.ClaimDaily(player, data)
 end
 
 local function validArg(v)
+	if v == nil then
+		return true
+	end
 	local t = type(v)
-	return v == nil or t == "number" and v == v or (t == "string" and #v <= 40)
+	if t ~= "number" and (t ~= "string" or #v > 40) then
+		return false
+	end
+	-- NaN e infinito não valem nem escritos como texto ("nan" passa por tonumber)
+	local n = tonumber(v)
+	return n == nil or (n == n and math.abs(n) ~= math.huge)
 end
 
 -- Executa uma ação (como se viesse da interface): avisa o resultado e sincroniza.

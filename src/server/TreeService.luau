@@ -342,14 +342,18 @@ local function buildTree(zoneIndex, position, rng)
 	local reach = 5 * s
 	local dir = Vector3.new(math.cos(fa), 0, math.sin(fa))
 	local branchMid = base * CFrame.new(dir * (trunkW / 2 + reach / 2 - 0.5 * s) + Vector3.new(0, branchY, 0))
-	block(model, "Branch", Vector3.new(1 * s, 1 * s, reach), CFrame.lookAt(branchMid.Position, branchMid.Position + dir), zone.trunk, Enum.Material.Wood)
-	local hang = base * CFrame.new(dir * (trunkW / 2 + reach - 1 * s) + Vector3.new(0, branchY - 0.5 * s, 0))
-	model:SetAttribute("FruitHang", hang.Position.Y - base.Position.Y)
-	model:SetAttribute("FruitHangX", (hang.Position - base.Position).X)
-	model:SetAttribute("FruitHangZ", (hang.Position - base.Position).Z)
+	block(model, "Branch", Vector3.new(1 * s, 1 * s, reach), CFrame.lookAt(branchMid.Position, branchMid.Position + base:VectorToWorldSpace(dir)), zone.trunk, Enum.Material.Wood)
+	-- posição da fruta no espaço LOCAL da árvore (rollTreeFruit multiplica pelo pivô, que já tem o giro)
+	local hang = dir * (trunkW / 2 + reach - 1 * s) + Vector3.new(0, branchY - 0.5 * s, 0)
+	model:SetAttribute("FruitHang", hang.Y)
+	model:SetAttribute("FruitHangX", hang.X)
+	model:SetAttribute("FruitHangZ", hang.Z)
 
 	model.PrimaryPart = trunk
 	model.WorldPivot = base
+	-- com PrimaryPart, o PivotTo usa o pivô DELA (WorldPivot é ignorado): sem isto o centro do
+	-- tronco iria para o chão ao cair/renascer
+	trunk.PivotOffset = trunk.CFrame:ToObjectSpace(base)
 	homePivot[model] = base
 
 	-- modelo importado (ReplicatedStorage.TreeMeshes) no lugar do feito por código:
@@ -448,18 +452,13 @@ local function updateBar(tree)
 	gui.Back.Label.Text = Format.Short(math.ceil(hp))
 end
 
-local originalTransparency = setmetatable({}, { __mode = "k" })
-
-local function setTreeTransparency(tree, alpha)
-	for _, d in ipairs(tree:GetDescendants()) do
-		if d:IsA("BasePart") then
-			if originalTransparency[d] == nil then
-				originalTransparency[d] = d.Transparency
-			end
-			d.Transparency = originalTransparency[d] + (1 - originalTransparency[d]) * alpha
-			-- só volta a colidir quando a árvore renasce por completo
-			d.CanCollide = alpha <= 0 and d.Name ~= "DecoFruit"
-		end
+-- original = { [peça] = { transparência, colide } } de antes da queda (guardado em fell);
+-- peças fora da tabela (a fruta nova) ficam como estão
+local function setTreeTransparency(original, alpha)
+	for d, o in pairs(original) do
+		d.Transparency = o[1] + (1 - o[1]) * alpha
+		-- só volta a colidir quando a árvore renasce por completo (e só o que já colidia)
+		d.CanCollide = alpha <= 0 and o[2]
 	end
 end
 
@@ -568,8 +567,10 @@ local function fell(tree, player)
 	local trunk = tree.PrimaryPart
 	trunk.HPGui.Enabled = false
 	-- a árvore caindo não colide (não empurra jogadores nem prende a fruta na copa)
+	local original = {}
 	for _, d in ipairs(tree:GetDescendants()) do
 		if d:IsA("BasePart") then
+			original[d] = { d.Transparency, d.CanCollide }
 			d.CanCollide = false
 		end
 	end
@@ -637,7 +638,7 @@ local function fell(tree, player)
 	end)
 	for i = 1, 12 do
 		local a = i / 12
-		setTreeTransparency(tree, a)
+		setTreeTransparency(original, a)
 		if scaled then
 			pcall(function()
 				tree:ScaleTo(1 - 0.45 * a)
@@ -665,7 +666,7 @@ local function fell(tree, player)
 	tree:PivotTo(pivot)
 	rollTreeFruit(tree) -- nova fruta (pode vir de outro tamanho)
 	tree:SetAttribute("HP", tree:GetAttribute("MaxHP"))
-	setTreeTransparency(tree, 0)
+	setTreeTransparency(original, 0)
 	trunk.HPGui.Enabled = true
 	updateBar(tree)
 	tree.Parent = treesFolder

@@ -1202,7 +1202,7 @@ local function buildPlot(index, position)
 			end
 		end)
 		N.feedZone.Touched:Connect(function(hit)
-			local player = Players:GetPlayerFromCharacter(hit.Parent)
+			local player = hit.Parent and Players:GetPlayerFromCharacter(hit.Parent)
 			if player and plot.owner == player and S.Fruit.IsCarrying(player) then
 				local data = S.Data.Get(player)
 				if not data or i > (data.NestsUnlocked or 1) then
@@ -1612,7 +1612,7 @@ end
 
 local function buildGroundEgg(plot, slot, entry)
 	local x, z = tonumber(entry.x), tonumber(entry.z)
-	if not x or not z then
+	if not x or not z or x ~= x or z ~= z then -- (NaN: math.clamp não corrige)
 		x, z = defaultSpot(plot, slot)
 	end
 	-- ovos salvos no cercado antigo (mais largo) voltam para dentro do novo
@@ -1705,9 +1705,12 @@ end
 
 -- balanço: devagar enquanto choca, forte quando está pronto
 local function wobble(g, ready)
-	if g.hatching then
+	-- cada Sync passa por aqui: só começa um balanço novo quando o anterior acabou
+	local now = os.clock()
+	if g.hatching or now < (g.nextWobble or 0) then
 		return
 	end
+	g.nextWobble = now + 0.9
 	g.phase += 1
 	local amp = ready and 14 or 6
 	local dir = (g.phase % 2 == 0) and 1 or -1
@@ -1722,7 +1725,7 @@ refreshGroundEggs = function(plot, data)
 	if plot.owner and data and type(data.Incubators) == "table" and plot.penFloor then
 		for key, entry in pairs(data.Incubators) do
 			local slot = tonumber(key)
-			if slot and type(entry) == "table" then
+			if slot and slot == slot and type(entry) == "table" then -- (NaN não pode ser índice)
 				seen[slot] = true
 				local g = plot.groundEggs[slot]
 				if g and g.id ~= entry.id and not g.hatching then
@@ -2104,10 +2107,14 @@ end
 function PlotService.PenSpotAt(player, worldX, worldZ)
 	local plot = playerPlot[player]
 	local f = plot and plot.penFloor
-	if not f or not tonumber(worldX) or not tonumber(worldZ) then
+	worldX, worldZ = tonumber(worldX), tonumber(worldZ)
+	if not f or not worldX or not worldZ then
 		return nil
 	end
 	local o = plot.penOrigin:PointToObjectSpace(Vector3.new(worldX, plot.penOrigin.Position.Y, worldZ))
+	if o.X ~= o.X or o.Z ~= o.Z then
+		return nil -- "nan"/"inf" vindos do cliente passariam pelas comparações abaixo
+	end
 	local hx = f.Size.X / 2
 	local len = plot.penLength or 30
 	if math.abs(o.X) > hx + 1 or o.Z < 0 or o.Z > len + 1 then
@@ -2156,6 +2163,11 @@ function PlotService.Refresh(player)
 	end
 end
 
+-- põe o ovo do ninho de volta no lugar (em pé, apoiado no pedestal)
+local function restNestEgg(egg)
+	egg.CFrame = CFrame.new(egg.Position.X, egg:GetAttribute("BaseY") + egg.Size.Y / 2, egg.Position.Z)
+end
+
 -- treme o ovo e solta partículas
 local function shakeAndBurst(player, plot, egg, burst, amount)
 	local base = egg.CFrame
@@ -2163,10 +2175,10 @@ local function shakeAndBurst(player, plot, egg, burst, amount)
 		egg.CFrame = base * CFrame.Angles(0, 0, math.rad((i % 2 == 0 and 1 or -1) * 10))
 		task.wait(0.06)
 	end
+	restNestEgg(egg) -- (o tamanho pode ter mudado num Sync durante a animação)
 	if playerPlot[player] ~= plot then
-		return -- o jogador saiu durante a animação; Release já arrumou tudo
+		return -- o jogador saiu durante a animação; Release já arrumou o resto
 	end
-	egg.CFrame = base
 	burst:Emit(amount)
 	PlotService.Refresh(player)
 end
@@ -2224,13 +2236,15 @@ function PlotService.PlayCollect(player, i)
 	up.Completed:Wait()
 	local visible = plot.eggVisual and 1 or 0
 	if playerPlot[player] ~= plot0 then
-		egg.Transparency = visible
+		-- saiu no meio do pulo: o ovo desce, e continua escondido se o ninho foi trancado
+		restNestEgg(egg)
+		egg.Transparency = plot.locked and 1 or visible
 		return
 	end
 	if not plot.eggVisual then
 		egg.Size = EGG_MIN
 	end
-	egg.CFrame = CFrame.new(egg.Position.X, egg:GetAttribute("BaseY") + egg.Size.Y / 2, egg.Position.Z)
+	restNestEgg(egg)
 	TweenService:Create(egg, TweenInfo.new(0.3), { Transparency = visible }):Play()
 	PlotService.Refresh(player)
 end

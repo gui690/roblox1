@@ -81,6 +81,10 @@ local stumps = {}
 local lastScan = -math.huge
 local function myStumps()
 	local now = os.clock()
+	-- cada jogador tem um tronco só: enquanto o achado valer, não varre os terrenos de novo
+	if stumps[1] and stumps[1]:IsDescendantOf(workspace) and isMyStump(stumps[1]) then
+		return stumps
+	end
 	if now - lastScan < STUMP_SCAN_INTERVAL then
 		return stumps
 	end
@@ -176,6 +180,11 @@ local function hookTool(tool)
 				end
 			end
 			loopRunning = false
+			-- morreu/trocou de machado com o botão apertado: o Deactivated não chega, e "holding"
+			-- preso em true deixava o BALANÇO AUTOMÁTICO parado
+			if tool.Parent ~= player.Character then
+				holding = false
+			end
 		end)
 	end)
 	tool.Deactivated:Connect(function()

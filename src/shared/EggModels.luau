@@ -193,6 +193,12 @@ local function creatureEgg(petKey, height)
 			pcall(function()
 				(p :: any).TextureID = ""
 			end)
+			-- a SurfaceAppearance do importador cobriria a cor e o neon
+			for _, sa in ipairs(p:GetChildren()) do
+				if sa:IsA("SurfaceAppearance") then
+					sa:Destroy()
+				end
+			end
 		end
 		p.Parent = model
 	end

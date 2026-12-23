@@ -160,6 +160,12 @@ local function build()
 	panel.CanvasSize = UDim2.new()
 	panel.Visible = false
 	panel.Parent = gui
+	-- telas baixas (celular): a janela não passa da borda de baixo (os últimos botões sumiam)
+	local function fit()
+		panel.Size = UDim2.fromOffset(230, math.clamp(gui.AbsoluteSize.Y / 2 + 60 - 8, 120, 330))
+	end
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
+	fit()
 	Instance.new("UICorner").Parent = panel
 	local layout = Instance.new("UIListLayout")
 	layout.Padding = UDim.new(0, 5)

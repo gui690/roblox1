@@ -26,6 +26,21 @@ local BeastClient = {}
 
 local UP = Vector3.new(0, 1, 0)
 local rigs: { [Model]: any } = {}
+-- As peças e os ossos do Visual podem chegar aos poucos na replicação (quem entra no meio do jogo):
+-- só monta depois de 0,5 s sem novidade e remonta se chegar mais alguma coisa.
+local arrivals: { [Model]: any } = {} -- [model] = { visual, at, dirty, conn }
+
+local function watchArrivals(model: Model, visual: Instance): any
+	local a: any = { visual = visual, at = os.clock(), dirty = true }
+	a.conn = visual.DescendantAdded:Connect(function(d)
+		if d:IsA("BasePart") or d:IsA("Bone") then
+			a.at = os.clock()
+			a.dirty = true
+		end
+	end)
+	arrivals[model] = a
+	return a
+end
 
 local function approach(cur: number, goal: number, rate: number, dt: number): number
 	local d = goal - cur
@@ -194,6 +209,24 @@ local function build(model: Model)
 		end
 	end
 	return st
+end
+
+-- volta peças e ossos para o repouso do servidor e tira o que foi criado aqui (antes de remontar)
+local function undo(st)
+	for _, b in ipairs(st.bones) do
+		b.bone.Transform = CFrame.identity
+	end
+	for i, part in ipairs(st.parts) do
+		part.CFrame = st.rest * st.rels[i]
+	end
+	for _, g in ipairs(st.glow) do
+		g.part.CFrame = st.rest * g.rest
+	end
+	for _, inst in pairs({ st.flapSound or false, st.slither or false, st.fire or false }) do
+		if inst then
+			inst:Destroy()
+		end
+	end
 end
 
 ----------------------------------------------------------------------
@@ -531,16 +564,23 @@ local function step(dt: number)
 		end
 		local st = rigs[model]
 		local visual = model:FindFirstChild("Visual")
-		if st == false then
-			if not visual then
-				rigs[model] = nil
-			end
-			continue
-		end
 		if st and st.visual ~= visual then
+			undo(st)
 			st = nil
+			rigs[model] = nil
 		end
-		if not st and visual then
+		local a = arrivals[model]
+		if visual and (not a or a.visual ~= visual) then
+			if a then
+				a.conn:Disconnect()
+			end
+			a = watchArrivals(model, visual)
+		end
+		if visual and a.dirty and os.clock() - a.at >= 0.5 then
+			if st then
+				undo(st)
+			end
+			a.dirty = false
 			st = build(model) or false
 			rigs[model] = st
 		end
@@ -581,6 +621,12 @@ local function step(dt: number)
 				st.fire:Destroy()
 			end
 			rigs[model] = nil
+		end
+	end
+	for model, a in pairs(arrivals) do
+		if not model.Parent then
+			a.conn:Disconnect()
+			arrivals[model] = nil
 		end
 	end
 end

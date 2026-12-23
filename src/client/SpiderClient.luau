@@ -22,6 +22,21 @@ local UP = Vector3.new(0, 1, 0)
 local SpiderClient = {}
 
 local rigs = {} -- [model] = estado
+-- As peças do Visual podem chegar aos poucos na replicação (quem entra no meio do jogo): só monta
+-- depois de 0,5 s sem peça nova e remonta se chegar mais alguma.
+local arrivals = {} -- [model] = { visual, at, dirty, conn }
+
+local function watchArrivals(model, visual)
+	local a = { visual = visual, at = os.clock(), dirty = true }
+	a.conn = visual.DescendantAdded:Connect(function(d)
+		if d:IsA("BasePart") then
+			a.at = os.clock()
+			a.dirty = true
+		end
+	end)
+	arrivals[model] = a
+	return a
+end
 local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Include
 local groundReady = false
@@ -80,7 +95,7 @@ local function build(model)
 	if not visual or typeof(rest) ~= "CFrame" or not s or typeof(root) ~= "CFrame" then
 		return nil
 	end
-	local st = { model = model, visual = visual, s = s, parts = {}, kinds = {}, cfs = {}, legs = {}, root = root, bob = 0, t = 0 }
+	local st = { model = model, visual = visual, s = s, rest = rest, rests = {}, parts = {}, kinds = {}, cfs = {}, legs = {}, root = root, bob = 0, t = 0 }
 	for name, L in pairs(RIG.legs) do
 		local hip, knee, foot = L[1] * s, L[2] * s, L[3] * s
 		st.legs[name] = {
@@ -114,6 +129,7 @@ local function build(model)
 			end
 			table.insert(st.parts, d)
 			table.insert(st.kinds, kind)
+			table.insert(st.rests, rel)
 			if not st.stepSounds and kind.fang == nil and kind.leg == nil then
 				local id, custom = Config.SpiderSound("passo", nil)
 				if custom then
@@ -140,6 +156,16 @@ local function build(model)
 	st.prev = root.Position
 	st.vel = Vector3.zero
 	return st
+end
+
+-- volta as peças para o repouso do servidor e tira os sons criados aqui (antes de remontar)
+local function undo(st)
+	for i, part in ipairs(st.parts) do
+		part.CFrame = st.rest * st.rests[i]
+	end
+	for _, snd in ipairs(st.stepSounds or {}) do
+		snd:Destroy()
+	end
 end
 
 local function update(st, dt)
@@ -293,19 +319,28 @@ local function step(dt)
 	for _, model in ipairs(folder:GetChildren()) do
 		if model:IsA("Model") and model:GetAttribute("Style") == "aranha" then
 			local st = rigs[model]
-			if st == false then
-				continue
-			end
 			local visual = model:FindFirstChild("Visual")
 			if st and st.visual ~= visual then
 				st = nil
+				rigs[model] = nil
 			end
-			if not st and visual then
+			local a = arrivals[model]
+			if visual and (not a or a.visual ~= visual) then
+				if a then
+					a.conn:Disconnect()
+				end
+				a = watchArrivals(model, visual)
+			end
+			if visual and a.dirty and os.clock() - a.at >= 0.5 then
 				if not groundReady then
 					refreshGround()
 				end
+				if st then
+					undo(st)
+				end
 				st = build(model)
 				rigs[model] = st
+				a.dirty = st == nil
 			end
 			if st then
 				local root = model:GetAttribute("Root")
@@ -323,6 +358,12 @@ local function step(dt)
 	for model in pairs(rigs) do
 		if not model.Parent then
 			rigs[model] = nil
+		end
+	end
+	for model, a in pairs(arrivals) do
+		if not model.Parent then
+			a.conn:Disconnect()
+			arrivals[model] = nil
 		end
 	end
 end

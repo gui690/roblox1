@@ -11,7 +11,7 @@ local Config = require(Shared.Config)
 local ToolService = {}
 local S
 
-local PET_TOOL_MAX = 40 -- no máximo esse número de pets na mochila (os melhores primeiro)
+local PET_TOOL_MAX = Config.MaxPets -- todos os pets cabem na mochila (os melhores primeiro)
 
 local function modules()
 	local okE, EggModels = pcall(require, Shared:FindFirstChild("EggModels"))
@@ -211,8 +211,13 @@ function ToolService.Sync(player, data)
 			end
 		end
 	end
-	if not player.Character or not player.Character:FindFirstChildOfClass("Tool") then
+	-- ao renascer a Tool antiga some sem disparar Unequipped e o machado já está na mão:
+	-- confere o que está na mão de verdade
+	local held = ToolService.Equipped(player)
+	if not held or not held:GetAttribute("EggId") then
 		player:SetAttribute("HoldingEgg", nil)
+	end
+	if not held or not held:GetAttribute("PetUid") then
 		player:SetAttribute("HoldingPet", nil)
 	end
 end

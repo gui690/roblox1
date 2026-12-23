@@ -1,8 +1,8 @@
 --!nocheck
 -- Aviso (só no cliente) embaixo da faixa de cada portal do corredor:
---   🔒 Bloqueado          -> Força do jogador abaixo de Config.ZoneStrength[i]
---   ✔ Liberado            -> Força suficiente
--- Não existem mais paredes bloqueando: as zonas liberam pela Força do machado.
+--   🔒 Bloqueado          -> Força abaixo de Config.ZoneStrength[i] ou Velocidade abaixo de Config.ZoneSpeed[i]
+--   ✔ Liberado            -> Força e Velocidade suficientes (igual ao servidor)
+-- Não existem mais paredes bloqueando: as zonas liberam pela Força e pela Velocidade.
 -- Os modelos ficam em workspace.ZoneLocks com o nome "Lock<i>" (bloqueada) ou
 -- "Open<i>" (liberada).
 local Players = game:GetService("Players")
@@ -36,6 +36,10 @@ end
 
 local function strength()
 	return tonumber(player:GetAttribute("Strength")) or 0
+end
+
+local function speed()
+	return tonumber(player:GetAttribute("Speed")) or 0
 end
 
 local function deco(parent, name, size, cf, color, material)
@@ -131,7 +135,7 @@ local function refresh()
 		folder.Name = "ZoneLocks"
 		folder.Parent = workspace
 	end
-	local have = strength()
+	local have, haveSpeed = strength(), speed()
 	for index in ipairs(Config.Zones) do
 		local sign = signs[index]
 		if not sign then
@@ -139,7 +143,8 @@ local function refresh()
 			signs[index] = sign
 		end
 		local need = required(index)
-		local locked = have < need
+		local needSpeed = tonumber(Config.ZoneSpeed and Config.ZoneSpeed[index]) or 0
+		local locked = have < need or haveSpeed < needSpeed
 		local color = locked and LOCKED_BG or OPEN_BG
 		sign.model.Name = (locked and "Lock" or "Open") .. index
 		sign.strip.Color = color
@@ -149,7 +154,11 @@ local function refresh()
 			sign.frames[i].BackgroundColor3 = color
 			if locked then
 				label.Text = "🔒 Bloqueado"
-				sign.subs[i].Text = ("💪 %s / %s"):format(Format.Short(math.floor(have)), Format.Short(need))
+				if have < need then
+					sign.subs[i].Text = ("💪 %s / %s"):format(Format.Short(math.floor(have)), Format.Short(need))
+				else
+					sign.subs[i].Text = ("⚡ %s / %s"):format(Format.Short(math.floor(haveSpeed)), Format.Short(needSpeed))
+				end
 				sign.subs[i].Visible = true
 				label.Size = UDim2.fromScale(0.92, 0.58)
 			else
@@ -166,6 +175,7 @@ function ZoneWalls.Update(_zones)
 	if not connected then
 		connected = true
 		player:GetAttributeChangedSignal("Strength"):Connect(refresh)
+		player:GetAttributeChangedSignal("Speed"):Connect(refresh)
 	end
 	refresh()
 end

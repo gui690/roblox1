@@ -1716,7 +1716,11 @@ local function dailyRewardText(r)
 		table.insert(parts, "$" .. Format.Short(r.coins))
 	end
 	local eggTier = r.eggTier or r.tier
-	if eggTier ~= nil or r.egg ~= nil then
+	if type(r.eggLevel) == "number" then
+		-- formato atual do servidor (Config.Daily): ovo pelo nível
+		icon = "🥚"
+		table.insert(parts, "Ovo Lv " .. r.eggLevel)
+	elseif eggTier ~= nil or r.egg ~= nil then
 		icon = "🥚"
 		local name = (type(eggTier) == "number" and tierName(eggTier)) or (type(eggTier) == "string" and eggTier) or "Raro"
 		table.insert(parts, "Ovo " .. name)
@@ -1906,6 +1910,65 @@ end
 ----------------------------------------------------------------------
 -- Abrir / fechar
 ----------------------------------------------------------------------
+-- Resumo do que a janela mostra. O servidor manda um snapshot a cada 1,5 s durante o treino;
+-- com o resumo igual a janela não é refeita (recriava todos os ViewportFrames e perdia
+-- cliques em andamento). nil = sempre refaz.
+local function panelSignature(name)
+	if not data then
+		return nil
+	end
+	local out = {}
+	local function add(...)
+		for i = 1, select("#", ...) do
+			table.insert(out, tostring((select(i, ...))))
+		end
+	end
+	local function addSet(set)
+		local keys = {}
+		for k, v in pairs(type(set) == "table" and set or {}) do
+			table.insert(keys, tostring(k) .. "=" .. tostring(v))
+		end
+		table.sort(keys)
+		add(table.concat(keys, ","))
+	end
+	if name == "Index" then
+		addSet(data.Index)
+	elseif name == "Pets" then
+		add(penCap())
+		addSet(inPenSet())
+		for _, p in ipairs(data.Pets or {}) do
+			add(p.u, p.k, p.p, p.golden, p.m, p.s, p.cps)
+		end
+	elseif name == "Eggs" then
+		add(penSlots())
+		for slot, inc in pairs(data.Incubators or {}) do
+			add(inc.slot or slot, inc.id, inc.egg, inc.level, inc.duration)
+		end
+		add("|")
+		for _, e in ipairs(eggInv()) do
+			add(e.id, e.egg, e.level)
+		end
+	elseif name == "Daily" then
+		local d = data.Daily
+		if type(d) ~= "table" then
+			return nil
+		end
+		add(d.day, d.canClaim, d.claimedDay)
+	elseif name == "Shop" and shopTab ~= "Zones" then
+		add(shopTab, data.Axe, data.Mult, data.Egg, type(data.NestEgg) == "table" and data.NestEgg.egg)
+		addSet(data.Eggs)
+		addSet(data.Zones)
+		addSet(data.PaidPets)
+		for _, t in pairs(TRACKS) do
+			local st = trackState(t)
+			add(st.level, st.cost, st.need, st.need and st.progress, st.maxed)
+		end
+	else
+		return nil
+	end
+	return table.concat(out, ";")
+end
+
 function UI.Open(name)
 	if currentPanel == name then
 		UI.Close()
@@ -1924,6 +1987,7 @@ function UI.Open(name)
 	scale.Scale = 0.7
 	TweenService:Create(scale, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Scale = 1 }):Play()
 	panel.build()
+	panel.lastSig = panelSignature(name)
 end
 
 function UI.Close()
@@ -2007,7 +2071,7 @@ end
 
 local lastHome = 0
 local function goHome()
-	if player:GetAttribute("ChasedBy") then
+	if player:GetAttribute("ChasedBy") or player:GetAttribute("HeldBy") then
 		UI.Toast("Você está sendo perseguido! Fuja correndo!", Color3.fromRGB(255, 120, 120))
 		return
 	end
@@ -2471,7 +2535,7 @@ local function createHud()
 		if st and st.nestNextCost == nil then
 			return
 		end
-		action("UpgradeNest")
+		action("UpgradeNest", focusNest) -- o ninho que o painel está mostrando
 	end)
 	refs.nestRow = nestRow
 	refs.nestUpButton = nestUp
@@ -2540,6 +2604,13 @@ function UI.PlayHatch(petKey, isNew, eggIndex, mutationInfo)
 		Parent = gui,
 	})
 	TweenService:Create(overlay, TweenInfo.new(0.3), { BackgroundTransparency = 0.35 }):Play()
+	-- segurança: se um modelo falhar no meio, a tela escura não fica para sempre
+	task.delay(8, function()
+		if overlay.Parent then
+			overlay:Destroy()
+			hatching = false
+		end
+	end)
 	local holder = new("Frame", {
 		Size = UDim2.fromOffset(320, 320),
 		Position = UDim2.fromScale(0.5, 0.45),
@@ -2827,7 +2898,7 @@ local function refreshEggPanel()
 			refs.nestUpLevel.Text = ("Nível %d > %d"):format(nl, nl + 1)
 			refs.nestUpRate.Text = ("%s > %s XP/s"):format(Format.Short(st.xpPerSec), Format.Short(st.nextXpPerSec or st.xpPerSec))
 			refs.nestUpButton.Label.Text = "$" .. Format.Short(st.nestNextCost)
-			Widgets.setButtonColor(refs.nestUpButton, ((data and tonumber(data.Coins)) or 0) >= st.nestNextCost and GREEN or GRAY)
+			Widgets.setButtonColor(refs.nestUpButton, getCoins() >= st.nestNextCost and GREEN or GRAY)
 		end
 	end
 
@@ -2996,6 +3067,31 @@ local function plotEgg(plot)
 	end
 	eggCache.plot, eggCache.egg = plot, found
 	return found
+end
+
+-- Peças "Egg" dos ninhos do terreno (com NestIndex). São fixas: a busca pelo terreno inteiro
+-- só é refeita ao trocar de terreno, se alguma sumir, ou a cada 5 s.
+local nestParts = { plot = nil, list = {}, at = 0 }
+local function plotNestEggs(plot)
+	local valid = nestParts.plot == plot and os.clock() - nestParts.at < 5
+	if valid then
+		for _, d in ipairs(nestParts.list) do
+			if not d:IsDescendantOf(plot) then
+				valid = false
+				break
+			end
+		end
+	end
+	if not valid then
+		local list = {}
+		for _, d in ipairs(plot:GetDescendants()) do
+			if d.Name == "Egg" and d:IsA("BasePart") and d:GetAttribute("NestIndex") then
+				table.insert(list, d)
+			end
+		end
+		nestParts.plot, nestParts.list, nestParts.at = plot, list, os.clock()
+	end
+	return nestParts.list
 end
 
 -- Perto da esteira: dentro do retângulo da esteira (Belt) com uma folga.
@@ -3167,7 +3263,14 @@ function UI.Update(newData)
 	refreshPenCard()
 	refreshBanner()
 	if currentPanel and panels[currentPanel] then
-		panels[currentPanel].build()
+		local panel = panels[currentPanel]
+		local sig = panelSignature(currentPanel)
+		if sig == nil or sig ~= panel.lastSig then
+			panel.build()
+			panel.lastSig = sig
+		elseif currentPanel == "Shop" then
+			refreshShopPrices()
+		end
 	end
 end
 
@@ -3200,7 +3303,8 @@ function UI.Init()
 		for _, card in ipairs({ refs.trainCard, refs.penCard }) do
 			if isTouch then
 				card.AnchorPoint = Vector2.new(0.5, 1)
-				card.Position = UDim2.new(0.5, 0, 1, -(eggOffset + 62))
+				-- acima do botão "BALANÇO AUTOMÁTICO" (vai até 166px reais da borda; não escala)
+				card.Position = UDim2.new(0.5, 0, 1, -math.max(eggOffset + 62, 174 / uiScale.Scale))
 			else
 				card.AnchorPoint = Vector2.new(1, 1)
 				card.Position = UDim2.new(1, -16, 1, -16)
@@ -3319,8 +3423,8 @@ function UI.Init()
 				-- ninho liberado mais perto (o painel do ovo mostra esse ninho)
 				local bestD, bestI = math.huge, nil
 				if plot then
-					for _, d in ipairs(plot:GetDescendants()) do
-						local idx = d.Name == "Egg" and d:IsA("BasePart") and d:GetAttribute("NestIndex")
+					for _, d in ipairs(plotNestEggs(plot)) do
+						local idx = d:GetAttribute("NestIndex")
 						if idx and idx <= ((data and data.NestsUnlocked) or 1) then
 							local off = d.Position - root.Position
 							local dist = Vector3.new(off.X, 0, off.Z).Magnitude

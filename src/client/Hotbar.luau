@@ -72,7 +72,8 @@ local function buildIcon(tool, vp)
 end
 
 local function shortName(tool)
-	return (tool.Name:gsub("^[^%w%a]+%s*", ""))
+	-- tira só o emoji seguido de espaço (sem comer a letra acentuada: "🐾 Água-viva")
+	return (tool.Name:gsub("^[^%w%s]+%s+", ""))
 end
 
 local function makeSlot(tool)
@@ -244,6 +245,20 @@ function Hotbar.Init()
 	bar.Visible = false
 	bar.Parent = gui
 	Instance.new("UICorner").Parent = bar
+	-- telas estreitas (celular): encolhe a barra cheia para não cobrir o botão de pular nem o dinheiro
+	local barScale = Instance.new("UIScale")
+	barScale.Parent = bar
+	local function fit()
+		local cam = workspace.CurrentCamera
+		if cam then
+			local full = (MAX_SLOTS + 1) * (SLOT + 6) + 10
+			barScale.Scale = math.clamp((cam.ViewportSize.X - 260) / full, 0.55, 1)
+		end
+	end
+	fit()
+	if workspace.CurrentCamera then
+		workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
+	end
 	list = bar
 	local layout = Instance.new("UIListLayout")
 	layout.FillDirection = Enum.FillDirection.Horizontal

@@ -290,7 +290,10 @@ local function reconcile(data, template)
 	if type(data.Incubators) == "table" then
 		for slot, e in pairs(data.Incubators) do
 			local n = tonumber(slot)
-			if n and eggEntry(e) and not ids[e.id] then
+			if n and n >= 1 and n < 1000 and eggEntry(e) and not ids[e.id] then
+				if e.x ~= e.x or e.z ~= e.z then
+					e.x, e.z = nil, nil
+				end
 				ids[e.id] = true
 				cleanEgg(e)
 				e.startedAt = tonumber(e.startedAt) or os.time()
@@ -403,6 +406,11 @@ end
 
 function DataService.Get(player)
 	return profiles[player]
+end
+
+-- false = os dados não vieram do DataStore (não salvar nem mandar para o placar)
+function DataService.CanSave(player)
+	return canSave[player] == true
 end
 
 function DataService.Save(player)

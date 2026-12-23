@@ -49,7 +49,7 @@ end
 
 -- o jogador está treinando (chamado a cada golpe no tronco / passo na esteira)
 function BoostService.Touch(player, kind, position)
-	if KINDS[kind] then
+	if KINDS[kind] and player.Parent then -- (quem já saiu não pode recriar o estado)
 		st(player).active = { kind = kind, pos = position, t = os.clock() }
 	end
 end
@@ -122,8 +122,20 @@ function BoostService.Init(_services)
 	end)
 	local function checkPass(player)
 		if (B.passId or 0) ~= 0 then
-			local ok, owns = pcall(MarketplaceService.UserOwnsGamePassAsync, MarketplaceService, player.UserId, B.passId)
-			st(player).pass = ok and owns or false
+			-- falha de rede: tenta de novo (senão quem pagou fica sem o passe a sessão toda)
+			for attempt = 1, 3 do
+				local ok, owns = pcall(MarketplaceService.UserOwnsGamePassAsync, MarketplaceService, player.UserId, B.passId)
+				if not player.Parent then
+					return -- saiu durante a consulta
+				end
+				if ok then
+					if owns then -- (nunca volta para false: pode ter comprado durante a consulta)
+						st(player).pass = true
+					end
+					return
+				end
+				task.wait(2 * attempt)
+			end
 		end
 	end
 	Players.PlayerAdded:Connect(checkPass)
@@ -131,7 +143,7 @@ function BoostService.Init(_services)
 		task.spawn(checkPass, player)
 	end
 	MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passId, bought)
-		if bought and passId == B.passId then
+		if bought and passId == B.passId and player.Parent then
 			st(player).pass = true
 		end
 	end)

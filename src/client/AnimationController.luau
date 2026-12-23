@@ -285,6 +285,17 @@ end
 ----------------------------------------------------------------------
 -- Câmera: tremida + "soco" de FOV
 ----------------------------------------------------------------------
+-- O script de câmera padrão calcula o próximo quadro a partir do CFrame atual: a tremida precisa ser
+-- desfeita antes dele, senão a mira vai desviando um pouco a cada golpe.
+local shakeBase, shakeResult
+local function undoShake()
+	local camera = Workspace.CurrentCamera
+	if shakeResult and camera and camera.CFrame == shakeResult then
+		camera.CFrame = shakeBase
+	end
+	shakeBase, shakeResult = nil, nil
+end
+
 local function onRender(dt)
 	local camera = Workspace.CurrentCamera
 	if not camera then
@@ -305,7 +316,9 @@ local function onRender(dt)
 		local rx = math.noise(now * 25, 1.3) * 0.022 * s
 		local ry = math.noise(now * 25, 7.1) * 0.022 * s
 		local rz = math.noise(now * 25, 13.7) * 0.03 * s
-		camera.CFrame = camera.CFrame * CFrame.Angles(rx, ry, rz)
+		shakeBase = camera.CFrame
+		camera.CFrame = shakeBase * CFrame.Angles(rx, ry, rz)
+		shakeResult = camera.CFrame
 		trauma = math.max(0, trauma - dt * 3.2)
 	end
 	fovPunch *= math.exp(-dt * 14)
@@ -360,6 +373,7 @@ end
 function AnimationController.Init()
 	RunService.Stepped:Connect(onStepped)
 	RunService:BindToRenderStep("MachadoCameraPunch", Enum.RenderPriority.Camera.Value + 1, onRender)
+	RunService:BindToRenderStep("MachadoCameraUndo", Enum.RenderPriority.Camera.Value - 1, undoShake)
 	local function onChar(character)
 		local old = rigs[character]
 		if old then

@@ -49,8 +49,11 @@ local function nameOf(userId)
 		return nameCache[userId]
 	end
 	local ok, name = pcall(Players.GetNameFromUserIdAsync, Players, userId)
-	nameCache[userId] = ok and name or ("Jogador " .. userId)
-	return nameCache[userId]
+	if not ok or not name then
+		return "Jogador " .. userId -- falha passageira: não guarda, tenta na próxima atualização
+	end
+	nameCache[userId] = name
+	return name
 end
 
 local function noApi(err)
@@ -151,7 +154,8 @@ end
 ----------------------------------------------------------------------
 local function pushPlayer(player)
 	local data = S.Data.Get(player)
-	if not data then
+	-- progresso que não veio do DataStore (falha ao carregar) apagaria o recorde de verdade
+	if not data or not S.Data.CanSave(player) then
 		return
 	end
 	lastPush[player] = os.clock()

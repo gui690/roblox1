@@ -671,6 +671,12 @@ local function decorMesh(parent, prefix, height, cf)
 				pcall(function()
 					c.TextureID = ""
 				end)
+				-- a SurfaceAppearance do importador cobriria a cor e o neon
+				for _, sa in ipairs(c:GetChildren()) do
+					if sa:IsA("SurfaceAppearance") then
+						sa:Destroy()
+					end
+				end
 			end
 			c.Parent = model
 			local p, sz = c.CFrame, c.Size

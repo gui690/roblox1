@@ -5,6 +5,8 @@
 local CollectionService = game:GetService("CollectionService")
 local RunService = game:GetService("RunService")
 
+local Widgets = require(script.Parent:WaitForChild("Widgets"))
+
 local PetAnimator = {}
 
 local LEGS = { Leg = true, Foot = true, Thigh = true, Paw = true, Hand = true, Arm = true, Flipper = true }
@@ -135,6 +137,8 @@ local function step(dt)
 			end
 			states[model] = s
 			st = s
+			-- mutação arco-íris: quem ligava era o PetFollow, que está desativado no Main
+			Widgets.trackRainbow(model)
 		end
 		local from, to = model:GetAttribute("WFrom"), model:GetAttribute("WTo")
 		local t0, dur = model:GetAttribute("WT0"), model:GetAttribute("WDur")
@@ -154,7 +158,16 @@ local function step(dt)
 			st.rest = pos
 		end
 		if (pos - camPos).Magnitude > MAX_DIST then
-			continue
+			-- longe não anima, mas o servidor já pôs o Root no destino: leva as pernas/asas junto
+			-- (elas estão ancoradas aqui, sem solda), uma vez por passeio
+			local goal = typeof(to) == "Vector3" and to or pos
+			if st.placed == goal then
+				continue
+			end
+			st.placed = goal
+			pos, w = goal, 0
+		else
+			st.placed = nil
 		end
 		st.phase += dt * (3 + 11 * w)
 		local h = st.h

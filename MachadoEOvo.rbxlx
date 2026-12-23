@@ -144678,6 +144678,12 @@ local function creatureEgg(petKey, height)
 			pcall(function()
 				(p :: any).TextureID = ""
 			end)
+			-- a SurfaceAppearance do importador cobriria a cor e o neon
+			for _, sa in ipairs(p:GetChildren()) do
+				if sa:IsA("SurfaceAppearance") then
+					sa:Destroy()
+				end
+			end
 		end
 		p.Parent = model
 	end
@@ -144831,13 +144837,14 @@ function Format.Short(n: number): string
 		n /= 1000
 		i += 1
 	end
+	-- a folga compensa o erro de ponto flutuante (2300 -> 2.3 * 100 = 229.99999 -> "2.29K")
 	local s
 	if n >= 100 then
 		s = tostring(math.floor(n))
 	elseif n >= 10 then
-		s = trim(string.format("%.1f", math.floor(n * 10) / 10))
+		s = trim(string.format("%.1f", math.floor(n * 10 + 1e-6) / 10))
 	else
-		s = trim(string.format("%.2f", math.floor(n * 100) / 100))
+		s = trim(string.format("%.2f", math.floor(n * 100 + 1e-6) / 100))
 	end
 	return prefix .. s .. SUFFIXES[i]
 end
@@ -145578,6 +145585,34 @@ local function prefixedParts(folder, key)
 	return prefixed[key]
 end
 
+-- peça <chave>__<Parte>: troca o nome pelo que o PetAnimator conhece (Leg/Arm/Wing/Tail/Body)
+-- e deixa o Glow em neon. Peças sem "__" ficam como estão.
+local function preparePart(c, spec)
+	local part = string.match(c.Name, "^.-__(.+)$")
+	if not part then
+		return
+	end
+	c.Name = "Body"
+	for _, n in ipairs(LIMB_NAMES) do
+		if string.sub(part, 1, #n) == n then
+			c.Name = n
+			break
+		end
+	end
+	if c.Name == "Glow" then
+		c.Material = NEON
+		c.Color = spec.a or WHITE
+		pcall(function()
+			c.TextureID = ""
+		end)
+		for _, sa in ipairs(c:GetChildren()) do
+			if sa:IsA("SurfaceAppearance") then
+				sa:Destroy()
+			end
+		end
+	end
+end
+
 local function customMesh(def, spec)
 	local folder = game:GetService("ReplicatedStorage"):FindFirstChild("PetMeshes")
 	if not folder or not def or not def.key then
@@ -145589,10 +145624,12 @@ local function customMesh(def, spec)
 	if src and (src:IsA("Model") or src:IsA("BasePart")) then
 		clone = src:Clone()
 		if clone:IsA("BasePart") then
+			preparePart(clone, spec)
 			table.insert(parts, clone)
 		else
 			for _, d in ipairs(clone:GetDescendants()) do
 				if d:IsA("BasePart") then
+					preparePart(d, spec)
 					table.insert(parts, d)
 				end
 			end
@@ -145600,27 +145637,7 @@ local function customMesh(def, spec)
 	else
 		for _, d in ipairs(prefixedParts(folder, meshKey) or {}) do
 			local c = d:Clone()
-			local part = string.match(d.Name, "__(.+)$") or ""
-			for _, n in ipairs(LIMB_NAMES) do
-				if string.sub(part, 1, #n) == n then
-					c.Name = n
-					break
-				end
-			end
-			if c.Name == "Glow" then
-				c.Material = NEON
-				c.Color = spec.a or WHITE
-				pcall(function()
-					c.TextureID = ""
-				end)
-				for _, sa in ipairs(c:GetChildren()) do
-					if sa:IsA("SurfaceAppearance") then
-						sa:Destroy()
-					end
-				end
-			elseif c.Name == string.match(c.Name, "^.-__.+$") then
-				c.Name = "Body"
-			end
+			preparePart(c, spec)
 			table.insert(parts, c)
 		end
 	end
@@ -145918,7 +145935,8 @@ function PetModels.Build(def, opts)
 	end
 	local scale = PetModels.ScaleOf(opts.size)
 	if scale ~= 1 then
-		model:ScaleTo(scale)
+		-- ScaleTo é absoluto: multiplica pela escala já aplicada em buildRaw (altura do pet)
+		model:ScaleTo(model:GetScale() * scale)
 		model:SetAttribute("SizeScale", scale)
 		if type(opts.size) == "string" then
 			model:SetAttribute("SizeMutation", opts.size)
@@ -146077,7 +146095,7 @@ end
 
 -- o jogador está treinando (chamado a cada golpe no tronco / passo na esteira)
 function BoostService.Touch(player, kind, position)
-	if KINDS[kind] then
+	if KINDS[kind] and player.Parent then -- (quem já saiu não pode recriar o estado)
 		st(player).active = { kind = kind, pos = position, t = os.clock() }
 	end
 end
@@ -146150,8 +146168,20 @@ function BoostService.Init(_services)
 	end)
 	local function checkPass(player)
 		if (B.passId or 0) ~= 0 then
-			local ok, owns = pcall(MarketplaceService.UserOwnsGamePassAsync, MarketplaceService, player.UserId, B.passId)
-			st(player).pass = ok and owns or false
+			-- falha de rede: tenta de novo (senão quem pagou fica sem o passe a sessão toda)
+			for attempt = 1, 3 do
+				local ok, owns = pcall(MarketplaceService.UserOwnsGamePassAsync, MarketplaceService, player.UserId, B.passId)
+				if not player.Parent then
+					return -- saiu durante a consulta
+				end
+				if ok then
+					if owns then -- (nunca volta para false: pode ter comprado durante a consulta)
+						st(player).pass = true
+					end
+					return
+				end
+				task.wait(2 * attempt)
+			end
 		end
 	end
 	Players.PlayerAdded:Connect(checkPass)
@@ -146159,7 +146189,7 @@ function BoostService.Init(_services)
 		task.spawn(checkPass, player)
 	end
 	MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passId, bought)
-		if bought and passId == B.passId then
+		if bought and passId == B.passId and player.Parent then
 			st(player).pass = true
 		end
 	end)
@@ -147655,8 +147685,13 @@ local function fireScare(boss, player)
 	Remotes.Effect:FireClient(player, first and "BossScare" or "BossKO", boss.pos, boss.zoneIndex)
 end
 
-local function heldGone(held)
-	return not held.root.Parent or held.player.Parent == nil
+local function heldGone(boss, held)
+	if held.root.Parent and held.player.Parent then
+		return false
+	end
+	-- a vítima já saiu do aggro ao ser agarrada: sem isto o aviso de perseguição ficaria aceso
+	clearChased(boss, held.player)
+	return true
 end
 
 local function placeCocoon(held, spin)
@@ -147670,7 +147705,7 @@ end
 local BITES = { 0.45, 0.75, 1.05, 1.35 }
 local function updateEat(boss, dt)
 	local held = boss.held
-	if not held or heldGone(held) then
+	if not held or heldGone(boss, held) then
 		releaseVictim(boss)
 		return true
 	end
@@ -147925,7 +147960,7 @@ local function updateBoss(boss, dt, t)
 		raiseGoal = 1.6
 		leanGoal = 0.25
 		local held = boss.held
-		if not held or heldGone(held) then
+		if not held or heldGone(boss, held) then
 			releaseVictim(boss)
 			boss.webFired = nil
 			setState(boss, "chase")
@@ -147961,7 +147996,7 @@ local function updateBoss(boss, dt, t)
 		leanGoal = 0.2
 		boss.grab = math.min(1, (boss.grab or 0) + dt * 2)
 		local held = boss.held
-		if held and heldGone(held) then
+		if held and heldGone(boss, held) then
 			releaseVictim(boss)
 			held = nil
 		end
@@ -148392,6 +148427,11 @@ local function reconcile(data, template)
 			data[field] = 0
 		end
 	end
+	nonNegative("Coins")
+	nonNegative("Rebirths")
+	nonNegative("LastGift")
+	nonNegative("TotalChopped")
+	nonNegative("TotalHatched")
 	nonNegative("TrainProgress")
 	nonNegative("Speed")
 	nonNegative("TreadProgress")
@@ -148525,7 +148565,10 @@ local function reconcile(data, template)
 	if type(data.Incubators) == "table" then
 		for slot, e in pairs(data.Incubators) do
 			local n = tonumber(slot)
-			if n and eggEntry(e) and not ids[e.id] then
+			if n and n >= 1 and n < 1000 and eggEntry(e) and not ids[e.id] then
+				if e.x ~= e.x or e.z ~= e.z then
+					e.x, e.z = nil, nil
+				end
 				ids[e.id] = true
 				cleanEgg(e)
 				e.startedAt = tonumber(e.startedAt) or os.time()
@@ -148598,9 +148641,17 @@ local function key(player)
 	return "p_" .. player.UserId
 end
 
+local releasing = {} -- [UserId] = nº de salvamentos de saída em andamento
+
 function DataService.Load(player)
 	local data
 	local ok = false
+	-- saiu e voltou para o mesmo servidor: espera o salvamento da saída terminar,
+	-- senão carregaria o progresso antigo
+	local t0 = os.clock()
+	while releasing[player.UserId] and os.clock() - t0 < 15 do
+		task.wait(0.1)
+	end
 	if storeOk and store then
 		for attempt = 1, 3 do
 			local success, result = pcall(function()
@@ -148632,6 +148683,11 @@ function DataService.Get(player)
 	return profiles[player]
 end
 
+-- false = os dados não vieram do DataStore (não salvar nem mandar para o placar)
+function DataService.CanSave(player)
+	return canSave[player] == true
+end
+
 function DataService.Save(player)
 	local data = profiles[player]
 	if not data then
@@ -148653,9 +148709,23 @@ function DataService.Save(player)
 end
 
 function DataService.Release(player)
-	DataService.Save(player)
+	if not profiles[player] then
+		return
+	end
+	local id = player.UserId
+	releasing[id] = (releasing[id] or 0) + 1
+	-- último salvamento da sessão: tenta de novo se o DataStore falhar
+	for attempt = 1, 3 do
+		if DataService.Save(player) or not canSave[player] then
+			break
+		end
+		if attempt < 3 then
+			task.wait(attempt)
+		end
+	end
 	profiles[player] = nil
 	canSave[player] = nil
+	releasing[id] = releasing[id] > 1 and releasing[id] - 1 or nil
 end
 
 function DataService.All()
@@ -148872,8 +148942,9 @@ function FruitService.Spawn(player, zoneIndex, position, sizeIndex)
 		end
 	end)
 
+	-- (se o boss já a derrubou uma vez, quem manda é o prazo novo do KnockOff)
 	task.delay(Config.FruitDespawn, function()
-		if fruit.Parent == fruitsFolder then
+		if fruit.Parent == fruitsFolder and not fruit:GetAttribute("DropId") then
 			fruit:Destroy()
 		end
 	end)
@@ -149749,7 +149820,7 @@ function GameService.Feed(player, nestIndex)
 	if not data then
 		return
 	end
-	nestIndex = tonumber(nestIndex) or nearestNest(player, data)
+	nestIndex = math.floor(tonumber(nestIndex) or nearestNest(player, data))
 	local nest = GameService.NestEggAt(data, nestIndex)
 	if not nest then
 		GameService.Notify(player, "🔒 Esse ninho está trancado! Compre para usar.", YELLOW)
@@ -149864,25 +149935,6 @@ local function givePet(player, data, key, eggIndex, level)
 	data.TotalHatched += 1
 	-- o pet novo vai para a mochila; o jogador leva e solta no cercado
 	Remotes.Hatched:FireClient(player, key, isNew, eggIndex, level, m, sz)
-	-- aviso para o servidor inteiro: criatura Lendária+ ou mutação rara
-	do
-		local def = Config.Pets[key]
-		local rank = def and def.rarityIndex or 1
-		local cm = m and Config.ColorMutationByKey[m]
-		local smut = sz and Config.SizeMutationByKey[sz]
-		local rare = rank >= 5 or (cm and cm.key ~= "dourado") or (smut and (smut.mult or 1) >= 5)
-		if def and rare then
-			local tag = ""
-			if smut then
-				tag ..= smut.name .. " "
-			end
-			if cm then
-				tag ..= cm.name .. " "
-			end
-			local color = (Config.Rarities[def.rarity] and Config.Rarities[def.rarity].color) or Color3.new(1, 1, 1)
-			Remotes.Notify:FireAllClients(("🎉 %s chocou %s%s (%s)!"):format(player.DisplayName, tag, def.name, def.rarity), color)
-		end
-	end
 	local def = Config.Pets[key]
 	local pet = { k = key, m = m, s = sz }
 	local colorMut = Config.ColorMutationByKey[m]
@@ -150014,7 +150066,7 @@ end
 
 -- Recolhe o ovo do ninho: ele vai para a mão do jogador, que leva até uma chocadeira
 function Actions.CollectEgg(player, data, nestIndex)
-	nestIndex = tonumber(nestIndex) or nearestNest(player, data)
+	nestIndex = math.floor(tonumber(nestIndex) or nearestNest(player, data))
 	local nest = GameService.NestEggAt(data, nestIndex)
 	if not nest then
 		return false, "🔒 Esse ninho está trancado!"
@@ -150371,6 +150423,9 @@ function Actions.ClaimGift(player, data)
 end
 
 function Actions.Rebirth(player, data)
+	if player:GetAttribute("HeldBy") then
+		return false, "🕷️ Você está preso! Escape primeiro."
+	end
 	local cost = GameService.RebirthCost(data)
 	if data.Coins < cost then
 		return false, "Precisa de $" .. Format.Short(cost) .. " para renascer."
@@ -150422,6 +150477,9 @@ function Actions.Teleport(player, data, zoneIndex)
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if not character or not character.PrimaryPart or not humanoid or humanoid.Health <= 0 then
 		return false
+	end
+	if player:GetAttribute("HeldBy") then
+		return false, "🕷️ Você está preso! Escape primeiro."
 	end
 	if player:GetAttribute("Carrying") or S.Fruit.IsCarrying(player) then
 		return false, "🍎 Entregue a fruta primeiro!"
@@ -150697,8 +150755,16 @@ function Actions.ClaimDaily(player, data)
 end
 
 local function validArg(v)
+	if v == nil then
+		return true
+	end
 	local t = type(v)
-	return v == nil or t == "number" and v == v or (t == "string" and #v <= 40)
+	if t ~= "number" and (t ~= "string" or #v > 40) then
+		return false
+	end
+	-- NaN e infinito não valem nem escritos como texto ("nan" passa por tonumber)
+	local n = tonumber(v)
+	return n == nil or (n == n and math.abs(n) ~= math.huge)
 end
 
 -- Executa uma ação (como se viesse da interface): avisa o resultado e sincroniza.
@@ -150767,7 +150833,21 @@ end
 function GameService.Init(services)
 	S = services
 
+	-- cada ação refaz o snapshot inteiro: limita a 15 por segundo (rajada de 30) por jogador
+	local budget = setmetatable({}, { __mode = "k" }) -- [Player] = { fichas, os.clock() }
 	Remotes.Action.OnServerInvoke = function(player, action, arg, arg2, arg3)
+		local b = budget[player]
+		local now = os.clock()
+		if not b then
+			b = { 30, now }
+			budget[player] = b
+		end
+		b[1] = math.min(30, b[1] + (now - b[2]) * 15)
+		b[2] = now
+		if b[1] < 1 then
+			return false
+		end
+		b[1] -= 1
 		local handler = Actions[action]
 		local data = S.Data.Get(player)
 		if type(action) ~= "string" or not handler or not data then
@@ -150897,8 +150977,11 @@ local function nameOf(userId)
 		return nameCache[userId]
 	end
 	local ok, name = pcall(Players.GetNameFromUserIdAsync, Players, userId)
-	nameCache[userId] = ok and name or ("Jogador " .. userId)
-	return nameCache[userId]
+	if not ok or not name then
+		return "Jogador " .. userId -- falha passageira: não guarda, tenta na próxima atualização
+	end
+	nameCache[userId] = name
+	return name
 end
 
 local function noApi(err)
@@ -150999,7 +151082,8 @@ end
 ----------------------------------------------------------------------
 local function pushPlayer(player)
 	local data = S.Data.Get(player)
-	if not data then
+	-- progresso que não veio do DataStore (falha ao carregar) apagaria o recorde de verdade
+	if not data or not S.Data.CanSave(player) then
 		return
 	end
 	lastPush[player] = os.clock()
@@ -151992,6 +152076,12 @@ local function decorMesh(parent, prefix, height, cf)
 				pcall(function()
 					c.TextureID = ""
 				end)
+				-- a SurfaceAppearance do importador cobriria a cor e o neon
+				for _, sa in ipairs(c:GetChildren()) do
+					if sa:IsA("SurfaceAppearance") then
+						sa:Destroy()
+					end
+				end
 			end
 			c.Parent = model
 			local p, sz = c.CFrame, c.Size
@@ -153008,8 +153098,18 @@ function PaidPetService.Check(player)
 	for _, pp in ipairs(Config.PaidPets) do
 		local owns = type(data.PaidPets) == "table" and data.PaidPets[pp.key] == true
 		if not owns and (pp.passId or 0) ~= 0 then
-			local ok, res = pcall(MarketplaceService.UserOwnsGamePassAsync, MarketplaceService, player.UserId, pp.passId)
-			owns = ok and res == true
+			-- falha de rede: tenta de novo (senão quem pagou só recebe na próxima entrada)
+			for attempt = 1, 3 do
+				local ok, res = pcall(MarketplaceService.UserOwnsGamePassAsync, MarketplaceService, player.UserId, pp.passId)
+				if not player.Parent then
+					return -- saiu durante a consulta (os dados já foram salvos)
+				end
+				if ok then
+					owns = res == true
+					break
+				end
+				task.wait(2 * attempt)
+			end
 		end
 		if owns and ensurePet(data, pp.key) then
 			changed = true
@@ -154266,7 +154366,7 @@ local function buildPlot(index, position)
 			end
 		end)
 		N.feedZone.Touched:Connect(function(hit)
-			local player = Players:GetPlayerFromCharacter(hit.Parent)
+			local player = hit.Parent and Players:GetPlayerFromCharacter(hit.Parent)
 			if player and plot.owner == player and S.Fruit.IsCarrying(player) then
 				local data = S.Data.Get(player)
 				if not data or i > (data.NestsUnlocked or 1) then
@@ -154676,7 +154776,7 @@ end
 
 local function buildGroundEgg(plot, slot, entry)
 	local x, z = tonumber(entry.x), tonumber(entry.z)
-	if not x or not z then
+	if not x or not z or x ~= x or z ~= z then -- (NaN: math.clamp não corrige)
 		x, z = defaultSpot(plot, slot)
 	end
 	-- ovos salvos no cercado antigo (mais largo) voltam para dentro do novo
@@ -154769,9 +154869,12 @@ end
 
 -- balanço: devagar enquanto choca, forte quando está pronto
 local function wobble(g, ready)
-	if g.hatching then
+	-- cada Sync passa por aqui: só começa um balanço novo quando o anterior acabou
+	local now = os.clock()
+	if g.hatching or now < (g.nextWobble or 0) then
 		return
 	end
+	g.nextWobble = now + 0.9
 	g.phase += 1
 	local amp = ready and 14 or 6
 	local dir = (g.phase % 2 == 0) and 1 or -1
@@ -154786,7 +154889,7 @@ refreshGroundEggs = function(plot, data)
 	if plot.owner and data and type(data.Incubators) == "table" and plot.penFloor then
 		for key, entry in pairs(data.Incubators) do
 			local slot = tonumber(key)
-			if slot and type(entry) == "table" then
+			if slot and slot == slot and type(entry) == "table" then -- (NaN não pode ser índice)
 				seen[slot] = true
 				local g = plot.groundEggs[slot]
 				if g and g.id ~= entry.id and not g.hatching then
@@ -155168,10 +155271,14 @@ end
 function PlotService.PenSpotAt(player, worldX, worldZ)
 	local plot = playerPlot[player]
 	local f = plot and plot.penFloor
-	if not f or not tonumber(worldX) or not tonumber(worldZ) then
+	worldX, worldZ = tonumber(worldX), tonumber(worldZ)
+	if not f or not worldX or not worldZ then
 		return nil
 	end
 	local o = plot.penOrigin:PointToObjectSpace(Vector3.new(worldX, plot.penOrigin.Position.Y, worldZ))
+	if o.X ~= o.X or o.Z ~= o.Z then
+		return nil -- "nan"/"inf" vindos do cliente passariam pelas comparações abaixo
+	end
 	local hx = f.Size.X / 2
 	local len = plot.penLength or 30
 	if math.abs(o.X) > hx + 1 or o.Z < 0 or o.Z > len + 1 then
@@ -155220,6 +155327,11 @@ function PlotService.Refresh(player)
 	end
 end
 
+-- põe o ovo do ninho de volta no lugar (em pé, apoiado no pedestal)
+local function restNestEgg(egg)
+	egg.CFrame = CFrame.new(egg.Position.X, egg:GetAttribute("BaseY") + egg.Size.Y / 2, egg.Position.Z)
+end
+
 -- treme o ovo e solta partículas
 local function shakeAndBurst(player, plot, egg, burst, amount)
 	local base = egg.CFrame
@@ -155227,10 +155339,10 @@ local function shakeAndBurst(player, plot, egg, burst, amount)
 		egg.CFrame = base * CFrame.Angles(0, 0, math.rad((i % 2 == 0 and 1 or -1) * 10))
 		task.wait(0.06)
 	end
+	restNestEgg(egg) -- (o tamanho pode ter mudado num Sync durante a animação)
 	if playerPlot[player] ~= plot then
-		return -- o jogador saiu durante a animação; Release já arrumou tudo
+		return -- o jogador saiu durante a animação; Release já arrumou o resto
 	end
-	egg.CFrame = base
 	burst:Emit(amount)
 	PlotService.Refresh(player)
 end
@@ -155288,13 +155400,15 @@ function PlotService.PlayCollect(player, i)
 	up.Completed:Wait()
 	local visible = plot.eggVisual and 1 or 0
 	if playerPlot[player] ~= plot0 then
-		egg.Transparency = visible
+		-- saiu no meio do pulo: o ovo desce, e continua escondido se o ninho foi trancado
+		restNestEgg(egg)
+		egg.Transparency = plot.locked and 1 or visible
 		return
 	end
 	if not plot.eggVisual then
 		egg.Size = EGG_MIN
 	end
-	egg.CFrame = CFrame.new(egg.Position.X, egg:GetAttribute("BaseY") + egg.Size.Y / 2, egg.Position.Z)
+	restNestEgg(egg)
 	TweenService:Create(egg, TweenInfo.new(0.3), { Transparency = visible }):Play()
 	PlotService.Refresh(player)
 end
@@ -155377,7 +155491,7 @@ local Config = require(Shared.Config)
 local ToolService = {}
 local S
 
-local PET_TOOL_MAX = 40 -- no máximo esse número de pets na mochila (os melhores primeiro)
+local PET_TOOL_MAX = Config.MaxPets -- todos os pets cabem na mochila (os melhores primeiro)
 
 local function modules()
 	local okE, EggModels = pcall(require, Shared:FindFirstChild("EggModels"))
@@ -155577,8 +155691,13 @@ function ToolService.Sync(player, data)
 			end
 		end
 	end
-	if not player.Character or not player.Character:FindFirstChildOfClass("Tool") then
+	-- ao renascer a Tool antiga some sem disparar Unequipped e o machado já está na mão:
+	-- confere o que está na mão de verdade
+	local held = ToolService.Equipped(player)
+	if not held or not held:GetAttribute("EggId") then
 		player:SetAttribute("HoldingEgg", nil)
+	end
+	if not held or not held:GetAttribute("PetUid") then
 		player:SetAttribute("HoldingPet", nil)
 	end
 end
@@ -156233,14 +156352,18 @@ local function buildTree(zoneIndex, position, rng)
 	local reach = 5 * s
 	local dir = Vector3.new(math.cos(fa), 0, math.sin(fa))
 	local branchMid = base * CFrame.new(dir * (trunkW / 2 + reach / 2 - 0.5 * s) + Vector3.new(0, branchY, 0))
-	block(model, "Branch", Vector3.new(1 * s, 1 * s, reach), CFrame.lookAt(branchMid.Position, branchMid.Position + dir), zone.trunk, Enum.Material.Wood)
-	local hang = base * CFrame.new(dir * (trunkW / 2 + reach - 1 * s) + Vector3.new(0, branchY - 0.5 * s, 0))
-	model:SetAttribute("FruitHang", hang.Position.Y - base.Position.Y)
-	model:SetAttribute("FruitHangX", (hang.Position - base.Position).X)
-	model:SetAttribute("FruitHangZ", (hang.Position - base.Position).Z)
+	block(model, "Branch", Vector3.new(1 * s, 1 * s, reach), CFrame.lookAt(branchMid.Position, branchMid.Position + base:VectorToWorldSpace(dir)), zone.trunk, Enum.Material.Wood)
+	-- posição da fruta no espaço LOCAL da árvore (rollTreeFruit multiplica pelo pivô, que já tem o giro)
+	local hang = dir * (trunkW / 2 + reach - 1 * s) + Vector3.new(0, branchY - 0.5 * s, 0)
+	model:SetAttribute("FruitHang", hang.Y)
+	model:SetAttribute("FruitHangX", hang.X)
+	model:SetAttribute("FruitHangZ", hang.Z)
 
 	model.PrimaryPart = trunk
 	model.WorldPivot = base
+	-- com PrimaryPart, o PivotTo usa o pivô DELA (WorldPivot é ignorado): sem isto o centro do
+	-- tronco iria para o chão ao cair/renascer
+	trunk.PivotOffset = trunk.CFrame:ToObjectSpace(base)
 	homePivot[model] = base
 
 	-- modelo importado (ReplicatedStorage.TreeMeshes) no lugar do feito por código:
@@ -156339,18 +156462,13 @@ local function updateBar(tree)
 	gui.Back.Label.Text = Format.Short(math.ceil(hp))
 end
 
-local originalTransparency = setmetatable({}, { __mode = "k" })
-
-local function setTreeTransparency(tree, alpha)
-	for _, d in ipairs(tree:GetDescendants()) do
-		if d:IsA("BasePart") then
-			if originalTransparency[d] == nil then
-				originalTransparency[d] = d.Transparency
-			end
-			d.Transparency = originalTransparency[d] + (1 - originalTransparency[d]) * alpha
-			-- só volta a colidir quando a árvore renasce por completo
-			d.CanCollide = alpha <= 0 and d.Name ~= "DecoFruit"
-		end
+-- original = { [peça] = { transparência, colide } } de antes da queda (guardado em fell);
+-- peças fora da tabela (a fruta nova) ficam como estão
+local function setTreeTransparency(original, alpha)
+	for d, o in pairs(original) do
+		d.Transparency = o[1] + (1 - o[1]) * alpha
+		-- só volta a colidir quando a árvore renasce por completo (e só o que já colidia)
+		d.CanCollide = alpha <= 0 and o[2]
 	end
 end
 
@@ -156459,8 +156577,10 @@ local function fell(tree, player)
 	local trunk = tree.PrimaryPart
 	trunk.HPGui.Enabled = false
 	-- a árvore caindo não colide (não empurra jogadores nem prende a fruta na copa)
+	local original = {}
 	for _, d in ipairs(tree:GetDescendants()) do
 		if d:IsA("BasePart") then
+			original[d] = { d.Transparency, d.CanCollide }
 			d.CanCollide = false
 		end
 	end
@@ -156528,7 +156648,7 @@ local function fell(tree, player)
 	end)
 	for i = 1, 12 do
 		local a = i / 12
-		setTreeTransparency(tree, a)
+		setTreeTransparency(original, a)
 		if scaled then
 			pcall(function()
 				tree:ScaleTo(1 - 0.45 * a)
@@ -156556,7 +156676,7 @@ local function fell(tree, player)
 	tree:PivotTo(pivot)
 	rollTreeFruit(tree) -- nova fruta (pode vir de outro tamanho)
 	tree:SetAttribute("HP", tree:GetAttribute("MaxHP"))
-	setTreeTransparency(tree, 0)
+	setTreeTransparency(original, 0)
 	trunk.HPGui.Enabled = true
 	updateBar(tree)
 	tree.Parent = treesFolder
@@ -156856,6 +156976,12 @@ local function build()
 	panel.CanvasSize = UDim2.new()
 	panel.Visible = false
 	panel.Parent = gui
+	-- telas baixas (celular): a janela não passa da borda de baixo (os últimos botões sumiam)
+	local function fit()
+		panel.Size = UDim2.fromOffset(230, math.clamp(gui.AbsoluteSize.Y / 2 + 60 - 8, 120, 330))
+	end
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
+	fit()
 	Instance.new("UICorner").Parent = panel
 	local layout = Instance.new("UIListLayout")
 	layout.Padding = UDim.new(0, 5)
@@ -157219,6 +157345,17 @@ end
 ----------------------------------------------------------------------
 -- Câmera: tremida + "soco" de FOV
 ----------------------------------------------------------------------
+-- O script de câmera padrão calcula o próximo quadro a partir do CFrame atual: a tremida precisa ser
+-- desfeita antes dele, senão a mira vai desviando um pouco a cada golpe.
+local shakeBase, shakeResult
+local function undoShake()
+	local camera = Workspace.CurrentCamera
+	if shakeResult and camera and camera.CFrame == shakeResult then
+		camera.CFrame = shakeBase
+	end
+	shakeBase, shakeResult = nil, nil
+end
+
 local function onRender(dt)
 	local camera = Workspace.CurrentCamera
 	if not camera then
@@ -157239,7 +157376,9 @@ local function onRender(dt)
 		local rx = math.noise(now * 25, 1.3) * 0.022 * s
 		local ry = math.noise(now * 25, 7.1) * 0.022 * s
 		local rz = math.noise(now * 25, 13.7) * 0.03 * s
-		camera.CFrame = camera.CFrame * CFrame.Angles(rx, ry, rz)
+		shakeBase = camera.CFrame
+		camera.CFrame = shakeBase * CFrame.Angles(rx, ry, rz)
+		shakeResult = camera.CFrame
 		trauma = math.max(0, trauma - dt * 3.2)
 	end
 	fovPunch *= math.exp(-dt * 14)
@@ -157294,6 +157433,7 @@ end
 function AnimationController.Init()
 	RunService.Stepped:Connect(onStepped)
 	RunService:BindToRenderStep("MachadoCameraPunch", Enum.RenderPriority.Camera.Value + 1, onRender)
+	RunService:BindToRenderStep("MachadoCameraUndo", Enum.RenderPriority.Camera.Value - 1, undoShake)
 	local function onChar(character)
 		local old = rigs[character]
 		if old then
@@ -157532,6 +157672,10 @@ local stumps = {}
 local lastScan = -math.huge
 local function myStumps()
 	local now = os.clock()
+	-- cada jogador tem um tronco só: enquanto o achado valer, não varre os terrenos de novo
+	if stumps[1] and stumps[1]:IsDescendantOf(workspace) and isMyStump(stumps[1]) then
+		return stumps
+	end
 	if now - lastScan < STUMP_SCAN_INTERVAL then
 		return stumps
 	end
@@ -157627,6 +157771,11 @@ local function hookTool(tool)
 				end
 			end
 			loopRunning = false
+			-- morreu/trocou de machado com o botão apertado: o Deactivated não chega, e "holding"
+			-- preso em true deixava o BALANÇO AUTOMÁTICO parado
+			if tool.Parent ~= player.Character then
+				holding = false
+			end
 		end)
 	end)
 	tool.Deactivated:Connect(function()
@@ -157767,6 +157916,21 @@ local BeastClient = {}
 
 local UP = Vector3.new(0, 1, 0)
 local rigs: { [Model]: any } = {}
+-- As peças e os ossos do Visual podem chegar aos poucos na replicação (quem entra no meio do jogo):
+-- só monta depois de 0,5 s sem novidade e remonta se chegar mais alguma coisa.
+local arrivals: { [Model]: any } = {} -- [model] = { visual, at, dirty, conn }
+
+local function watchArrivals(model: Model, visual: Instance): any
+	local a: any = { visual = visual, at = os.clock(), dirty = true }
+	a.conn = visual.DescendantAdded:Connect(function(d)
+		if d:IsA("BasePart") or d:IsA("Bone") then
+			a.at = os.clock()
+			a.dirty = true
+		end
+	end)
+	arrivals[model] = a
+	return a
+end
 
 local function approach(cur: number, goal: number, rate: number, dt: number): number
 	local d = goal - cur
@@ -157935,6 +158099,24 @@ local function build(model: Model)
 		end
 	end
 	return st
+end
+
+-- volta peças e ossos para o repouso do servidor e tira o que foi criado aqui (antes de remontar)
+local function undo(st)
+	for _, b in ipairs(st.bones) do
+		b.bone.Transform = CFrame.identity
+	end
+	for i, part in ipairs(st.parts) do
+		part.CFrame = st.rest * st.rels[i]
+	end
+	for _, g in ipairs(st.glow) do
+		g.part.CFrame = st.rest * g.rest
+	end
+	for _, inst in pairs({ st.flapSound or false, st.slither or false, st.fire or false }) do
+		if inst then
+			inst:Destroy()
+		end
+	end
 end
 
 ----------------------------------------------------------------------
@@ -158272,16 +158454,23 @@ local function step(dt: number)
 		end
 		local st = rigs[model]
 		local visual = model:FindFirstChild("Visual")
-		if st == false then
-			if not visual then
-				rigs[model] = nil
-			end
-			continue
-		end
 		if st and st.visual ~= visual then
+			undo(st)
 			st = nil
+			rigs[model] = nil
 		end
-		if not st and visual then
+		local a = arrivals[model]
+		if visual and (not a or a.visual ~= visual) then
+			if a then
+				a.conn:Disconnect()
+			end
+			a = watchArrivals(model, visual)
+		end
+		if visual and a.dirty and os.clock() - a.at >= 0.5 then
+			if st then
+				undo(st)
+			end
+			a.dirty = false
 			st = build(model) or false
 			rigs[model] = st
 		end
@@ -158322,6 +158511,12 @@ local function step(dt: number)
 				st.fire:Destroy()
 			end
 			rigs[model] = nil
+		end
+	end
+	for model, a in pairs(arrivals) do
+		if not model.Parent then
+			a.conn:Disconnect()
+			arrivals[model] = nil
 		end
 	end
 end
@@ -159452,7 +159647,8 @@ local function buildIcon(tool, vp)
 end
 
 local function shortName(tool)
-	return (tool.Name:gsub("^[^%w%a]+%s*", ""))
+	-- tira só o emoji seguido de espaço (sem comer a letra acentuada: "🐾 Água-viva")
+	return (tool.Name:gsub("^[^%w%s]+%s+", ""))
 end
 
 local function makeSlot(tool)
@@ -159624,6 +159820,20 @@ function Hotbar.Init()
 	bar.Visible = false
 	bar.Parent = gui
 	Instance.new("UICorner").Parent = bar
+	-- telas estreitas (celular): encolhe a barra cheia para não cobrir o botão de pular nem o dinheiro
+	local barScale = Instance.new("UIScale")
+	barScale.Parent = bar
+	local function fit()
+		local cam = workspace.CurrentCamera
+		if cam then
+			local full = (MAX_SLOTS + 1) * (SLOT + 6) + 10
+			barScale.Scale = math.clamp((cam.ViewportSize.X - 260) / full, 0.55, 1)
+		end
+	end
+	fit()
+	if workspace.CurrentCamera then
+		workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
+	end
 	list = bar
 	local layout = Instance.new("UIListLayout")
 	layout.FillDirection = Enum.FillDirection.Horizontal
@@ -159965,19 +160175,33 @@ end
 local function shakeCamera(duration, strength)
 	local name = "JumpscareShake"
 	local start = os.clock()
+	local base, shaken
 	pcall(function()
 		RunService:UnbindFromRenderStep(name)
+		RunService:UnbindFromRenderStep(name .. "Undo")
 	end)
-	RunService:BindToRenderStep(name, Enum.RenderPriority.Camera.Value + 1, function()
+	-- desfaz a tremida antes da câmera padrão calcular o quadro (senão a mira termina desviada).
+	-- Prioridades -2/+2: por fora da tremida do AnimationController (-1/+1)
+	RunService:BindToRenderStep(name .. "Undo", Enum.RenderPriority.Camera.Value - 2, function()
+		local camera = workspace.CurrentCamera
+		if shaken and camera and camera.CFrame == shaken then
+			camera.CFrame = base
+		end
+		base, shaken = nil, nil
+	end)
+	RunService:BindToRenderStep(name, Enum.RenderPriority.Camera.Value + 2, function()
 		local camera = workspace.CurrentCamera
 		local k = 1 - (os.clock() - start) / duration
 		if k <= 0 or not camera then
 			RunService:UnbindFromRenderStep(name)
+			RunService:UnbindFromRenderStep(name .. "Undo")
 			return
 		end
 		local s = strength * k
-		camera.CFrame = camera.CFrame
+		base = camera.CFrame
+		camera.CFrame = base
 			* CFrame.Angles((math.random() - 0.5) * 0.04 * s, (math.random() - 0.5) * 0.04 * s, (math.random() - 0.5) * 0.06 * s)
+		shaken = camera.CFrame
 	end)
 end
 
@@ -160432,6 +160656,7 @@ local function run(fn, ...)
 		busy = false
 		pcall(function()
 			RunService:UnbindFromRenderStep("JumpscareShake")
+			RunService:UnbindFromRenderStep("JumpscareShakeUndo")
 		end)
 		local pg = player:FindFirstChild("PlayerGui")
 		for _, name in ipairs({ "BossJumpscare", "BossKO" }) do
@@ -160485,44 +160710,74 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Remotes = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Remotes"))
 
 local Client = script.Parent
-local UI = require(Client.UI)
-local PetFollow = require(Client.PetFollow)
-local AxeController = require(Client.AxeController)
-local Effects = require(Client.Effects)
-local ZoneWalls = require(Client.ZoneWalls)
-local BossClient = require(Client.BossClient)
-local Jumpscare = require(Client.Jumpscare)
-local SpiderClient = require(Client.SpiderClient)
-local BeastClient = require(Client.BeastClient)
-local AnimationController = require(Client.AnimationController)
-local EggPlacer = require(Client.EggPlacer)
-local PetAnimator = require(Client.PetAnimator)
-local AdminPanel = require(Client.AdminPanel)
-local Hotbar = require(Client.Hotbar)
-local Aura = require(Client.Aura)
-local Boosts = require(Client.Boosts)
 
-UI.Init()
-AnimationController.Init()
+-- Carrega cada módulo isolado: um com erro não derruba os outros
+local function load(name)
+	local ok, result = pcall(function()
+		return require(Client[name])
+	end)
+	if not ok then
+		warn(("[Main] módulo %s não carregou: %s"):format(name, tostring(result)))
+		return {}
+	end
+	return result
+end
+
+-- Init em thread própria: erro ou espera (WaitForChild) de um não segura os demais
+local function start(module)
+	if module.Init then
+		task.spawn(module.Init)
+	end
+end
+
+local UI = load("UI")
+local AxeController = load("AxeController")
+local Effects = load("Effects")
+local ZoneWalls = load("ZoneWalls")
+local BossClient = load("BossClient")
+local Jumpscare = load("Jumpscare")
+local SpiderClient = load("SpiderClient")
+local BeastClient = load("BeastClient")
+local AnimationController = load("AnimationController")
+local EggPlacer = load("EggPlacer")
+local PetAnimator = load("PetAnimator")
+local AdminPanel = load("AdminPanel")
+local Hotbar = load("Hotbar")
+local Aura = load("Aura")
+local Boosts = load("Boosts")
+
+-- a interface vem primeiro e na mesma thread: o primeiro snapshot precisa dela montada
+if UI.Init then
+	local ok, err = pcall(UI.Init)
+	if not ok then
+		warn("[Main] UI.Init: " .. tostring(err))
+	end
+end
+start(AnimationController)
 -- PetFollow desativado: os pets ficam só no cercado
-AxeController.Init()
-EggPlacer.Init()
-PetAnimator.Init()
-AdminPanel.Init()
+start(AxeController)
+start(EggPlacer)
+start(PetAnimator)
+start(AdminPanel)
 Hotbar.OnBag = function()
 	UI.Open("Eggs")
 end
-Hotbar.Init()
-Aura.Init()
-Boosts.Init()
-BossClient.Init()
-Jumpscare.Init()
-SpiderClient.Init()
-BeastClient.Init()
+start(Hotbar)
+start(Aura)
+start(Boosts)
+start(BossClient)
+start(Jumpscare)
+start(SpiderClient)
+start(BeastClient)
 
 Remotes.Data.OnClientEvent:Connect(function(data)
-	UI.Update(data)
-	ZoneWalls.Update(data.Zones)
+	-- separados: erro na interface não impede as paredes das zonas de atualizar
+	if UI.Update then
+		task.spawn(UI.Update, data)
+	end
+	if ZoneWalls.Update then
+		ZoneWalls.Update(data.Zones)
+	end
 end)
 
 Remotes.Notify.OnClientEvent:Connect(function(text, color)
@@ -160561,6 +160816,8 @@ end)
 -- mexendo as pernas, batendo as asas e abanando a cauda.
 local CollectionService = game:GetService("CollectionService")
 local RunService = game:GetService("RunService")
+
+local Widgets = require(script.Parent:WaitForChild("Widgets"))
 
 local PetAnimator = {}
 
@@ -160692,6 +160949,8 @@ local function step(dt)
 			end
 			states[model] = s
 			st = s
+			-- mutação arco-íris: quem ligava era o PetFollow, que está desativado no Main
+			Widgets.trackRainbow(model)
 		end
 		local from, to = model:GetAttribute("WFrom"), model:GetAttribute("WTo")
 		local t0, dur = model:GetAttribute("WT0"), model:GetAttribute("WDur")
@@ -160711,7 +160970,16 @@ local function step(dt)
 			st.rest = pos
 		end
 		if (pos - camPos).Magnitude > MAX_DIST then
-			continue
+			-- longe não anima, mas o servidor já pôs o Root no destino: leva as pernas/asas junto
+			-- (elas estão ancoradas aqui, sem solda), uma vez por passeio
+			local goal = typeof(to) == "Vector3" and to or pos
+			if st.placed == goal then
+				continue
+			end
+			st.placed = goal
+			pos, w = goal, 0
+		else
+			st.placed = nil
 		end
 		st.phase += dt * (3 + 11 * w)
 		local h = st.h
@@ -160994,6 +161262,21 @@ local UP = Vector3.new(0, 1, 0)
 local SpiderClient = {}
 
 local rigs = {} -- [model] = estado
+-- As peças do Visual podem chegar aos poucos na replicação (quem entra no meio do jogo): só monta
+-- depois de 0,5 s sem peça nova e remonta se chegar mais alguma.
+local arrivals = {} -- [model] = { visual, at, dirty, conn }
+
+local function watchArrivals(model, visual)
+	local a = { visual = visual, at = os.clock(), dirty = true }
+	a.conn = visual.DescendantAdded:Connect(function(d)
+		if d:IsA("BasePart") then
+			a.at = os.clock()
+			a.dirty = true
+		end
+	end)
+	arrivals[model] = a
+	return a
+end
 local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Include
 local groundReady = false
@@ -161052,7 +161335,7 @@ local function build(model)
 	if not visual or typeof(rest) ~= "CFrame" or not s or typeof(root) ~= "CFrame" then
 		return nil
 	end
-	local st = { model = model, visual = visual, s = s, parts = {}, kinds = {}, cfs = {}, legs = {}, root = root, bob = 0, t = 0 }
+	local st = { model = model, visual = visual, s = s, rest = rest, rests = {}, parts = {}, kinds = {}, cfs = {}, legs = {}, root = root, bob = 0, t = 0 }
 	for name, L in pairs(RIG.legs) do
 		local hip, knee, foot = L[1] * s, L[2] * s, L[3] * s
 		st.legs[name] = {
@@ -161086,6 +161369,7 @@ local function build(model)
 			end
 			table.insert(st.parts, d)
 			table.insert(st.kinds, kind)
+			table.insert(st.rests, rel)
 			if not st.stepSounds and kind.fang == nil and kind.leg == nil then
 				local id, custom = Config.SpiderSound("passo", nil)
 				if custom then
@@ -161112,6 +161396,16 @@ local function build(model)
 	st.prev = root.Position
 	st.vel = Vector3.zero
 	return st
+end
+
+-- volta as peças para o repouso do servidor e tira os sons criados aqui (antes de remontar)
+local function undo(st)
+	for i, part in ipairs(st.parts) do
+		part.CFrame = st.rest * st.rests[i]
+	end
+	for _, snd in ipairs(st.stepSounds or {}) do
+		snd:Destroy()
+	end
 end
 
 local function update(st, dt)
@@ -161265,19 +161559,28 @@ local function step(dt)
 	for _, model in ipairs(folder:GetChildren()) do
 		if model:IsA("Model") and model:GetAttribute("Style") == "aranha" then
 			local st = rigs[model]
-			if st == false then
-				continue
-			end
 			local visual = model:FindFirstChild("Visual")
 			if st and st.visual ~= visual then
 				st = nil
+				rigs[model] = nil
 			end
-			if not st and visual then
+			local a = arrivals[model]
+			if visual and (not a or a.visual ~= visual) then
+				if a then
+					a.conn:Disconnect()
+				end
+				a = watchArrivals(model, visual)
+			end
+			if visual and a.dirty and os.clock() - a.at >= 0.5 then
 				if not groundReady then
 					refreshGround()
 				end
+				if st then
+					undo(st)
+				end
 				st = build(model)
 				rigs[model] = st
+				a.dirty = st == nil
 			end
 			if st then
 				local root = model:GetAttribute("Root")
@@ -161295,6 +161598,12 @@ local function step(dt)
 	for model in pairs(rigs) do
 		if not model.Parent then
 			rigs[model] = nil
+		end
+	end
+	for model, a in pairs(arrivals) do
+		if not model.Parent then
+			a.conn:Disconnect()
+			arrivals[model] = nil
 		end
 	end
 end
@@ -163692,7 +164001,11 @@ local function dailyRewardText(r)
 		table.insert(parts, "$" .. Format.Short(r.coins))
 	end
 	local eggTier = r.eggTier or r.tier
-	if eggTier ~= nil or r.egg ~= nil then
+	if type(r.eggLevel) == "number" then
+		-- formato atual do servidor (Config.Daily): ovo pelo nível
+		icon = "🥚"
+		table.insert(parts, "Ovo Lv " .. r.eggLevel)
+	elseif eggTier ~= nil or r.egg ~= nil then
 		icon = "🥚"
 		local name = (type(eggTier) == "number" and tierName(eggTier)) or (type(eggTier) == "string" and eggTier) or "Raro"
 		table.insert(parts, "Ovo " .. name)
@@ -163882,6 +164195,65 @@ end
 ----------------------------------------------------------------------
 -- Abrir / fechar
 ----------------------------------------------------------------------
+-- Resumo do que a janela mostra. O servidor manda um snapshot a cada 1,5 s durante o treino;
+-- com o resumo igual a janela não é refeita (recriava todos os ViewportFrames e perdia
+-- cliques em andamento). nil = sempre refaz.
+local function panelSignature(name)
+	if not data then
+		return nil
+	end
+	local out = {}
+	local function add(...)
+		for i = 1, select("#", ...) do
+			table.insert(out, tostring((select(i, ...))))
+		end
+	end
+	local function addSet(set)
+		local keys = {}
+		for k, v in pairs(type(set) == "table" and set or {}) do
+			table.insert(keys, tostring(k) .. "=" .. tostring(v))
+		end
+		table.sort(keys)
+		add(table.concat(keys, ","))
+	end
+	if name == "Index" then
+		addSet(data.Index)
+	elseif name == "Pets" then
+		add(penCap())
+		addSet(inPenSet())
+		for _, p in ipairs(data.Pets or {}) do
+			add(p.u, p.k, p.p, p.golden, p.m, p.s, p.cps)
+		end
+	elseif name == "Eggs" then
+		add(penSlots())
+		for slot, inc in pairs(data.Incubators or {}) do
+			add(inc.slot or slot, inc.id, inc.egg, inc.level, inc.duration)
+		end
+		add("|")
+		for _, e in ipairs(eggInv()) do
+			add(e.id, e.egg, e.level)
+		end
+	elseif name == "Daily" then
+		local d = data.Daily
+		if type(d) ~= "table" then
+			return nil
+		end
+		add(d.day, d.canClaim, d.claimedDay)
+	elseif name == "Shop" and shopTab ~= "Zones" then
+		add(shopTab, data.Axe, data.Mult, data.Egg, type(data.NestEgg) == "table" and data.NestEgg.egg)
+		addSet(data.Eggs)
+		addSet(data.Zones)
+		addSet(data.PaidPets)
+		for _, t in pairs(TRACKS) do
+			local st = trackState(t)
+			add(st.level, st.cost, st.need, st.need and st.progress, st.maxed)
+		end
+	else
+		return nil
+	end
+	return table.concat(out, ";")
+end
+
 function UI.Open(name)
 	if currentPanel == name then
 		UI.Close()
@@ -163900,6 +164272,7 @@ function UI.Open(name)
 	scale.Scale = 0.7
 	TweenService:Create(scale, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Scale = 1 }):Play()
 	panel.build()
+	panel.lastSig = panelSignature(name)
 end
 
 function UI.Close()
@@ -163983,7 +164356,7 @@ end
 
 local lastHome = 0
 local function goHome()
-	if player:GetAttribute("ChasedBy") then
+	if player:GetAttribute("ChasedBy") or player:GetAttribute("HeldBy") then
 		UI.Toast("Você está sendo perseguido! Fuja correndo!", Color3.fromRGB(255, 120, 120))
 		return
 	end
@@ -164447,7 +164820,7 @@ local function createHud()
 		if st and st.nestNextCost == nil then
 			return
 		end
-		action("UpgradeNest")
+		action("UpgradeNest", focusNest) -- o ninho que o painel está mostrando
 	end)
 	refs.nestRow = nestRow
 	refs.nestUpButton = nestUp
@@ -164516,6 +164889,13 @@ function UI.PlayHatch(petKey, isNew, eggIndex, mutationInfo)
 		Parent = gui,
 	})
 	TweenService:Create(overlay, TweenInfo.new(0.3), { BackgroundTransparency = 0.35 }):Play()
+	-- segurança: se um modelo falhar no meio, a tela escura não fica para sempre
+	task.delay(8, function()
+		if overlay.Parent then
+			overlay:Destroy()
+			hatching = false
+		end
+	end)
 	local holder = new("Frame", {
 		Size = UDim2.fromOffset(320, 320),
 		Position = UDim2.fromScale(0.5, 0.45),
@@ -164803,7 +165183,7 @@ local function refreshEggPanel()
 			refs.nestUpLevel.Text = ("Nível %d > %d"):format(nl, nl + 1)
 			refs.nestUpRate.Text = ("%s > %s XP/s"):format(Format.Short(st.xpPerSec), Format.Short(st.nextXpPerSec or st.xpPerSec))
 			refs.nestUpButton.Label.Text = "$" .. Format.Short(st.nestNextCost)
-			Widgets.setButtonColor(refs.nestUpButton, ((data and tonumber(data.Coins)) or 0) >= st.nestNextCost and GREEN or GRAY)
+			Widgets.setButtonColor(refs.nestUpButton, getCoins() >= st.nestNextCost and GREEN or GRAY)
 		end
 	end
 
@@ -164972,6 +165352,31 @@ local function plotEgg(plot)
 	end
 	eggCache.plot, eggCache.egg = plot, found
 	return found
+end
+
+-- Peças "Egg" dos ninhos do terreno (com NestIndex). São fixas: a busca pelo terreno inteiro
+-- só é refeita ao trocar de terreno, se alguma sumir, ou a cada 5 s.
+local nestParts = { plot = nil, list = {}, at = 0 }
+local function plotNestEggs(plot)
+	local valid = nestParts.plot == plot and os.clock() - nestParts.at < 5
+	if valid then
+		for _, d in ipairs(nestParts.list) do
+			if not d:IsDescendantOf(plot) then
+				valid = false
+				break
+			end
+		end
+	end
+	if not valid then
+		local list = {}
+		for _, d in ipairs(plot:GetDescendants()) do
+			if d.Name == "Egg" and d:IsA("BasePart") and d:GetAttribute("NestIndex") then
+				table.insert(list, d)
+			end
+		end
+		nestParts.plot, nestParts.list, nestParts.at = plot, list, os.clock()
+	end
+	return nestParts.list
 end
 
 -- Perto da esteira: dentro do retângulo da esteira (Belt) com uma folga.
@@ -165143,7 +165548,14 @@ function UI.Update(newData)
 	refreshPenCard()
 	refreshBanner()
 	if currentPanel and panels[currentPanel] then
-		panels[currentPanel].build()
+		local panel = panels[currentPanel]
+		local sig = panelSignature(currentPanel)
+		if sig == nil or sig ~= panel.lastSig then
+			panel.build()
+			panel.lastSig = sig
+		elseif currentPanel == "Shop" then
+			refreshShopPrices()
+		end
 	end
 end
 
@@ -165176,7 +165588,8 @@ function UI.Init()
 		for _, card in ipairs({ refs.trainCard, refs.penCard }) do
 			if isTouch then
 				card.AnchorPoint = Vector2.new(0.5, 1)
-				card.Position = UDim2.new(0.5, 0, 1, -(eggOffset + 62))
+				-- acima do botão "BALANÇO AUTOMÁTICO" (vai até 166px reais da borda; não escala)
+				card.Position = UDim2.new(0.5, 0, 1, -math.max(eggOffset + 62, 174 / uiScale.Scale))
 			else
 				card.AnchorPoint = Vector2.new(1, 1)
 				card.Position = UDim2.new(1, -16, 1, -16)
@@ -165295,8 +165708,8 @@ function UI.Init()
 				-- ninho liberado mais perto (o painel do ovo mostra esse ninho)
 				local bestD, bestI = math.huge, nil
 				if plot then
-					for _, d in ipairs(plot:GetDescendants()) do
-						local idx = d.Name == "Egg" and d:IsA("BasePart") and d:GetAttribute("NestIndex")
+					for _, d in ipairs(plotNestEggs(plot)) do
+						local idx = d:GetAttribute("NestIndex")
 						if idx and idx <= ((data and data.NestsUnlocked) or 1) then
 							local off = d.Position - root.Position
 							local dist = Vector3.new(off.X, 0, off.Z).Magnitude
@@ -165967,9 +166380,9 @@ return Widgets
             <string name="Name">ZoneWalls</string>
             <string name="Source"><![CDATA[--!nocheck
 -- Aviso (só no cliente) embaixo da faixa de cada portal do corredor:
---   🔒 Bloqueado          -> Força do jogador abaixo de Config.ZoneStrength[i]
---   ✔ Liberado            -> Força suficiente
--- Não existem mais paredes bloqueando: as zonas liberam pela Força do machado.
+--   🔒 Bloqueado          -> Força abaixo de Config.ZoneStrength[i] ou Velocidade abaixo de Config.ZoneSpeed[i]
+--   ✔ Liberado            -> Força e Velocidade suficientes (igual ao servidor)
+-- Não existem mais paredes bloqueando: as zonas liberam pela Força e pela Velocidade.
 -- Os modelos ficam em workspace.ZoneLocks com o nome "Lock<i>" (bloqueada) ou
 -- "Open<i>" (liberada).
 local Players = game:GetService("Players")
@@ -166003,6 +166416,10 @@ end
 
 local function strength()
 	return tonumber(player:GetAttribute("Strength")) or 0
+end
+
+local function speed()
+	return tonumber(player:GetAttribute("Speed")) or 0
 end
 
 local function deco(parent, name, size, cf, color, material)
@@ -166098,7 +166515,7 @@ local function refresh()
 		folder.Name = "ZoneLocks"
 		folder.Parent = workspace
 	end
-	local have = strength()
+	local have, haveSpeed = strength(), speed()
 	for index in ipairs(Config.Zones) do
 		local sign = signs[index]
 		if not sign then
@@ -166106,7 +166523,8 @@ local function refresh()
 			signs[index] = sign
 		end
 		local need = required(index)
-		local locked = have < need
+		local needSpeed = tonumber(Config.ZoneSpeed and Config.ZoneSpeed[index]) or 0
+		local locked = have < need or haveSpeed < needSpeed
 		local color = locked and LOCKED_BG or OPEN_BG
 		sign.model.Name = (locked and "Lock" or "Open") .. index
 		sign.strip.Color = color
@@ -166116,7 +166534,11 @@ local function refresh()
 			sign.frames[i].BackgroundColor3 = color
 			if locked then
 				label.Text = "🔒 Bloqueado"
-				sign.subs[i].Text = ("💪 %s / %s"):format(Format.Short(math.floor(have)), Format.Short(need))
+				if have < need then
+					sign.subs[i].Text = ("💪 %s / %s"):format(Format.Short(math.floor(have)), Format.Short(need))
+				else
+					sign.subs[i].Text = ("⚡ %s / %s"):format(Format.Short(math.floor(haveSpeed)), Format.Short(needSpeed))
+				end
 				sign.subs[i].Visible = true
 				label.Size = UDim2.fromScale(0.92, 0.58)
 			else
@@ -166133,6 +166555,7 @@ function ZoneWalls.Update(_zones)
 	if not connected then
 		connected = true
 		player:GetAttributeChangedSignal("Strength"):Connect(refresh)
+		player:GetAttributeChangedSignal("Speed"):Connect(refresh)
 	end
 	refresh()
 end
